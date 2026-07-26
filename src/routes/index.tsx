@@ -127,13 +127,13 @@ function isHappyHourActive(d: Date = new Date()): boolean {
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "GameDesk by WAGMI — Station Management" },
+      { title: "BYOB — Build Your Own Billing" },
       {
         name: "description",
         content:
-          "Real-time gaming cafe station management dashboard. Track PS5, PC, and Racing Rig sessions with live billing.",
+          "BYOB — Build Your Own Billing. Real-time gaming cafe station management with live billing for PS5, PC, and Racing Rigs.",
       },
-      { property: "og:title", content: "GameDesk by WAGMI" },
+      { property: "og:title", content: "BYOB — Build Your Own Billing" },
       {
         property: "og:description",
         content:
@@ -449,12 +449,12 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                 <Menu className="h-4 w-4" />
               </Button>
               <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-foreground text-background">
-                <Gamepad2 className="h-4 w-4" />
+                <Receipt className="h-4 w-4" />
               </div>
-              <div className="min-w-0">
-                <div className="truncate text-base font-semibold tracking-tight">GameDesk</div>
-                <div className="text-[10px] uppercase tracking-widest text-muted-foreground">
-                  by WAGMI
+              <div className="min-w-0 flex items-baseline gap-2">
+                <div className="truncate text-base font-bold tracking-tight">BYOB</div>
+                <div className="hidden sm:block truncate text-xs text-muted-foreground">
+                  Build Your Own Billing
                 </div>
               </div>
             </div>
@@ -1352,11 +1352,11 @@ function LoginScreen({ onAuthed }: { onAuthed: () => void }) {
 
         <div className="relative flex items-center gap-2">
           <div className="grid h-9 w-9 place-items-center rounded-lg bg-white/10 backdrop-blur">
-            <Gamepad2 className="h-5 w-5" />
+            <Receipt className="h-5 w-5" />
           </div>
           <div className="leading-tight">
-            <div className="text-base font-semibold tracking-tight">GameDesk</div>
-            <div className="text-[10px] uppercase tracking-widest text-white/60">by WAGMI</div>
+            <div className="text-lg font-bold tracking-tight">BYOB</div>
+            <div className="text-[10px] uppercase tracking-widest text-white/60">Build Your Own Billing</div>
           </div>
         </div>
 
@@ -1407,9 +1407,9 @@ function LoginScreen({ onAuthed }: { onAuthed: () => void }) {
           </div>
           <blockquote className="max-w-md text-sm text-white/60">
             <p className="italic">
-              "GameDesk cut our billing errors to zero and saved us 2 hours daily."
+              "BYOB cut our billing errors to zero and saved us 2 hours daily."
             </p>
-            <footer className="mt-2 text-xs text-white/50">— Tanay G., WAGMI Gaming</footer>
+            <footer className="mt-2 text-xs text-white/50">— Tanay G., Cafe Owner</footer>
           </blockquote>
         </div>
       </div>
@@ -1420,12 +1420,12 @@ function LoginScreen({ onAuthed }: { onAuthed: () => void }) {
           {/* Mobile brand */}
           <div className="mb-8 flex items-center gap-2 lg:hidden">
             <div className="grid h-9 w-9 place-items-center rounded-lg bg-foreground text-background">
-              <Gamepad2 className="h-5 w-5" />
+              <Receipt className="h-5 w-5" />
             </div>
             <div className="leading-tight">
-              <div className="text-base font-semibold tracking-tight">GameDesk</div>
+              <div className="text-lg font-bold tracking-tight">BYOB</div>
               <div className="text-[10px] uppercase tracking-widest text-muted-foreground">
-                by WAGMI
+                Build Your Own Billing
               </div>
             </div>
           </div>
@@ -1458,16 +1458,16 @@ function LoginScreen({ onAuthed }: { onAuthed: () => void }) {
 
           {mode === "signin" ? (
             <>
-              <h1 className="text-2xl font-semibold tracking-tight">Welcome back</h1>
+              <h1 className="text-2xl font-semibold tracking-tight">Welcome to BYOB</h1>
               <p className="mt-1 text-sm text-muted-foreground">
-                Sign in to your GameDesk account
+                Sign in to your BYOB account
               </p>
             </>
           ) : (
             <>
               <h1 className="text-2xl font-semibold tracking-tight">Create your account</h1>
               <p className="mt-1 text-sm text-muted-foreground">
-                Get your cafe on GameDesk in minutes
+                Get your cafe on BYOB in minutes
               </p>
             </>
           )}
@@ -1491,7 +1491,7 @@ function LoginScreen({ onAuthed }: { onAuthed: () => void }) {
               <>
                 <div className="space-y-1.5">
                   <Label htmlFor="cafe">Cafe name</Label>
-                  <Input id="cafe" placeholder="WAGMI Gaming Lounge" required />
+                  <Input id="cafe" placeholder="Your Gaming Lounge" required />
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="name">Your name</Label>
