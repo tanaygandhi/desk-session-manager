@@ -94,25 +94,34 @@ function typeAccent(type: DeviceType) {
     case "PS5":
       return {
         icon: Gamepad2,
-        dotClass: "bg-[oklch(0.62_0.18_255)]",
-        ringClass: "ring-[oklch(0.62_0.18_255)]/20",
-        tintClass: "bg-[oklch(0.62_0.18_255)]/10 text-[oklch(0.45_0.18_255)] dark:text-[oklch(0.78_0.14_255)]",
+        dotClass: "bg-station-ps5-accent",
+        ringClass: "ring-station-ps5-accent/20",
+        tintClass:
+          "bg-station-ps5-accent/10 text-station-ps5-accent dark:text-station-ps5-accent/80",
+        bgClass: "bg-gradient-to-br from-station-ps5-from to-station-ps5-to",
+        borderClass: "border-l-4 border-l-station-ps5-accent",
         label: "PS5",
       };
     case "PC":
       return {
         icon: Monitor,
-        dotClass: "bg-[oklch(0.58_0.2_300)]",
-        ringClass: "ring-[oklch(0.58_0.2_300)]/20",
-        tintClass: "bg-[oklch(0.58_0.2_300)]/10 text-[oklch(0.45_0.2_300)] dark:text-[oklch(0.78_0.15_300)]",
+        dotClass: "bg-station-pc-accent",
+        ringClass: "ring-station-pc-accent/20",
+        tintClass:
+          "bg-station-pc-accent/10 text-station-pc-accent dark:text-station-pc-accent/80",
+        bgClass: "bg-gradient-to-br from-station-pc-from to-station-pc-to",
+        borderClass: "border-l-4 border-l-station-pc-accent",
         label: "PC",
       };
     case "Racing Rig":
       return {
         icon: Car,
-        dotClass: "bg-[oklch(0.5_0.03_260)]",
-        ringClass: "ring-[oklch(0.5_0.03_260)]/20",
-        tintClass: "bg-[oklch(0.5_0.03_260)]/10 text-[oklch(0.35_0.03_260)] dark:text-[oklch(0.82_0.02_260)]",
+        dotClass: "bg-station-rig-accent",
+        ringClass: "ring-station-rig-accent/20",
+        tintClass:
+          "bg-station-rig-accent/10 text-station-rig-accent dark:text-station-rig-accent/80",
+        bgClass: "bg-gradient-to-br from-station-rig-from to-station-rig-to",
+        borderClass: "border-l-4 border-l-station-rig-accent",
         label: "Rig",
       };
   }
