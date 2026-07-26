@@ -1545,7 +1545,7 @@ function LoginScreen({ onAuthed }: { onAuthed: () => void }) {
               </div>
             )}
 
-            <Button type="submit" className="w-full">
+            <Button type="submit" className="w-full min-h-12 text-base">
               {mode === "signin" ? "Sign In" : "Create Account"}
             </Button>
 
