@@ -59,6 +59,15 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --color-station-ps5-from: var(--station-ps5-from);
+  --color-station-ps5-to: var(--station-ps5-to);
+  --color-station-ps5-accent: var(--station-ps5-accent);
+  --color-station-pc-from: var(--station-pc-from);
+  --color-station-pc-to: var(--station-pc-to);
+  --color-station-pc-accent: var(--station-pc-accent);
+  --color-station-rig-from: var(--station-rig-from);
+  --color-station-rig-to: var(--station-rig-to);
+  --color-station-rig-accent: var(--station-rig-accent);
 }
 
 :root {
