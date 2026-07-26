@@ -68,8 +68,14 @@ export const Route = createFileRoute("/")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  component: Dashboard,
+  component: RouteRoot,
 });
+
+function RouteRoot() {
+  const [authed, setAuthed] = useState(false);
+  if (!authed) return <LoginScreen onAuthed={() => setAuthed(true)} />;
+  return <Dashboard onLogout={() => setAuthed(false)} />;
+}
 
 type DeviceType = "PS5" | "PC" | "Racing Rig";
 type Status = "Available" | "Occupied";
