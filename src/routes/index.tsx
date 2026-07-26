@@ -675,6 +675,163 @@ function PlaceholderView({ title }: { title: string }) {
   );
 }
 
+function SettingsPage({
+  modules,
+  onToggle,
+  onReorder,
+  onReset,
+}: {
+  modules: ModuleState[];
+  onToggle: (key: ModuleKey, enabled: boolean) => void;
+  onReorder: (fromKey: ModuleKey, toKey: ModuleKey) => void;
+  onReset: () => void;
+}) {
+  const [dragKey, setDragKey] = useState<ModuleKey | null>(null);
+  const [overKey, setOverKey] = useState<ModuleKey | null>(null);
+
+  return (
+    <div>
+      <div className="mb-6">
+        <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Configure modules, rate cards, stations, and your cafe profile.
+        </p>
+      </div>
+
+      <Tabs defaultValue="modules" className="w-full">
+        <TabsList className="mb-6">
+          <TabsTrigger value="modules">Modules & Navigation</TabsTrigger>
+          <TabsTrigger value="rates">Rate Cards</TabsTrigger>
+          <TabsTrigger value="stations">Stations</TabsTrigger>
+          <TabsTrigger value="cafe">Cafe Profile</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="modules" className="mt-0">
+          <div className="mb-4">
+            <h2 className="text-lg font-semibold tracking-tight">Manage Modules</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Enable or disable modules to customize your sidebar navigation. Drag to reorder.
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            {modules.map((m) => {
+              const def = MODULE_DEFS[m.key];
+              const Icon = def.icon;
+              const isDragging = dragKey === m.key;
+              const isOver = overKey === m.key && dragKey && dragKey !== m.key;
+              return (
+                <div
+                  key={m.key}
+                  draggable={!def.locked}
+                  onDragStart={(e) => {
+                    if (def.locked) return;
+                    setDragKey(m.key);
+                    e.dataTransfer.effectAllowed = "move";
+                  }}
+                  onDragOver={(e) => {
+                    if (!dragKey || def.locked) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = "move";
+                    setOverKey(m.key);
+                  }}
+                  onDragLeave={() => setOverKey((k) => (k === m.key ? null : k))}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (dragKey && !def.locked) onReorder(dragKey, m.key);
+                    setDragKey(null);
+                    setOverKey(null);
+                  }}
+                  onDragEnd={() => {
+                    setDragKey(null);
+                    setOverKey(null);
+                  }}
+                  className={cn(
+                    "flex items-center gap-3 rounded-lg border border-border bg-card px-3 py-3 transition-colors",
+                    !def.locked && "hover:border-foreground/30",
+                    isDragging && "opacity-50",
+                    isOver && "border-primary ring-2 ring-primary/20",
+                  )}
+                >
+                  <div
+                    className={cn(
+                      "flex h-8 w-6 shrink-0 items-center justify-center text-muted-foreground",
+                      def.locked ? "cursor-not-allowed opacity-40" : "cursor-grab active:cursor-grabbing",
+                    )}
+                    aria-hidden
+                  >
+                    <GripVertical className="h-4 w-4" />
+                  </div>
+
+                  <div className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-muted text-foreground">
+                    <Icon className="h-4 w-4" />
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="truncate text-sm font-medium">{def.label}</span>
+                      {def.locked && (
+                        <Badge variant="secondary" className="rounded-full px-2 py-0 text-[10px]">
+                          Required
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="truncate text-xs text-muted-foreground">{def.description}</p>
+                  </div>
+
+                  <div className="shrink-0">
+                    {def.locked ? (
+                      <div
+                        className="grid h-8 w-8 place-items-center rounded-md text-muted-foreground"
+                        aria-label="Locked"
+                      >
+                        <Lock className="h-4 w-4" />
+                      </div>
+                    ) : (
+                      <Switch
+                        checked={m.enabled}
+                        onCheckedChange={(v) => onToggle(m.key, v)}
+                        aria-label={`Toggle ${def.label}`}
+                      />
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="mt-6">
+            <Button variant="ghost" size="sm" onClick={onReset} className="text-muted-foreground">
+              <RotateCcw className="mr-2 h-3.5 w-3.5" />
+              Reset to Default
+            </Button>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="rates" className="mt-0">
+          <SettingsPlaceholder title="Rate Cards" />
+        </TabsContent>
+        <TabsContent value="stations" className="mt-0">
+          <SettingsPlaceholder title="Stations" />
+        </TabsContent>
+        <TabsContent value="cafe" className="mt-0">
+          <SettingsPlaceholder title="Cafe Profile" />
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}
+
+function SettingsPlaceholder({ title }: { title: string }) {
+  return (
+    <div className="rounded-lg border border-dashed border-border py-16 text-center">
+      <h3 className="text-base font-semibold">{title}</h3>
+      <p className="mt-1 text-sm text-muted-foreground">Coming Soon</p>
+    </div>
+  );
+}
+
+
 function StartSessionForm({
   station,
   onCancel,
