@@ -498,10 +498,12 @@ function StationCard({
   station,
   now,
   onClick,
+  onEnd,
 }: {
   station: Station;
   now: number;
   onClick: () => void;
+  onEnd: () => void;
 }) {
   const accent = typeAccent(station.type);
   const Icon = accent.icon;
