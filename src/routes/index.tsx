@@ -27,6 +27,13 @@ import {
   GripVertical,
   Lock,
   RotateCcw,
+  Scissors,
+  Building2,
+  Heart,
+  Wrench,
+  Check,
+  X,
+  Plus,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
