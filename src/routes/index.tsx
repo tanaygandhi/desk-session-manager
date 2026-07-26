@@ -1302,7 +1302,7 @@ const LOGIN_FEATURES: {
   },
 ];
 
-function LoginScreen({ onAuthed }: { onAuthed: () => void }) {
+function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [showPassword, setShowPassword] = useState(false);
   const [pinOpen, setPinOpen] = useState(false);
@@ -1333,13 +1333,22 @@ function LoginScreen({ onAuthed }: { onAuthed: () => void }) {
 
   const handleGoogle = () => {
     toast.success(mode === "signin" ? "Signed in with Google" : "Account created");
-    onAuthed();
+    onAuthed(mode === "signup");
   };
 
   const handleAuthSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     toast.success(mode === "signin" ? "Welcome back" : "Account created");
-    onAuthed();
+    onAuthed(mode === "signup");
+  };
+
+  const handlePin = () => {
+    if (!digits.every((d) => d !== "")) {
+      toast.error("Enter a 4-digit PIN");
+      return;
+    }
+    toast.success("Logged in");
+    onAuthed(false);
   };
 
   const handlePin = () => {
