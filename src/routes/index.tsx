@@ -256,6 +256,14 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
             <Avatar className="h-8 w-8">
               <AvatarFallback className="text-xs">WG</AvatarFallback>
             </Avatar>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onLogout}
+              aria-label="Log out"
+            >
+              <LogOut className="h-4 w-4" />
+            </Button>
           </div>
         </div>
       </header>
