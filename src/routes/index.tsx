@@ -9,6 +9,7 @@ import {
   Clock,
   User as UserIcon,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -163,6 +164,7 @@ function Dashboard() {
     stationId: string,
     customer: string,
     billingLabel: string,
+    stationName: string,
   ) => {
     setStations((prev) =>
       prev.map((s) =>
@@ -178,6 +180,9 @@ function Dashboard() {
       ),
     );
     setSelected(null);
+    toast.success("Session started", {
+      description: `${stationName} · ${customer} · ${billingLabel}`,
+    });
   };
 
   useEffect(() => {
@@ -310,7 +315,7 @@ function StartSessionForm({
 }: {
   station: Station;
   onCancel: () => void;
-  onStart: (id: string, customer: string, billingLabel: string) => void;
+  onStart: (id: string, customer: string, billingLabel: string, stationName: string) => void;
 }) {
   const isRig = station.type === "Racing Rig";
   const [name, setName] = useState("");
@@ -334,7 +339,7 @@ function StartSessionForm({
     } else {
       label = BILLING_LABELS[billing];
     }
-    onStart(station.id, name.trim(), label);
+    onStart(station.id, name.trim(), label, station.name);
   };
 
   return (
