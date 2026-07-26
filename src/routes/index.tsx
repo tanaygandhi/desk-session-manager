@@ -148,7 +148,18 @@ export const Route = createFileRoute("/")({
 
 function RouteRoot() {
   const [authed, setAuthed] = useState(false);
-  if (!authed) return <LoginScreen onAuthed={() => setAuthed(true)} />;
+  const [needsOnboarding, setNeedsOnboarding] = useState(false);
+  if (!authed)
+    return (
+      <LoginScreen
+        onAuthed={(isNewUser) => {
+          setAuthed(true);
+          setNeedsOnboarding(isNewUser);
+        }}
+      />
+    );
+  if (needsOnboarding)
+    return <OnboardingWizard onDone={() => setNeedsOnboarding(false)} />;
   return <Dashboard onLogout={() => setAuthed(false)} />;
 }
 
