@@ -363,21 +363,22 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               onCancel={() => setSelected(null)}
               onStart={handleStart}
             />
-          ) : (
-            <>
-              <DialogHeader>
-                <DialogTitle>Session Details — {selected?.name}</DialogTitle>
-              </DialogHeader>
-              <div className="py-8 text-center text-sm text-muted-foreground">
-                {selected?.customer} · {selected?.billing}
-              </div>
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setSelected(null)}>
-                  Close
-                </Button>
-              </DialogFooter>
-            </>
-          )}
+          ) : selected ? (
+            <SessionDetails
+              key={selected.id}
+              station={selected}
+              now={now}
+              onClose={() => setSelected(null)}
+              onCancelSession={() => {
+                handleEnd(selected.id, selected.name);
+                setSelected(null);
+              }}
+              onBill={(amount, method) => {
+                handleBill(selected.id, selected.name, amount, method);
+                setSelected(null);
+              }}
+            />
+          ) : null}
         </DialogContent>
       </Dialog>
     </div>
