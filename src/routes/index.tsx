@@ -160,7 +160,7 @@ function typeAccent(type: DeviceType) {
   }
 }
 
-function Dashboard() {
+function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [stations, setStations] = useState<Station[]>(initialStations);
   const [filter, setFilter] = useState<Filter>("All");
   const [dark, setDark] = useState(false);
