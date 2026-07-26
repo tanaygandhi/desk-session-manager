@@ -495,7 +495,9 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               onToggle={() => setSidebarExpanded((v) => !v)}
               active={activeNav}
               onSelect={handleNavClick}
+              items={navItems}
             />
+
           </aside>
 
           {/* Mobile sidebar via Sheet */}
