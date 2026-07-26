@@ -185,6 +185,23 @@ function Dashboard() {
     });
   };
 
+  const handleEnd = (stationId: string, stationName: string) => {
+    setStations((prev) =>
+      prev.map((s) =>
+        s.id === stationId
+          ? {
+              ...s,
+              status: "Available",
+              customer: undefined,
+              startedAt: undefined,
+              billing: undefined,
+            }
+          : s,
+      ),
+    );
+    toast.success("Session ended", { description: `${stationName} is now available.` });
+  };
+
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
@@ -268,7 +285,13 @@ function Dashboard() {
         {/* Grid */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {filtered.map((s) => (
-            <StationCard key={s.id} station={s} now={now} onClick={() => setSelected(s)} />
+            <StationCard
+              key={s.id}
+              station={s}
+              now={now}
+              onClick={() => setSelected(s)}
+              onEnd={() => handleEnd(s.id, s.name)}
+            />
           ))}
         </div>
 
