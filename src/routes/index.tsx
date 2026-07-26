@@ -315,7 +315,7 @@ function StartSessionForm({
 }: {
   station: Station;
   onCancel: () => void;
-  onStart: (id: string, customer: string, billingLabel: string) => void;
+  onStart: (id: string, customer: string, billingLabel: string, stationName: string) => void;
 }) {
   const isRig = station.type === "Racing Rig";
   const [name, setName] = useState("");
