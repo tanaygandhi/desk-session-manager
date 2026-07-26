@@ -246,22 +246,6 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     });
   };
 
-  const handleEnd = (stationId: string, stationName: string) => {
-    setStations((prev) =>
-      prev.map((s) =>
-        s.id === stationId
-          ? {
-              ...s,
-              status: "Available",
-              customer: undefined,
-              startedAt: undefined,
-              billing: undefined,
-            }
-          : s,
-      ),
-    );
-    toast.success("Session ended", { description: `${stationName} is now available.` });
-  };
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
