@@ -285,7 +285,9 @@ function Dashboard() {
             <StartSessionForm
               station={selected}
               onCancel={() => setSelected(null)}
-              onStart={handleStart}
+              onStart={(id, customer, label) =>
+                handleStart(id, customer, label, selected.name)
+              }
             />
           ) : (
             <>
