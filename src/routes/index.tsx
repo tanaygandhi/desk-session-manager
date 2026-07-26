@@ -127,7 +127,7 @@ const initialStations: Station[] = [
   { id: "8", name: "PC-4", type: "PC", status: "Occupied", customer: "Sneha D", startedAt: minutesAgo(125), billing: "Regular 60" },
   { id: "9", name: "PC-5", type: "PC", status: "Available" },
   { id: "10", name: "PC-6", type: "PC", status: "Available" },
-  { id: "11", name: "RIG-1", type: "Racing Rig", status: "Occupied", customer: "Vikram R", startedAt: minutesAgo(38), billing: "Rig Slot 60" },
+  { id: "11", name: "RIG-1", type: "Racing Rig", status: "Occupied", customer: "Vikram R", startedAt: minutesAgo(38), billing: "Rig 1 hr" },
   { id: "12", name: "RIG-2", type: "Racing Rig", status: "Available" },
 ];
 
