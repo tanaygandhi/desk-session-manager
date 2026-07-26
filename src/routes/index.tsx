@@ -386,7 +386,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       </div>
 
       {/* Filter bar */}
-      <div className="mb-6 flex flex-wrap gap-2">
+      <div className="sticky top-14 z-20 -mx-4 mb-6 flex gap-2 overflow-x-auto border-b border-border/60 bg-background/80 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/60 sm:static sm:mx-0 sm:flex-wrap sm:overflow-visible sm:border-0 sm:bg-transparent sm:px-0 sm:py-0 sm:backdrop-blur-none">
         {FILTERS.map((f) => {
           const active = filter === f;
           return (
@@ -394,7 +394,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               key={f}
               onClick={() => setFilter(f)}
               className={cn(
-                "rounded-full border px-4 py-1.5 text-sm font-medium transition-colors",
+                "shrink-0 rounded-full border px-4 py-2 text-sm font-medium transition-colors min-h-9",
                 active
                   ? "border-foreground bg-foreground text-background"
                   : "border-border bg-background text-muted-foreground hover:border-foreground/40 hover:text-foreground",
@@ -1415,15 +1415,19 @@ function LoginScreen({ onAuthed }: { onAuthed: () => void }) {
       {/* RIGHT — auth */}
       <div className="flex w-full flex-col items-center justify-center overflow-y-auto bg-background px-6 py-10 sm:px-10 lg:w-[45%]">
         <div className="w-full max-w-sm animate-fade-in">
-          {/* Mobile brand */}
-          <div className="mb-8 flex items-center gap-2 lg:hidden">
-            <div className="grid h-9 w-9 place-items-center rounded-lg bg-foreground text-background">
-              <Receipt className="h-5 w-5" />
-            </div>
-            <div className="leading-tight">
-              <div className="text-lg font-bold tracking-tight">BYOB</div>
-              <div className="text-[10px] uppercase tracking-widest text-muted-foreground">
-                Build Your Own Billing
+          {/* Mobile brand — mini animated hero */}
+          <div className="relative mb-8 overflow-hidden rounded-2xl byob-animated-gradient p-5 text-white shadow-lg lg:hidden">
+            <div className="pointer-events-none absolute -top-10 -right-10 h-40 w-40 rounded-full bg-blue-500/30 blur-2xl byob-blob-a" />
+            <div className="pointer-events-none absolute -bottom-10 -left-10 h-40 w-40 rounded-full bg-indigo-500/30 blur-2xl byob-blob-b" />
+            <div className="relative flex items-center gap-3">
+              <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white/10 ring-1 ring-white/15 backdrop-blur">
+                <Receipt className="h-5 w-5" />
+              </div>
+              <div className="min-w-0 leading-tight">
+                <div className="text-xl font-bold tracking-tight">BYOB</div>
+                <div className="text-[11px] uppercase tracking-widest text-white/70">
+                  Build Your Own Billing
+                </div>
               </div>
             </div>
           </div>
@@ -1541,7 +1545,7 @@ function LoginScreen({ onAuthed }: { onAuthed: () => void }) {
               </div>
             )}
 
-            <Button type="submit" className="w-full">
+            <Button type="submit" className="w-full min-h-12 text-base">
               {mode === "signin" ? "Sign In" : "Create Account"}
             </Button>
 
@@ -1599,7 +1603,7 @@ function LoginScreen({ onAuthed }: { onAuthed: () => void }) {
                 <Label className="text-xs uppercase tracking-widest text-muted-foreground">
                   Staff PIN
                 </Label>
-                <div className="mt-2 flex gap-2">
+                <div className="mt-2 flex gap-2 sm:gap-3">
                   {digits.map((d, i) => (
                     <input
                       key={i}
@@ -1614,13 +1618,14 @@ function LoginScreen({ onAuthed }: { onAuthed: () => void }) {
                       onKeyDown={(e) => handlePinKey(i, e)}
                       onFocus={(e) => e.target.select()}
                       inputMode="numeric"
+                      autoComplete="one-time-code"
                       maxLength={1}
                       aria-label={`PIN digit ${i + 1}`}
-                      className="h-12 w-full rounded-lg border border-border bg-background text-center text-xl font-semibold tabular-nums outline-none transition-colors focus:border-foreground/60 focus:ring-2 focus:ring-foreground/10"
+                      className="h-16 w-full rounded-xl border border-border bg-background text-center text-2xl font-semibold tabular-nums outline-none transition-colors focus:border-foreground/60 focus:ring-2 focus:ring-foreground/10 sm:h-14 sm:text-xl"
                     />
                   ))}
                 </div>
-                <Button className="mt-3 w-full" onClick={handlePin}>
+                <Button className="mt-4 w-full min-h-12 text-base" onClick={handlePin}>
                   Login
                 </Button>
               </div>
