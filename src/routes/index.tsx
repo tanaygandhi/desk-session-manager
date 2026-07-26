@@ -35,7 +35,44 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
+
+type NavKey = "stations" | "sessions" | "bookings" | "fnb" | "analytics" | "settings" | "staff";
+
+interface NavItem {
+  key: NavKey;
+  label: string;
+  icon: ComponentType<{ className?: string }>;
+}
+
+const NAV_MAIN: NavItem[] = [
+  { key: "stations", label: "Stations", icon: LayoutGrid },
+  { key: "sessions", label: "Sessions", icon: History },
+  { key: "bookings", label: "Bookings", icon: Calendar },
+  { key: "fnb", label: "F&B", icon: Coffee },
+  { key: "analytics", label: "Analytics", icon: BarChart3 },
+];
+
+const NAV_BOTTOM: NavItem[] = [
+  { key: "settings", label: "Settings", icon: Settings },
+  { key: "staff", label: "Staff", icon: Users },
+];
+
+const PLACEHOLDER_TITLES: Record<Exclude<NavKey, "stations">, string> = {
+  sessions: "Session History",
+  bookings: "Bookings",
+  fnb: "F&B Orders",
+  analytics: "Analytics",
+  settings: "Settings",
+  staff: "Staff",
+};
 
 type BillingKey = "reg60" | "reg30" | "happy";
 type RigSlotKey = "30" | "60" | "90" | "120";
