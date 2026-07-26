@@ -487,7 +487,119 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
             />
           ) : null}
         </DialogContent>
-      </Dialog>
+        </Dialog>
+      </div>
+    </TooltipProvider>
+  );
+}
+
+function SidebarNav({
+  expanded,
+  mobile = false,
+  onToggle,
+  active,
+  onSelect,
+}: {
+  expanded: boolean;
+  mobile?: boolean;
+  onToggle?: () => void;
+  active: NavKey;
+  onSelect: (key: NavKey) => void;
+}) {
+  return (
+    <nav className="flex h-full flex-col py-3">
+      {!mobile && onToggle && (
+        <div className={cn("mb-2 flex px-2", expanded ? "justify-end" : "justify-center")}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            onClick={onToggle}
+            aria-label={expanded ? "Collapse sidebar" : "Expand sidebar"}
+          >
+            {expanded ? (
+              <PanelLeftClose className="h-4 w-4" />
+            ) : (
+              <PanelLeftOpen className="h-4 w-4" />
+            )}
+          </Button>
+        </div>
+      )}
+
+      <div className="flex-1 space-y-1 px-2">
+        {NAV_MAIN.map((item) => (
+          <SidebarItem
+            key={item.key}
+            item={item}
+            expanded={expanded}
+            active={active === item.key}
+            onClick={() => onSelect(item.key)}
+          />
+        ))}
+      </div>
+
+      <div className="my-2 mx-2 border-t border-border" />
+
+      <div className="space-y-1 px-2">
+        {NAV_BOTTOM.map((item) => (
+          <SidebarItem
+            key={item.key}
+            item={item}
+            expanded={expanded}
+            active={active === item.key}
+            onClick={() => onSelect(item.key)}
+          />
+        ))}
+      </div>
+    </nav>
+  );
+}
+
+function SidebarItem({
+  item,
+  expanded,
+  active,
+  onClick,
+}: {
+  item: NavItem;
+  expanded: boolean;
+  active: boolean;
+  onClick: () => void;
+}) {
+  const Icon = item.icon;
+  const button = (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
+        expanded ? "justify-start" : "justify-center",
+        active
+          ? "bg-primary/10 text-primary"
+          : "text-muted-foreground hover:bg-muted hover:text-foreground",
+      )}
+      aria-label={item.label}
+      aria-current={active ? "page" : undefined}
+    >
+      <Icon className="h-4 w-4 shrink-0" />
+      {expanded && <span className="truncate">{item.label}</span>}
+    </button>
+  );
+
+  if (expanded) return button;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{button}</TooltipTrigger>
+      <TooltipContent side="right">{item.label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+function PlaceholderView({ title }: { title: string }) {
+  return (
+    <div className="flex min-h-[60vh] flex-col items-center justify-center text-center">
+      <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+      <p className="mt-2 text-sm text-muted-foreground">Coming Soon</p>
     </div>
   );
 }
