@@ -451,11 +451,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-foreground text-background">
                 <Receipt className="h-4 w-4" />
               </div>
-              <div className="min-w-0 flex items-baseline gap-2">
+              <div className="min-w-0">
                 <div className="truncate text-base font-bold tracking-tight">BYOB</div>
-                <div className="hidden sm:block truncate text-xs text-muted-foreground">
-                  Build Your Own Billing
-                </div>
               </div>
             </div>
             <div className="flex items-center gap-2">
@@ -1628,6 +1625,18 @@ function LoginScreen({ onAuthed }: { onAuthed: () => void }) {
               </div>
             )}
           </div>
+
+          <p className="mt-6 text-center text-xs text-muted-foreground">
+            Learn more at{" "}
+            <a
+              href="https://getbyob.com"
+              className="font-medium text-foreground hover:underline"
+              target="_blank"
+              rel="noreferrer"
+            >
+              getbyob.com
+            </a>
+          </p>
         </div>
       </div>
     </div>
