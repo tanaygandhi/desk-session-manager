@@ -20,7 +20,32 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { cn } from "@/lib/utils";
+
+type BillingKey = "reg60" | "reg30" | "happy";
+type RigSlotKey = "30" | "60" | "90" | "120";
+
+const BILLING_LABELS: Record<BillingKey, string> = {
+  reg60: "Regular 60",
+  reg30: "Regular 30",
+  happy: "Happy Hour",
+};
+
+const RIG_SLOTS: { key: RigSlotKey; label: string; price: string }[] = [
+  { key: "30", label: "30 min", price: "₹130" },
+  { key: "60", label: "1 hr", price: "₹250" },
+  { key: "90", label: "1.5 hr", price: "₹375" },
+  { key: "120", label: "2 hr", price: "₹500" },
+];
+
+function isHappyHourActive(d: Date = new Date()): boolean {
+  const day = d.getDay(); // 0 Sun - 6 Sat
+  const hour = d.getHours();
+  return day >= 1 && day <= 5 && hour >= 10 && hour < 13;
+}
 
 export const Route = createFileRoute("/")({
   head: () => ({
