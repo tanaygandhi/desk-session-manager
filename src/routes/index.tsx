@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   Gamepad2,
   Monitor,
@@ -7,6 +7,7 @@ import {
   Moon,
   Sun,
   Clock,
+  LogOut,
   User as UserIcon,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -67,8 +68,14 @@ export const Route = createFileRoute("/")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  component: Dashboard,
+  component: RouteRoot,
 });
+
+function RouteRoot() {
+  const [authed, setAuthed] = useState(false);
+  if (!authed) return <LoginScreen onAuthed={() => setAuthed(true)} />;
+  return <Dashboard onLogout={() => setAuthed(false)} />;
+}
 
 type DeviceType = "PS5" | "PC" | "Racing Rig";
 type Status = "Available" | "Occupied";
@@ -153,7 +160,7 @@ function typeAccent(type: DeviceType) {
   }
 }
 
-function Dashboard() {
+function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [stations, setStations] = useState<Station[]>(initialStations);
   const [filter, setFilter] = useState<Filter>("All");
   const [dark, setDark] = useState(false);
@@ -249,6 +256,14 @@ function Dashboard() {
             <Avatar className="h-8 w-8">
               <AvatarFallback className="text-xs">WG</AvatarFallback>
             </Avatar>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onLogout}
+              aria-label="Log out"
+            >
+              <LogOut className="h-4 w-4" />
+            </Button>
           </div>
         </div>
       </header>
@@ -594,5 +609,119 @@ function StationCard({
         </div>
       )}
     </Card>
+  );
+}
+
+function LoginScreen({ onAuthed }: { onAuthed: () => void }) {
+  const [digits, setDigits] = useState<string[]>(["", "", "", ""]);
+  const inputs = useRef<Array<HTMLInputElement | null>>([]);
+
+  const setDigit = (i: number, v: string) => {
+    const clean = v.replace(/\D/g, "").slice(-1);
+    setDigits((prev) => {
+      const next = [...prev];
+      next[i] = clean;
+      return next;
+    });
+    if (clean && i < 3) inputs.current[i + 1]?.focus();
+  };
+
+  const handleKey = (i: number, e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Backspace" && !digits[i] && i > 0) {
+      inputs.current[i - 1]?.focus();
+    }
+  };
+
+  const pinComplete = digits.every((d) => d !== "");
+
+  const handleGoogle = () => {
+    toast.success("Signed in with Google");
+    onAuthed();
+  };
+
+  const handlePin = () => {
+    if (!pinComplete) {
+      toast.error("Enter a 4-digit PIN");
+      return;
+    }
+    toast.success("Logged in");
+    onAuthed();
+  };
+
+  return (
+    <div className="min-h-screen bg-gradient-to-b from-muted/40 to-background px-4 py-10 flex items-center justify-center">
+      <div className="w-full max-w-md animate-fade-in">
+        <div className="mb-6 text-center">
+          <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-xl bg-foreground text-background">
+            <Gamepad2 className="h-6 w-6" />
+          </div>
+          <h1 className="text-2xl font-semibold tracking-tight">GameDesk</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Gaming Cafe Management, Simplified.
+          </p>
+        </div>
+
+        <Card className="rounded-2xl border border-border p-6 shadow-sm sm:p-8">
+          <button
+            onClick={handleGoogle}
+            className="flex w-full items-center justify-center gap-3 rounded-lg border border-border bg-white px-4 py-2.5 text-sm font-medium text-slate-800 shadow-sm transition-colors hover:bg-slate-50"
+          >
+            <GoogleGlyph />
+            <span>Sign in with Google</span>
+          </button>
+
+          <div className="my-6 flex items-center gap-3">
+            <div className="h-px flex-1 bg-border" />
+            <span className="text-xs uppercase tracking-widest text-muted-foreground">
+              or
+            </span>
+            <div className="h-px flex-1 bg-border" />
+          </div>
+
+          <div className="space-y-3">
+            <Label className="text-sm">Staff PIN Login</Label>
+            <div className="flex gap-2">
+              {digits.map((d, i) => (
+                <input
+                  key={i}
+                  ref={(el) => {
+                    inputs.current[i] = el;
+                  }}
+                  value={d ? "•" : ""}
+                  onChange={(e) => {
+                    const raw = e.target.value.replace("•", "");
+                    setDigit(i, raw);
+                  }}
+                  onKeyDown={(e) => handleKey(i, e)}
+                  onFocus={(e) => e.target.select()}
+                  inputMode="numeric"
+                  maxLength={1}
+                  aria-label={`PIN digit ${i + 1}`}
+                  className="h-14 w-full rounded-lg border border-border bg-background text-center text-2xl font-semibold tabular-nums outline-none transition-colors focus:border-foreground/60 focus:ring-2 focus:ring-foreground/10"
+                />
+              ))}
+            </div>
+            <Button className="mt-2 w-full" onClick={handlePin}>
+              Login
+            </Button>
+          </div>
+        </Card>
+
+        <p className="mt-6 text-center text-xs text-muted-foreground">
+          Don't have an account? Contact your cafe admin
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function GoogleGlyph() {
+  return (
+    <svg className="h-4 w-4" viewBox="0 0 48 48" aria-hidden>
+      <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.8 32.3 29.3 35.5 24 35.5c-6.4 0-11.5-5.1-11.5-11.5S17.6 12.5 24 12.5c2.9 0 5.6 1.1 7.6 2.9l5.7-5.7C33.6 6.3 29 4.5 24 4.5 13.2 4.5 4.5 13.2 4.5 24S13.2 43.5 24 43.5 43.5 34.8 43.5 24c0-1.2-.1-2.3-.4-3.5z" />
+      <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.6 19 12.5 24 12.5c2.9 0 5.6 1.1 7.6 2.9l5.7-5.7C33.6 6.3 29 4.5 24 4.5 16.3 4.5 9.7 8.9 6.3 14.7z" />
+      <path fill="#4CAF50" d="M24 43.5c5 0 9.5-1.7 12.9-4.6l-6-5.1c-2 1.4-4.4 2.2-6.9 2.2-5.3 0-9.8-3.2-11.3-7.9l-6.6 5.1C9.6 39 16.2 43.5 24 43.5z" />
+      <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.1-4 5.5l6 5.1c-.4.4 6.7-4.9 6.7-14.6 0-1.2-.1-2.3-.4-3.5z" />
+    </svg>
   );
 }
