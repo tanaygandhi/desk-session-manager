@@ -576,6 +576,17 @@ function StationCard({
               {station.billing}
             </span>
           </div>
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-1 w-full text-xs"
+            onClick={(e) => {
+              e.stopPropagation();
+              onEnd();
+            }}
+          >
+            End Session
+          </Button>
         </div>
       ) : (
         <div className="mt-5 flex h-[92px] items-center justify-center rounded-lg border border-dashed border-border text-xs text-muted-foreground">
