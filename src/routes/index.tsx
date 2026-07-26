@@ -266,6 +266,38 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [activeNav, setActiveNav] = useState<NavKey>("stations");
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [modules, setModules] = useState<ModuleState[]>(DEFAULT_MODULES);
+
+  const navItems = useMemo<NavItem[]>(() => {
+    return modules
+      .filter((m) => m.enabled)
+      .map((m) => {
+        const def = MODULE_DEFS[m.key];
+        return { key: def.key, label: def.label, icon: def.icon };
+      });
+  }, [modules]);
+
+  const toggleModule = (key: ModuleKey, enabled: boolean) => {
+    setModules((prev) => prev.map((m) => (m.key === key ? { ...m, enabled } : m)));
+    if (!enabled && activeNav === key) setActiveNav("stations");
+  };
+
+  const reorderModules = (fromKey: ModuleKey, toKey: ModuleKey) => {
+    setModules((prev) => {
+      if (fromKey === toKey) return prev;
+      if (MODULE_DEFS[fromKey].locked || MODULE_DEFS[toKey].locked) return prev;
+      const next = [...prev];
+      const fromIdx = next.findIndex((m) => m.key === fromKey);
+      const toIdx = next.findIndex((m) => m.key === toKey);
+      if (fromIdx < 0 || toIdx < 0) return prev;
+      const [item] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, item);
+      return next;
+    });
+  };
+
+  const resetModules = () => setModules(DEFAULT_MODULES);
+
 
   const handleStart = (
     stationId: string,
