@@ -1351,14 +1351,6 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
     onAuthed(false);
   };
 
-  const handlePin = () => {
-    if (!digits.every((d) => d !== "")) {
-      toast.error("Enter a 4-digit PIN");
-      return;
-    }
-    toast.success("Logged in");
-    onAuthed();
-  };
 
   return (
     <div className="flex min-h-screen w-full bg-background text-foreground">
