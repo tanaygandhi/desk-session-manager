@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   Gamepad2,
   Monitor,
@@ -7,6 +7,7 @@ import {
   Moon,
   Sun,
   Clock,
+  LogOut,
   User as UserIcon,
 } from "lucide-react";
 import { toast } from "sonner";
