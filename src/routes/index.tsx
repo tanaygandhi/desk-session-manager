@@ -235,6 +235,9 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [dark, setDark] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [selected, setSelected] = useState<Station | null>(null);
+  const [activeNav, setActiveNav] = useState<NavKey>("stations");
+  const [sidebarExpanded, setSidebarExpanded] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const handleStart = (
     stationId: string,
