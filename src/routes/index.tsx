@@ -19,6 +19,11 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  Receipt,
+  MapPin,
+  Eye,
+  EyeOff,
+  ChevronDown,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -1035,9 +1040,49 @@ function StationCard({
   );
 }
 
+const LOGIN_FEATURES: {
+  icon: ComponentType<{ className?: string }>;
+  title: string;
+  subtitle: string;
+}[] = [
+  {
+    icon: LayoutGrid,
+    title: "Real-Time Station Dashboard",
+    subtitle:
+      "Monitor all your gaming stations at a glance. PS5, PC, Racing Rigs — see who's playing, for how long, and what they owe.",
+  },
+  {
+    icon: Receipt,
+    title: "Smart Billing Engine",
+    subtitle:
+      "Block-based pricing that handles regular sessions, happy hours, and racing rig slots automatically. No manual math.",
+  },
+  {
+    icon: BarChart3,
+    title: "Analytics That Drive Decisions",
+    subtitle:
+      "Revenue trends, peak hour heatmaps, device utilization — know exactly how your cafe performs.",
+  },
+  {
+    icon: MapPin,
+    title: "Multi-Location Ready",
+    subtitle:
+      "One dashboard for all your outlets. Manage staff, rates, and inventory across locations.",
+  },
+];
+
 function LoginScreen({ onAuthed }: { onAuthed: () => void }) {
+  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [showPassword, setShowPassword] = useState(false);
+  const [pinOpen, setPinOpen] = useState(false);
+  const [slide, setSlide] = useState(0);
   const [digits, setDigits] = useState<string[]>(["", "", "", ""]);
   const inputs = useRef<Array<HTMLInputElement | null>>([]);
+
+  useEffect(() => {
+    const id = setInterval(() => setSlide((s) => (s + 1) % LOGIN_FEATURES.length), 5000);
+    return () => clearInterval(id);
+  }, []);
 
   const setDigit = (i: number, v: string) => {
     const clean = v.replace(/\D/g, "").slice(-1);
@@ -1049,21 +1094,25 @@ function LoginScreen({ onAuthed }: { onAuthed: () => void }) {
     if (clean && i < 3) inputs.current[i + 1]?.focus();
   };
 
-  const handleKey = (i: number, e: KeyboardEvent<HTMLInputElement>) => {
+  const handlePinKey = (i: number, e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Backspace" && !digits[i] && i > 0) {
       inputs.current[i - 1]?.focus();
     }
   };
 
-  const pinComplete = digits.every((d) => d !== "");
-
   const handleGoogle = () => {
-    toast.success("Signed in with Google");
+    toast.success(mode === "signin" ? "Signed in with Google" : "Account created");
+    onAuthed();
+  };
+
+  const handleAuthSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    toast.success(mode === "signin" ? "Welcome back" : "Account created");
     onAuthed();
   };
 
   const handlePin = () => {
-    if (!pinComplete) {
+    if (!digits.every((d) => d !== "")) {
       toast.error("Enter a 4-digit PIN");
       return;
     }
@@ -1072,67 +1121,291 @@ function LoginScreen({ onAuthed }: { onAuthed: () => void }) {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-muted/40 to-background px-4 py-10 flex items-center justify-center">
-      <div className="w-full max-w-md animate-fade-in">
-        <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-xl bg-foreground text-background">
-            <Gamepad2 className="h-6 w-6" />
+    <div className="flex min-h-screen w-full bg-background text-foreground">
+      {/* LEFT — showcase */}
+      <div className="relative hidden w-[55%] flex-col overflow-hidden bg-gradient-to-br from-[#0b1230] via-[#111a4a] to-[#0a1f52] p-10 text-white lg:flex">
+        <div className="pointer-events-none absolute -left-24 -top-24 h-96 w-96 rounded-full bg-indigo-500/20 blur-3xl" />
+        <div className="pointer-events-none absolute bottom-0 right-0 h-96 w-96 rounded-full bg-blue-500/20 blur-3xl" />
+
+        <div className="relative flex items-center gap-2">
+          <div className="grid h-9 w-9 place-items-center rounded-lg bg-white/10 backdrop-blur">
+            <Gamepad2 className="h-5 w-5" />
           </div>
-          <h1 className="text-2xl font-semibold tracking-tight">GameDesk</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Gaming Cafe Management, Simplified.
-          </p>
+          <div className="leading-tight">
+            <div className="text-base font-semibold tracking-tight">GameDesk</div>
+            <div className="text-[10px] uppercase tracking-widest text-white/60">by WAGMI</div>
+          </div>
         </div>
 
-        <Card className="rounded-2xl border border-border p-6 shadow-sm sm:p-8">
+        <div className="relative flex flex-1 items-center">
+          <div className="w-full max-w-lg">
+            {LOGIN_FEATURES.map((f, i) => {
+              const Icon = f.icon;
+              const active = i === slide;
+              return (
+                <div
+                  key={f.title}
+                  className={cn(
+                    "transition-opacity duration-700 ease-out",
+                    active
+                      ? "relative opacity-100"
+                      : "pointer-events-none absolute opacity-0",
+                  )}
+                  aria-hidden={!active}
+                >
+                  <div className="mb-6 grid h-14 w-14 place-items-center rounded-2xl bg-white/10 ring-1 ring-white/15 backdrop-blur">
+                    <Icon className="h-7 w-7" />
+                  </div>
+                  <h2 className="text-3xl font-semibold leading-tight tracking-tight">
+                    {f.title}
+                  </h2>
+                  <p className="mt-4 max-w-md text-base leading-relaxed text-white/70">
+                    {f.subtitle}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="relative">
+          <div className="mb-8 flex gap-2">
+            {LOGIN_FEATURES.map((_, i) => (
+              <button
+                key={i}
+                onClick={() => setSlide(i)}
+                aria-label={`Show feature ${i + 1}`}
+                className={cn(
+                  "h-1.5 rounded-full transition-all",
+                  i === slide ? "w-8 bg-white" : "w-4 bg-white/25 hover:bg-white/40",
+                )}
+              />
+            ))}
+          </div>
+          <blockquote className="max-w-md text-sm text-white/60">
+            <p className="italic">
+              "GameDesk cut our billing errors to zero and saved us 2 hours daily."
+            </p>
+            <footer className="mt-2 text-xs text-white/50">— Tanay G., WAGMI Gaming</footer>
+          </blockquote>
+        </div>
+      </div>
+
+      {/* RIGHT — auth */}
+      <div className="flex w-full flex-col items-center justify-center overflow-y-auto bg-background px-6 py-10 sm:px-10 lg:w-[45%]">
+        <div className="w-full max-w-sm animate-fade-in">
+          {/* Mobile brand */}
+          <div className="mb-8 flex items-center gap-2 lg:hidden">
+            <div className="grid h-9 w-9 place-items-center rounded-lg bg-foreground text-background">
+              <Gamepad2 className="h-5 w-5" />
+            </div>
+            <div className="leading-tight">
+              <div className="text-base font-semibold tracking-tight">GameDesk</div>
+              <div className="text-[10px] uppercase tracking-widest text-muted-foreground">
+                by WAGMI
+              </div>
+            </div>
+          </div>
+
+          {/* Tabs */}
+          <div className="mb-6 inline-flex rounded-lg border border-border bg-muted/40 p-1 text-sm">
+            <button
+              onClick={() => setMode("signin")}
+              className={cn(
+                "rounded-md px-4 py-1.5 font-medium transition-colors",
+                mode === "signin"
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              Sign In
+            </button>
+            <button
+              onClick={() => setMode("signup")}
+              className={cn(
+                "rounded-md px-4 py-1.5 font-medium transition-colors",
+                mode === "signup"
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              Sign Up
+            </button>
+          </div>
+
+          {mode === "signin" ? (
+            <>
+              <h1 className="text-2xl font-semibold tracking-tight">Welcome back</h1>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Sign in to your GameDesk account
+              </p>
+            </>
+          ) : (
+            <>
+              <h1 className="text-2xl font-semibold tracking-tight">Create your account</h1>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Get your cafe on GameDesk in minutes
+              </p>
+            </>
+          )}
+
           <button
             onClick={handleGoogle}
-            className="flex w-full items-center justify-center gap-3 rounded-lg border border-border bg-white px-4 py-2.5 text-sm font-medium text-slate-800 shadow-sm transition-colors hover:bg-slate-50"
+            className="mt-6 flex w-full items-center justify-center gap-3 rounded-lg border border-border bg-white px-4 py-2.5 text-sm font-medium text-slate-800 shadow-sm transition-colors hover:bg-slate-50"
           >
             <GoogleGlyph />
-            <span>Sign in with Google</span>
+            <span>{mode === "signin" ? "Sign in with Google" : "Sign up with Google"}</span>
           </button>
 
-          <div className="my-6 flex items-center gap-3">
+          <div className="my-5 flex items-center gap-3">
             <div className="h-px flex-1 bg-border" />
-            <span className="text-xs uppercase tracking-widest text-muted-foreground">
-              or
-            </span>
+            <span className="text-xs uppercase tracking-widest text-muted-foreground">or</span>
             <div className="h-px flex-1 bg-border" />
           </div>
 
-          <div className="space-y-3">
-            <Label className="text-sm">Staff PIN Login</Label>
-            <div className="flex gap-2">
-              {digits.map((d, i) => (
-                <input
-                  key={i}
-                  ref={(el) => {
-                    inputs.current[i] = el;
-                  }}
-                  value={d ? "•" : ""}
-                  onChange={(e) => {
-                    const raw = e.target.value.replace("•", "");
-                    setDigit(i, raw);
-                  }}
-                  onKeyDown={(e) => handleKey(i, e)}
-                  onFocus={(e) => e.target.select()}
-                  inputMode="numeric"
-                  maxLength={1}
-                  aria-label={`PIN digit ${i + 1}`}
-                  className="h-14 w-full rounded-lg border border-border bg-background text-center text-2xl font-semibold tabular-nums outline-none transition-colors focus:border-foreground/60 focus:ring-2 focus:ring-foreground/10"
-                />
-              ))}
+          <form onSubmit={handleAuthSubmit} className="space-y-3">
+            {mode === "signup" && (
+              <>
+                <div className="space-y-1.5">
+                  <Label htmlFor="cafe">Cafe name</Label>
+                  <Input id="cafe" placeholder="WAGMI Gaming Lounge" required />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="name">Your name</Label>
+                  <Input id="name" placeholder="Tanay G." required />
+                </div>
+              </>
+            )}
+            <div className="space-y-1.5">
+              <Label htmlFor="email">Email</Label>
+              <Input id="email" type="email" placeholder="you@cafe.com" required />
             </div>
-            <Button className="mt-2 w-full" onClick={handlePin}>
-              Login
-            </Button>
-          </div>
-        </Card>
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <Label htmlFor="password">Password</Label>
+                {mode === "signin" && (
+                  <button
+                    type="button"
+                    className="text-xs text-muted-foreground hover:text-foreground"
+                    onClick={(e) => e.preventDefault()}
+                  >
+                    Forgot password?
+                  </button>
+                )}
+              </div>
+              <div className="relative">
+                <Input
+                  id="password"
+                  type={showPassword ? "text" : "password"}
+                  placeholder="••••••••"
+                  required
+                  className="pr-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </div>
+            {mode === "signup" && (
+              <div className="space-y-1.5">
+                <Label htmlFor="phone">
+                  Phone <span className="text-muted-foreground">(optional)</span>
+                </Label>
+                <Input id="phone" type="tel" placeholder="+91 98765 43210" />
+              </div>
+            )}
 
-        <p className="mt-6 text-center text-xs text-muted-foreground">
-          Don't have an account? Contact your cafe admin
-        </p>
+            <Button type="submit" className="w-full">
+              {mode === "signin" ? "Sign In" : "Create Account"}
+            </Button>
+
+            {mode === "signup" && (
+              <p className="text-center text-[11px] text-muted-foreground">
+                By signing up, you agree to our Terms and Privacy Policy
+              </p>
+            )}
+          </form>
+
+          <p className="mt-5 text-center text-sm text-muted-foreground">
+            {mode === "signin" ? (
+              <>
+                Don't have an account?{" "}
+                <button
+                  onClick={() => setMode("signup")}
+                  className="font-medium text-foreground hover:underline"
+                >
+                  Sign Up
+                </button>
+              </>
+            ) : (
+              <>
+                Already have an account?{" "}
+                <button
+                  onClick={() => setMode("signin")}
+                  className="font-medium text-foreground hover:underline"
+                >
+                  Sign In
+                </button>
+              </>
+            )}
+          </p>
+
+          {/* Staff PIN collapsible */}
+          <div className="mt-6 rounded-lg border border-border bg-muted/20">
+            <button
+              onClick={() => setPinOpen((v) => !v)}
+              className="flex w-full items-center justify-between px-4 py-3 text-sm font-medium text-foreground"
+              aria-expanded={pinOpen}
+            >
+              <span className="flex items-center gap-2">
+                <UserIcon className="h-4 w-4 text-muted-foreground" />
+                Staff? Use PIN login
+              </span>
+              <ChevronDown
+                className={cn(
+                  "h-4 w-4 text-muted-foreground transition-transform",
+                  pinOpen && "rotate-180",
+                )}
+              />
+            </button>
+            {pinOpen && (
+              <div className="border-t border-border p-4">
+                <Label className="text-xs uppercase tracking-widest text-muted-foreground">
+                  Staff PIN
+                </Label>
+                <div className="mt-2 flex gap-2">
+                  {digits.map((d, i) => (
+                    <input
+                      key={i}
+                      ref={(el) => {
+                        inputs.current[i] = el;
+                      }}
+                      value={d ? "•" : ""}
+                      onChange={(e) => {
+                        const raw = e.target.value.replace("•", "");
+                        setDigit(i, raw);
+                      }}
+                      onKeyDown={(e) => handlePinKey(i, e)}
+                      onFocus={(e) => e.target.select()}
+                      inputMode="numeric"
+                      maxLength={1}
+                      aria-label={`PIN digit ${i + 1}`}
+                      className="h-12 w-full rounded-lg border border-border bg-background text-center text-xl font-semibold tabular-nums outline-none transition-colors focus:border-foreground/60 focus:ring-2 focus:ring-foreground/10"
+                    />
+                  ))}
+                </div>
+                <Button className="mt-3 w-full" onClick={handlePin}>
+                  Login
+                </Button>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );
