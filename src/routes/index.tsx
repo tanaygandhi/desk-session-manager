@@ -19,6 +19,11 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  Receipt,
+  MapPin,
+  Eye,
+  EyeOff,
+  ChevronDown,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
