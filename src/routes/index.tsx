@@ -164,6 +164,7 @@ function Dashboard() {
     stationId: string,
     customer: string,
     billingLabel: string,
+    stationName: string,
   ) => {
     setStations((prev) =>
       prev.map((s) =>
@@ -179,6 +180,9 @@ function Dashboard() {
       ),
     );
     setSelected(null);
+    toast.success("Session started", {
+      description: `${stationName} · ${customer} · ${billingLabel}`,
+    });
   };
 
   useEffect(() => {
