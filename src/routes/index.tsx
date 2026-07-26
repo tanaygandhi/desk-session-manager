@@ -63,27 +63,44 @@ interface NavItem {
   icon: ComponentType<{ className?: string }>;
 }
 
-const NAV_MAIN: NavItem[] = [
-  { key: "stations", label: "Stations", icon: LayoutGrid },
-  { key: "sessions", label: "Sessions", icon: History },
-  { key: "bookings", label: "Bookings", icon: Calendar },
-  { key: "fnb", label: "F&B", icon: Coffee },
-  { key: "analytics", label: "Analytics", icon: BarChart3 },
-];
+type ModuleKey = Exclude<NavKey, "settings">;
 
-const NAV_BOTTOM: NavItem[] = [
-  { key: "settings", label: "Settings", icon: Settings },
-  { key: "staff", label: "Staff", icon: Users },
-];
+interface ModuleDef {
+  key: ModuleKey;
+  label: string;
+  icon: ComponentType<{ className?: string }>;
+  description: string;
+  locked?: boolean;
+}
 
-const PLACEHOLDER_TITLES: Record<Exclude<NavKey, "stations">, string> = {
+const MODULE_DEFS: Record<ModuleKey, ModuleDef> = {
+  stations: { key: "stations", label: "Stations", icon: LayoutGrid, description: "Real-time station management dashboard", locked: true },
+  sessions: { key: "sessions", label: "Sessions", icon: History, description: "Session history and logs" },
+  bookings: { key: "bookings", label: "Bookings", icon: Calendar, description: "Booking management and calendar" },
+  fnb: { key: "fnb", label: "F&B", icon: Coffee, description: "Food & beverage orders and inventory" },
+  analytics: { key: "analytics", label: "Analytics", icon: BarChart3, description: "Revenue charts, utilization, and insights" },
+  staff: { key: "staff", label: "Staff", icon: Users, description: "Team management and access control" },
+};
+
+const DEFAULT_MODULE_ORDER: ModuleKey[] = ["stations", "sessions", "bookings", "fnb", "analytics", "staff"];
+
+interface ModuleState {
+  key: ModuleKey;
+  enabled: boolean;
+}
+
+const DEFAULT_MODULES: ModuleState[] = DEFAULT_MODULE_ORDER.map((k) => ({ key: k, enabled: true }));
+
+const SETTINGS_NAV: NavItem = { key: "settings", label: "Settings", icon: Settings };
+
+const PLACEHOLDER_TITLES: Record<Exclude<NavKey, "stations" | "settings">, string> = {
   sessions: "Session History",
   bookings: "Bookings",
   fnb: "F&B Orders",
   analytics: "Analytics",
-  settings: "Settings",
   staff: "Staff",
 };
+
 
 type BillingKey = "reg60" | "reg30" | "happy";
 type RigSlotKey = "30" | "60" | "90" | "120";
