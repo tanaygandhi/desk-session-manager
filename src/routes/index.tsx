@@ -153,11 +153,32 @@ function typeAccent(type: DeviceType) {
 }
 
 function Dashboard() {
-  const [stations] = useState<Station[]>(initialStations);
+  const [stations, setStations] = useState<Station[]>(initialStations);
   const [filter, setFilter] = useState<Filter>("All");
   const [dark, setDark] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [selected, setSelected] = useState<Station | null>(null);
+
+  const handleStart = (
+    stationId: string,
+    customer: string,
+    billingLabel: string,
+  ) => {
+    setStations((prev) =>
+      prev.map((s) =>
+        s.id === stationId
+          ? {
+              ...s,
+              status: "Occupied",
+              customer,
+              startedAt: Date.now(),
+              billing: billingLabel,
+            }
+          : s,
+      ),
+    );
+    setSelected(null);
+  };
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
