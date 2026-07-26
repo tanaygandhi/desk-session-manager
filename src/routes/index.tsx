@@ -339,7 +339,7 @@ function StartSessionForm({
     } else {
       label = BILLING_LABELS[billing];
     }
-    onStart(station.id, name.trim(), label);
+    onStart(station.id, name.trim(), label, station.name);
   };
 
   return (
