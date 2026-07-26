@@ -1671,3 +1671,456 @@ function GoogleGlyph() {
     </svg>
   );
 }
+
+// ============ Onboarding Wizard ============
+
+type BizKey = "gaming" | "barber" | "coworking" | "spa" | "repair" | "other";
+
+interface BizType {
+  key: BizKey;
+  title: string;
+  desc: string;
+  icon: ComponentType<{ className?: string }>;
+  accent: string; // tailwind text color
+  ring: string; // tailwind ring color
+  billingMode: "time" | "service" | "custom";
+  tagline: string;
+  stations: { name: string; type: string }[];
+  types: string[];
+}
+
+const BIZ_TYPES: BizType[] = [
+  {
+    key: "gaming",
+    title: "Gaming Cafe",
+    desc: "PCs, consoles, racing rigs — bill by time",
+    icon: Gamepad2,
+    accent: "text-blue-500",
+    ring: "ring-blue-500/40",
+    billingMode: "time",
+    tagline: "Manage your stations, sessions, and billing — all in one place",
+    stations: [
+      { name: "PS5-1", type: "PS5" },
+      { name: "PS5-2", type: "PS5" },
+      { name: "PC-1", type: "PC" },
+      { name: "PC-2", type: "PC" },
+      { name: "PC-3", type: "PC" },
+      { name: "RIG-1", type: "Racing Rig" },
+    ],
+    types: ["PS5", "PC", "Racing Rig"],
+  },
+  {
+    key: "barber",
+    title: "Barbershop / Salon",
+    desc: "Chairs and stations — bill by service",
+    icon: Scissors,
+    accent: "text-pink-500",
+    ring: "ring-pink-500/40",
+    billingMode: "service",
+    tagline: "Track chairs, services, and stylists — bill in seconds",
+    stations: [
+      { name: "Chair 1", type: "Chair" },
+      { name: "Chair 2", type: "Chair" },
+      { name: "Chair 3", type: "Chair" },
+      { name: "Chair 4", type: "Chair" },
+    ],
+    types: ["Chair"],
+  },
+  {
+    key: "coworking",
+    title: "Coworking Space",
+    desc: "Desks, meeting rooms — bill by time",
+    icon: Building2,
+    accent: "text-emerald-500",
+    ring: "ring-emerald-500/40",
+    billingMode: "time",
+    tagline: "Hot desks, meeting rooms, and members — one clean dashboard",
+    stations: [
+      { name: "Desk 1", type: "Desk" },
+      { name: "Desk 2", type: "Desk" },
+      { name: "Desk 3", type: "Desk" },
+      { name: "Meeting Room 1", type: "Meeting Room" },
+    ],
+    types: ["Desk", "Meeting Room"],
+  },
+  {
+    key: "spa",
+    title: "Spa / Wellness",
+    desc: "Treatment rooms — bill by service",
+    icon: Heart,
+    accent: "text-rose-500",
+    ring: "ring-rose-500/40",
+    billingMode: "service",
+    tagline: "Rooms, therapists, and treatments — booking made simple",
+    stations: [
+      { name: "Room 1", type: "Treatment Room" },
+      { name: "Room 2", type: "Treatment Room" },
+      { name: "Room 3", type: "Treatment Room" },
+    ],
+    types: ["Treatment Room"],
+  },
+  {
+    key: "repair",
+    title: "Repair Shop",
+    desc: "Service bays — bill by service",
+    icon: Wrench,
+    accent: "text-amber-500",
+    ring: "ring-amber-500/40",
+    billingMode: "service",
+    tagline: "Bays, jobs, and invoices — from intake to pickup",
+    stations: [
+      { name: "Bay 1", type: "Service Bay" },
+      { name: "Bay 2", type: "Service Bay" },
+      { name: "Bay 3", type: "Service Bay" },
+    ],
+    types: ["Service Bay"],
+  },
+  {
+    key: "other",
+    title: "Other",
+    desc: "Custom station-based business",
+    icon: LayoutGrid,
+    accent: "text-violet-500",
+    ring: "ring-violet-500/40",
+    billingMode: "custom",
+    tagline: "Build billing your way — flexible stations for any business",
+    stations: [
+      { name: "Station 1", type: "Station" },
+      { name: "Station 2", type: "Station" },
+      { name: "Station 3", type: "Station" },
+    ],
+    types: ["Station"],
+  },
+];
+
+interface WizStation {
+  id: string;
+  name: string;
+  type: string;
+}
+
+function OnboardingWizard({ onDone }: { onDone: () => void }) {
+  const [step, setStep] = useState(1);
+  const [bizKey, setBizKey] = useState<BizKey | null>(null);
+  const [bizName, setBizName] = useState("");
+  const [city, setCity] = useState("");
+  const [stations, setStations] = useState<WizStation[]>([]);
+  const [nameError, setNameError] = useState("");
+
+  const biz = bizKey ? BIZ_TYPES.find((b) => b.key === bizKey)! : null;
+  const totalSteps = 4;
+  const pct = (step / totalSteps) * 100;
+
+  const goNext = () => {
+    if (step === 1) {
+      if (!bizKey) return;
+      // Prefill stations for step 3
+      setStations(
+        (biz ?? BIZ_TYPES.find((b) => b.key === bizKey)!).stations.map((s, i) => ({
+          id: `s-${Date.now()}-${i}`,
+          name: s.name,
+          type: s.type,
+        })),
+      );
+      setStep(2);
+      return;
+    }
+    if (step === 2) {
+      if (!bizName.trim()) {
+        setNameError("Business name is required");
+        return;
+      }
+      setNameError("");
+      setStep(3);
+      return;
+    }
+    if (step === 3) {
+      setStep(4);
+      return;
+    }
+  };
+
+  const goBack = () => setStep((s) => Math.max(1, s - 1));
+
+  const addStation = () => {
+    setStations((prev) => [
+      ...prev,
+      {
+        id: `s-${Date.now()}-${prev.length}`,
+        name: `Station ${prev.length + 1}`,
+        type: biz?.types[0] ?? "Station",
+      },
+    ]);
+  };
+
+  const removeStation = (id: string) =>
+    setStations((prev) => prev.filter((s) => s.id !== id));
+
+  const updateStation = (id: string, patch: Partial<WizStation>) =>
+    setStations((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)));
+
+  const finish = () => {
+    toast.success(`Welcome to BYOB, ${bizName}!`);
+    onDone();
+  };
+
+  return (
+    <div className="min-h-screen w-full bg-gradient-to-b from-muted/30 to-background px-4 py-8 sm:py-12">
+      <div className="mx-auto w-full max-w-[720px]">
+        {/* Brand + progress */}
+        <div className="mb-8 flex items-center gap-2">
+          <div className="grid h-8 w-8 place-items-center rounded-lg bg-primary text-primary-foreground">
+            <Receipt className="h-4 w-4" />
+          </div>
+          <div className="text-lg font-bold tracking-tight">BYOB</div>
+        </div>
+
+        <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground">
+          <span>
+            Step {step} of {totalSteps}
+          </span>
+          <span>{Math.round(pct)}%</span>
+        </div>
+        <div className="mb-10 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+          <div
+            className="h-full rounded-full bg-primary transition-all duration-500 ease-out"
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+
+        <div key={step} className="animate-fade-in">
+          {step === 1 && (
+            <div>
+              <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+                What kind of business do you run?
+              </h1>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Pick one — we'll set up sensible defaults you can tweak later.
+              </p>
+              <div className="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
+                {BIZ_TYPES.map((b) => {
+                  const Icon = b.icon;
+                  const selected = bizKey === b.key;
+                  return (
+                    <button
+                      key={b.key}
+                      onClick={() => setBizKey(b.key)}
+                      className={cn(
+                        "group relative flex h-full flex-col items-start rounded-xl border bg-card p-4 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md",
+                        selected
+                          ? "border-primary ring-2 ring-primary/30"
+                          : "border-border hover:border-foreground/20",
+                      )}
+                    >
+                      {selected && (
+                        <div className="absolute right-3 top-3 grid h-5 w-5 place-items-center rounded-full bg-primary text-primary-foreground">
+                          <Check className="h-3 w-3" />
+                        </div>
+                      )}
+                      <div
+                        className={cn(
+                          "mb-3 grid h-10 w-10 place-items-center rounded-lg bg-muted",
+                          b.accent,
+                        )}
+                      >
+                        <Icon className="h-5 w-5" />
+                      </div>
+                      <div className="text-sm font-semibold">{b.title}</div>
+                      <div className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                        {b.desc}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {step === 2 && biz && (
+            <div>
+              <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+                Name your business
+              </h1>
+              <p className="mt-2 text-sm text-muted-foreground">{biz.tagline}</p>
+              <div className="mt-8 space-y-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="biz-name">Business name</Label>
+                  <Input
+                    id="biz-name"
+                    value={bizName}
+                    onChange={(e) => setBizName(e.target.value)}
+                    placeholder={`e.g. ${biz.title === "Other" ? "My Business" : biz.title}`}
+                    className="h-11"
+                    autoFocus
+                  />
+                  {nameError && (
+                    <p className="text-xs text-destructive">{nameError}</p>
+                  )}
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="biz-city">
+                    City / location{" "}
+                    <span className="text-muted-foreground">(optional)</span>
+                  </Label>
+                  <Input
+                    id="biz-city"
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    placeholder="e.g. Bengaluru"
+                    className="h-11"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {step === 3 && biz && (
+            <div>
+              <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+                Set up your stations
+              </h1>
+              <p className="mt-2 text-sm text-muted-foreground">
+                We pre-filled a few based on your business — edit, remove, or add more.
+              </p>
+              <div className="mt-8 space-y-2">
+                {stations.map((s) => (
+                  <div
+                    key={s.id}
+                    className="flex items-center gap-2 rounded-lg border border-border bg-card p-2.5 shadow-sm"
+                  >
+                    <Input
+                      value={s.name}
+                      onChange={(e) => updateStation(s.id, { name: e.target.value })}
+                      className="h-9 flex-1"
+                      placeholder="Station name"
+                    />
+                    {biz.types.length > 1 ? (
+                      <select
+                        value={s.type}
+                        onChange={(e) =>
+                          updateStation(s.id, { type: e.target.value })
+                        }
+                        className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+                      >
+                        {biz.types.map((t) => (
+                          <option key={t} value={t}>
+                            {t}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <div className="hidden rounded-md bg-muted px-2.5 py-1 text-xs text-muted-foreground sm:block">
+                        {s.type}
+                      </div>
+                    )}
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-9 w-9 shrink-0 text-muted-foreground hover:text-destructive"
+                      onClick={() => removeStation(s.id)}
+                      aria-label="Remove station"
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </div>
+                ))}
+                {stations.length === 0 && (
+                  <div className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+                    No stations yet. Add one to get started.
+                  </div>
+                )}
+                <Button
+                  variant="outline"
+                  onClick={addStation}
+                  className="mt-2 w-full"
+                >
+                  <Plus className="mr-2 h-4 w-4" /> Add station
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {step === 4 && biz && (
+            <div className="text-center">
+              <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-emerald-500/15 text-emerald-500 animate-scale-in">
+                <Check className="h-8 w-8" strokeWidth={3} />
+              </div>
+              <h1 className="mt-6 text-2xl font-semibold tracking-tight sm:text-3xl">
+                You're all set!
+              </h1>
+              <p className="mt-2 text-sm text-muted-foreground">
+                {biz.tagline}
+              </p>
+              <div className="mx-auto mt-8 max-w-md rounded-xl border border-border bg-card p-5 text-left shadow-sm">
+                <div className="grid grid-cols-2 gap-4 text-sm">
+                  <div>
+                    <div className="text-xs uppercase tracking-wide text-muted-foreground">
+                      Business
+                    </div>
+                    <div className="mt-0.5 font-semibold">{bizName || "—"}</div>
+                    {city && (
+                      <div className="text-xs text-muted-foreground">{city}</div>
+                    )}
+                  </div>
+                  <div>
+                    <div className="text-xs uppercase tracking-wide text-muted-foreground">
+                      Type
+                    </div>
+                    <div className="mt-0.5 font-semibold">{biz.title}</div>
+                  </div>
+                  <div>
+                    <div className="text-xs uppercase tracking-wide text-muted-foreground">
+                      Stations
+                    </div>
+                    <div className="mt-0.5 font-semibold">
+                      {stations.length} configured
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-xs uppercase tracking-wide text-muted-foreground">
+                      Billing mode
+                    </div>
+                    <div className="mt-0.5 font-semibold capitalize">
+                      {biz.billingMode === "time"
+                        ? "Time-based"
+                        : biz.billingMode === "service"
+                          ? "Service-based"
+                          : "Custom"}
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <Button
+                onClick={finish}
+                className="mt-8 h-11 w-full max-w-xs text-base"
+              >
+                Go to Dashboard
+              </Button>
+            </div>
+          )}
+        </div>
+
+        {/* Footer nav (hidden on final step) */}
+        {step < 4 && (
+          <div className="mt-10 flex items-center justify-between">
+            <Button
+              variant="ghost"
+              onClick={goBack}
+              disabled={step === 1}
+              className="text-muted-foreground"
+            >
+              Back
+            </Button>
+            <Button
+              onClick={goNext}
+              disabled={step === 1 && !bizKey}
+              className="min-w-28"
+            >
+              {step === 3 ? "Finish" : "Next"}
+            </Button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
