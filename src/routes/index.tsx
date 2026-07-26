@@ -192,6 +192,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const handleStart = (
     stationId: string,
     customer: string,
+    phone: string,
     billingLabel: string,
     stationName: string,
   ) => {
@@ -202,6 +203,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               ...s,
               status: "Occupied",
               customer,
+              phone: phone || undefined,
               startedAt: Date.now(),
               billing: billingLabel,
             }
@@ -211,6 +213,36 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     setSelected(null);
     toast.success("Session started", {
       description: `${stationName} · ${customer} · ${billingLabel}`,
+    });
+  };
+
+  const handleEnd = (stationId: string, stationName: string) => {
+    setStations((prev) =>
+      prev.map((s) =>
+        s.id === stationId
+          ? {
+              ...s,
+              status: "Available",
+              customer: undefined,
+              phone: undefined,
+              startedAt: undefined,
+              billing: undefined,
+            }
+          : s,
+      ),
+    );
+    toast.success("Session ended", { description: `${stationName} is now available.` });
+  };
+
+  const handleBill = (
+    stationId: string,
+    stationName: string,
+    amount: number,
+    method: string,
+  ) => {
+    handleEnd(stationId, stationName);
+    toast.success("Invoice generated", {
+      description: `${stationName} · ₹${amount} · ${method}`,
     });
   };
 
