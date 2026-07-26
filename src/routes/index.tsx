@@ -86,8 +86,30 @@ interface Station {
   type: DeviceType;
   status: Status;
   customer?: string;
+  phone?: string;
   startedAt?: number; // ms timestamp
   billing?: string;
+}
+
+const RIG_PRICE: Record<string, number> = {
+  "Rig 30 min": 130,
+  "Rig 1 hr": 250,
+  "Rig 1.5 hr": 375,
+  "Rig 2 hr": 500,
+};
+
+function calcCharge(billing: string | undefined, startedAt: number | undefined, now: number): number {
+  if (!billing || !startedAt) return 0;
+  if (billing.startsWith("Rig ")) return RIG_PRICE[billing] ?? 0;
+  const mins = Math.max(0, (now - startedAt) / 60000);
+  if (billing === "Regular 60") return Math.max(1, Math.ceil(mins / 60)) * 250;
+  if (billing === "Regular 30") return Math.max(1, Math.ceil(mins / 30)) * 130;
+  if (billing === "Happy Hour") return Math.max(1, Math.ceil(mins / 60)) * 100;
+  return 0;
+}
+
+function formatTime(ts: number): string {
+  return new Date(ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
 function minutesAgo(mins: number): number {
@@ -105,7 +127,7 @@ const initialStations: Station[] = [
   { id: "8", name: "PC-4", type: "PC", status: "Occupied", customer: "Sneha D", startedAt: minutesAgo(125), billing: "Regular 60" },
   { id: "9", name: "PC-5", type: "PC", status: "Available" },
   { id: "10", name: "PC-6", type: "PC", status: "Available" },
-  { id: "11", name: "RIG-1", type: "Racing Rig", status: "Occupied", customer: "Vikram R", startedAt: minutesAgo(38), billing: "Rig Slot 60" },
+  { id: "11", name: "RIG-1", type: "Racing Rig", status: "Occupied", customer: "Vikram R", startedAt: minutesAgo(38), billing: "Rig 1 hr" },
   { id: "12", name: "RIG-2", type: "Racing Rig", status: "Available" },
 ];
 
@@ -170,6 +192,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const handleStart = (
     stationId: string,
     customer: string,
+    phone: string,
     billingLabel: string,
     stationName: string,
   ) => {
@@ -180,6 +203,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               ...s,
               status: "Occupied",
               customer,
+              phone: phone || undefined,
               startedAt: Date.now(),
               billing: billingLabel,
             }
@@ -200,6 +224,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               ...s,
               status: "Available",
               customer: undefined,
+              phone: undefined,
               startedAt: undefined,
               billing: undefined,
             }
@@ -208,6 +233,19 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     );
     toast.success("Session ended", { description: `${stationName} is now available.` });
   };
+
+  const handleBill = (
+    stationId: string,
+    stationName: string,
+    amount: number,
+    method: string,
+  ) => {
+    handleEnd(stationId, stationName);
+    toast.success("Invoice generated", {
+      description: `${stationName} · ₹${amount} · ${method}`,
+    });
+  };
+
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
@@ -325,21 +363,22 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               onCancel={() => setSelected(null)}
               onStart={handleStart}
             />
-          ) : (
-            <>
-              <DialogHeader>
-                <DialogTitle>Session Details — {selected?.name}</DialogTitle>
-              </DialogHeader>
-              <div className="py-8 text-center text-sm text-muted-foreground">
-                {selected?.customer} · {selected?.billing}
-              </div>
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setSelected(null)}>
-                  Close
-                </Button>
-              </DialogFooter>
-            </>
-          )}
+          ) : selected ? (
+            <SessionDetails
+              key={selected.id}
+              station={selected}
+              now={now}
+              onClose={() => setSelected(null)}
+              onCancelSession={() => {
+                handleEnd(selected.id, selected.name);
+                setSelected(null);
+              }}
+              onBill={(amount, method) => {
+                handleBill(selected.id, selected.name, amount, method);
+                setSelected(null);
+              }}
+            />
+          ) : null}
         </DialogContent>
       </Dialog>
     </div>
@@ -353,7 +392,7 @@ function StartSessionForm({
 }: {
   station: Station;
   onCancel: () => void;
-  onStart: (id: string, customer: string, billingLabel: string, stationName: string) => void;
+  onStart: (id: string, customer: string, phone: string, billingLabel: string, stationName: string) => void;
 }) {
   const isRig = station.type === "Racing Rig";
   const [name, setName] = useState("");
@@ -377,7 +416,7 @@ function StartSessionForm({
     } else {
       label = BILLING_LABELS[billing];
     }
-    onStart(station.id, name.trim(), label, station.name);
+    onStart(station.id, name.trim(), phone.trim(), label, station.name);
   };
 
   return (
@@ -508,6 +547,171 @@ function StartSessionForm({
     </>
   );
 }
+
+type PayMethod = "Cash" | "UPI" | "Free";
+
+function SessionDetails({
+  station,
+  now,
+  onClose,
+  onCancelSession,
+  onBill,
+}: {
+  station: Station;
+  now: number;
+  onClose: () => void;
+  onCancelSession: () => void;
+  onBill: (amount: number, method: PayMethod) => void;
+}) {
+  const [view, setView] = useState<"details" | "bill">("details");
+  const [method, setMethod] = useState<PayMethod>("Cash");
+  const charge = calcCharge(station.billing, station.startedAt, now);
+  const finalAmount = method === "Free" ? 0 : charge;
+
+  return (
+    <div className="relative overflow-hidden">
+      {view === "details" ? (
+        <div className="animate-fade-in">
+          <DialogHeader>
+            <div className="flex items-center gap-2">
+              <DialogTitle>Session Details — {station.name}</DialogTitle>
+              <Badge className="rounded-full border-transparent bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900 hover:bg-amber-100 dark:bg-amber-500/15 dark:text-amber-300">
+                In Progress
+              </Badge>
+            </div>
+          </DialogHeader>
+
+          <div className="grid grid-cols-2 gap-x-6 gap-y-4 py-4">
+            <InfoField label="Customer" value={station.customer ?? "—"} />
+            <InfoField label="Phone" value={station.phone || "—"} />
+            <InfoField
+              label="Started"
+              value={station.startedAt ? formatTime(station.startedAt) : "—"}
+            />
+            <InfoField
+              label="Duration"
+              value={
+                station.startedAt ? formatElapsed(station.startedAt, now) : "—"
+              }
+              mono
+            />
+            <InfoField label="Billing" value={station.billing ?? "—"} />
+            <InfoField label="Estimated charge" value={`₹${charge}`} />
+          </div>
+
+          <div className="border-t border-border pt-4">
+            <div className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              F&B Orders
+            </div>
+            <div className="rounded-lg border border-dashed border-border py-6 text-center text-sm text-muted-foreground">
+              No orders
+            </div>
+          </div>
+
+          <DialogFooter className="mt-4 gap-2 sm:justify-between">
+            <Button variant="ghost" onClick={onClose}>
+              Swap Station
+            </Button>
+            <div className="flex gap-2">
+              <Button
+                variant="ghost"
+                onClick={onCancelSession}
+                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+              >
+                Cancel Session
+              </Button>
+              <Button onClick={() => setView("bill")}>Stop & Bill</Button>
+            </div>
+          </DialogFooter>
+        </div>
+      ) : (
+        <div className="animate-fade-in">
+          <DialogHeader>
+            <DialogTitle>Stop & Bill — {station.name}</DialogTitle>
+          </DialogHeader>
+
+          <div className="space-y-4 py-4">
+            <div className="rounded-lg border border-border bg-muted/40 p-4">
+              <div className="grid grid-cols-2 gap-y-2 text-sm">
+                <span className="text-muted-foreground">Duration</span>
+                <span className="text-right font-mono tabular-nums">
+                  {station.startedAt ? formatElapsed(station.startedAt, now) : "—"}
+                </span>
+                <span className="text-muted-foreground">Billing</span>
+                <span className="text-right font-medium">{station.billing}</span>
+                <span className="text-muted-foreground">Total</span>
+                <span className="text-right text-lg font-semibold">
+                  ₹{finalAmount}
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Payment method</Label>
+              <div className="flex gap-2">
+                {(["Cash", "UPI", "Free"] as const).map((m) => {
+                  const active = method === m;
+                  return (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setMethod(m)}
+                      className={cn(
+                        "flex-1 rounded-full border px-4 py-2 text-sm font-medium transition-colors",
+                        active
+                          ? "border-foreground bg-foreground text-background"
+                          : "border-border bg-background text-muted-foreground hover:border-foreground/40 hover:text-foreground",
+                      )}
+                    >
+                      {m}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2 sm:justify-between">
+            <Button variant="ghost" onClick={() => setView("details")}>
+              Back
+            </Button>
+            <Button onClick={() => onBill(finalAmount, method)}>
+              Confirm & Generate Invoice
+            </Button>
+          </DialogFooter>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function InfoField({
+  label,
+  value,
+  mono,
+}: {
+  label: string;
+  value: string;
+  mono?: boolean;
+}) {
+  return (
+    <div className="min-w-0">
+      <div className="text-xs uppercase tracking-wider text-muted-foreground">
+        {label}
+      </div>
+      <div
+        className={cn(
+          "mt-1 truncate text-sm font-semibold text-foreground",
+          mono && "font-mono tabular-nums",
+        )}
+      >
+        {value}
+      </div>
+    </div>
+  );
+}
+
+
 
 function StationCard({
   station,
