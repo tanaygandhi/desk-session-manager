@@ -20,7 +20,32 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { cn } from "@/lib/utils";
+
+type BillingKey = "reg60" | "reg30" | "happy";
+type RigSlotKey = "30" | "60" | "90" | "120";
+
+const BILLING_LABELS: Record<BillingKey, string> = {
+  reg60: "Regular 60",
+  reg30: "Regular 30",
+  happy: "Happy Hour",
+};
+
+const RIG_SLOTS: { key: RigSlotKey; label: string; price: string }[] = [
+  { key: "30", label: "30 min", price: "₹130" },
+  { key: "60", label: "1 hr", price: "₹250" },
+  { key: "90", label: "1.5 hr", price: "₹375" },
+  { key: "120", label: "2 hr", price: "₹500" },
+];
+
+function isHappyHourActive(d: Date = new Date()): boolean {
+  const day = d.getDay(); // 0 Sun - 6 Sat
+  const hour = d.getHours();
+  return day >= 1 && day <= 5 && hour >= 10 && hour < 13;
+}
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -128,11 +153,32 @@ function typeAccent(type: DeviceType) {
 }
 
 function Dashboard() {
-  const [stations] = useState<Station[]>(initialStations);
+  const [stations, setStations] = useState<Station[]>(initialStations);
   const [filter, setFilter] = useState<Filter>("All");
   const [dark, setDark] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [selected, setSelected] = useState<Station | null>(null);
+
+  const handleStart = (
+    stationId: string,
+    customer: string,
+    billingLabel: string,
+  ) => {
+    setStations((prev) =>
+      prev.map((s) =>
+        s.id === stationId
+          ? {
+              ...s,
+              status: "Occupied",
+              customer,
+              startedAt: Date.now(),
+              billing: billingLabel,
+            }
+          : s,
+      ),
+    );
+    setSelected(null);
+  };
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
@@ -229,23 +275,194 @@ function Dashboard() {
       </main>
 
       <Dialog open={!!selected} onOpenChange={(o) => !o && setSelected(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {selected?.status === "Available" ? "Start Session" : "Session Details"}
-            </DialogTitle>
-          </DialogHeader>
-          <div className="py-8 text-center text-sm text-muted-foreground">
-            {selected?.name} — placeholder
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setSelected(null)}>
-              Close
-            </Button>
-          </DialogFooter>
+        <DialogContent className="sm:max-w-lg">
+          {selected?.status === "Available" ? (
+            <StartSessionForm
+              station={selected}
+              onCancel={() => setSelected(null)}
+              onStart={handleStart}
+            />
+          ) : (
+            <>
+              <DialogHeader>
+                <DialogTitle>Session Details — {selected?.name}</DialogTitle>
+              </DialogHeader>
+              <div className="py-8 text-center text-sm text-muted-foreground">
+                {selected?.customer} · {selected?.billing}
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setSelected(null)}>
+                  Close
+                </Button>
+              </DialogFooter>
+            </>
+          )}
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+function StartSessionForm({
+  station,
+  onCancel,
+  onStart,
+}: {
+  station: Station;
+  onCancel: () => void;
+  onStart: (id: string, customer: string, billingLabel: string) => void;
+}) {
+  const isRig = station.type === "Racing Rig";
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [billing, setBilling] = useState<BillingKey>("reg60");
+  const [rigSlot, setRigSlot] = useState<RigSlotKey | null>(null);
+  const [errors, setErrors] = useState<{ name?: string; slot?: string }>({});
+  const happyActive = useMemo(() => isHappyHourActive(), []);
+
+  const submit = () => {
+    const next: typeof errors = {};
+    if (!name.trim()) next.name = "Customer name is required";
+    if (isRig && !rigSlot) next.slot = "Select a slot";
+    setErrors(next);
+    if (Object.keys(next).length > 0) return;
+
+    let label: string;
+    if (isRig) {
+      const slot = RIG_SLOTS.find((s) => s.key === rigSlot)!;
+      label = `Rig ${slot.label}`;
+    } else {
+      label = BILLING_LABELS[billing];
+    }
+    onStart(station.id, name.trim(), label);
+  };
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Start Session — {station.name}</DialogTitle>
+      </DialogHeader>
+
+      <div className="space-y-5 py-2">
+        <div className="space-y-1.5">
+          <Label htmlFor="customer-name">
+            Customer name <span className="text-destructive">*</span>
+          </Label>
+          <Input
+            id="customer-name"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              if (errors.name) setErrors((p) => ({ ...p, name: undefined }));
+            }}
+            placeholder="e.g. Rahul M"
+            autoFocus
+          />
+          {errors.name && (
+            <p className="text-xs text-destructive">{errors.name}</p>
+          )}
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="customer-phone">
+            Phone <span className="text-muted-foreground">(optional)</span>
+          </Label>
+          <Input
+            id="customer-phone"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="+91 …"
+            inputMode="tel"
+          />
+        </div>
+
+        {isRig ? (
+          <div className="space-y-2">
+            <Label>Select Slot</Label>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {RIG_SLOTS.map((slot) => {
+                const active = rigSlot === slot.key;
+                return (
+                  <button
+                    key={slot.key}
+                    type="button"
+                    onClick={() => {
+                      setRigSlot(slot.key);
+                      if (errors.slot)
+                        setErrors((p) => ({ ...p, slot: undefined }));
+                    }}
+                    className={cn(
+                      "flex flex-col items-center justify-center rounded-lg border px-2 py-3 text-xs font-medium transition-colors",
+                      active
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-background text-foreground hover:border-foreground/40",
+                    )}
+                  >
+                    <span>{slot.label}</span>
+                    <span
+                      className={cn(
+                        "mt-0.5 text-[11px]",
+                        active
+                          ? "text-primary-foreground/80"
+                          : "text-muted-foreground",
+                      )}
+                    >
+                      {slot.price}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            {errors.slot && (
+              <p className="text-xs text-destructive">{errors.slot}</p>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-2">
+            <Label>Billing type</Label>
+            <RadioGroup
+              value={billing}
+              onValueChange={(v) => setBilling(v as BillingKey)}
+              className="gap-2"
+            >
+              <label
+                htmlFor="bill-reg60"
+                className="flex cursor-pointer items-center gap-3 rounded-lg border border-border px-3 py-2.5 text-sm hover:border-foreground/30"
+              >
+                <RadioGroupItem id="bill-reg60" value="reg60" />
+                <span>Regular (60 min blocks)</span>
+              </label>
+              <label
+                htmlFor="bill-reg30"
+                className="flex cursor-pointer items-center gap-3 rounded-lg border border-border px-3 py-2.5 text-sm hover:border-foreground/30"
+              >
+                <RadioGroupItem id="bill-reg30" value="reg30" />
+                <span>Regular (30 min blocks)</span>
+              </label>
+              <label
+                htmlFor="bill-happy"
+                className="flex cursor-pointer items-center gap-3 rounded-lg border border-border px-3 py-2.5 text-sm hover:border-foreground/30"
+              >
+                <RadioGroupItem id="bill-happy" value="happy" />
+                <span>Happy Hour</span>
+                {happyActive && (
+                  <Badge className="ml-auto rounded-full border-transparent bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-900 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-300">
+                    Active
+                  </Badge>
+                )}
+              </label>
+            </RadioGroup>
+          </div>
+        )}
+      </div>
+
+      <DialogFooter>
+        <Button variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button onClick={submit}>Start Session</Button>
+      </DialogFooter>
+    </>
   );
 }
 
