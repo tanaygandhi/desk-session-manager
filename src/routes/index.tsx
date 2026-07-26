@@ -508,6 +508,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                 mobile
                 active={activeNav}
                 onSelect={handleNavClick}
+                items={navItems}
               />
             </SheetContent>
           </Sheet>
@@ -516,12 +517,20 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
             <div className="mx-auto max-w-7xl">
               {activeNav === "stations" ? (
                 stationsView
+              ) : activeNav === "settings" ? (
+                <SettingsPage
+                  modules={modules}
+                  onToggle={toggleModule}
+                  onReorder={reorderModules}
+                  onReset={resetModules}
+                />
               ) : (
                 <PlaceholderView title={PLACEHOLDER_TITLES[activeNav]} />
               )}
             </div>
           </main>
         </div>
+
 
 
       <Dialog open={!!selected} onOpenChange={(o) => !o && setSelected(null)}>
