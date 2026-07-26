@@ -392,7 +392,7 @@ function StartSessionForm({
 }: {
   station: Station;
   onCancel: () => void;
-  onStart: (id: string, customer: string, billingLabel: string, stationName: string) => void;
+  onStart: (id: string, customer: string, phone: string, billingLabel: string, stationName: string) => void;
 }) {
   const isRig = station.type === "Racing Rig";
   const [name, setName] = useState("");
@@ -416,7 +416,7 @@ function StartSessionForm({
     } else {
       label = BILLING_LABELS[billing];
     }
-    onStart(station.id, name.trim(), label, station.name);
+    onStart(station.id, name.trim(), phone.trim(), label, station.name);
   };
 
   return (
