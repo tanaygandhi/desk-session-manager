@@ -570,12 +570,14 @@ function SidebarNav({
   onToggle,
   active,
   onSelect,
+  items,
 }: {
   expanded: boolean;
   mobile?: boolean;
   onToggle?: () => void;
   active: NavKey;
   onSelect: (key: NavKey) => void;
+  items: NavItem[];
 }) {
   return (
     <nav className="flex h-full flex-col py-3">
@@ -598,7 +600,7 @@ function SidebarNav({
       )}
 
       <div className="flex-1 space-y-1 px-2">
-        {NAV_MAIN.map((item) => (
+        {items.map((item) => (
           <SidebarItem
             key={item.key}
             item={item}
@@ -612,19 +614,17 @@ function SidebarNav({
       <div className="my-2 mx-2 border-t border-border" />
 
       <div className="space-y-1 px-2">
-        {NAV_BOTTOM.map((item) => (
-          <SidebarItem
-            key={item.key}
-            item={item}
-            expanded={expanded}
-            active={active === item.key}
-            onClick={() => onSelect(item.key)}
-          />
-        ))}
+        <SidebarItem
+          item={SETTINGS_NAV}
+          expanded={expanded}
+          active={active === SETTINGS_NAV.key}
+          onClick={() => onSelect(SETTINGS_NAV.key)}
+        />
       </div>
     </nav>
   );
 }
+
 
 function SidebarItem({
   item,
