@@ -86,8 +86,30 @@ interface Station {
   type: DeviceType;
   status: Status;
   customer?: string;
+  phone?: string;
   startedAt?: number; // ms timestamp
   billing?: string;
+}
+
+const RIG_PRICE: Record<string, number> = {
+  "Rig 30 min": 130,
+  "Rig 1 hr": 250,
+  "Rig 1.5 hr": 375,
+  "Rig 2 hr": 500,
+};
+
+function calcCharge(billing: string | undefined, startedAt: number | undefined, now: number): number {
+  if (!billing || !startedAt) return 0;
+  if (billing.startsWith("Rig ")) return RIG_PRICE[billing] ?? 0;
+  const mins = Math.max(0, (now - startedAt) / 60000);
+  if (billing === "Regular 60") return Math.max(1, Math.ceil(mins / 60)) * 250;
+  if (billing === "Regular 30") return Math.max(1, Math.ceil(mins / 30)) * 130;
+  if (billing === "Happy Hour") return Math.max(1, Math.ceil(mins / 60)) * 100;
+  return 0;
+}
+
+function formatTime(ts: number): string {
+  return new Date(ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
 function minutesAgo(mins: number): number {
