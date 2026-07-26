@@ -24,8 +24,14 @@ import {
   Eye,
   EyeOff,
   ChevronDown,
+  GripVertical,
+  Lock,
+  RotateCcw,
 } from "lucide-react";
 import { toast } from "sonner";
+import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -57,27 +63,44 @@ interface NavItem {
   icon: ComponentType<{ className?: string }>;
 }
 
-const NAV_MAIN: NavItem[] = [
-  { key: "stations", label: "Stations", icon: LayoutGrid },
-  { key: "sessions", label: "Sessions", icon: History },
-  { key: "bookings", label: "Bookings", icon: Calendar },
-  { key: "fnb", label: "F&B", icon: Coffee },
-  { key: "analytics", label: "Analytics", icon: BarChart3 },
-];
+type ModuleKey = Exclude<NavKey, "settings">;
 
-const NAV_BOTTOM: NavItem[] = [
-  { key: "settings", label: "Settings", icon: Settings },
-  { key: "staff", label: "Staff", icon: Users },
-];
+interface ModuleDef {
+  key: ModuleKey;
+  label: string;
+  icon: ComponentType<{ className?: string }>;
+  description: string;
+  locked?: boolean;
+}
 
-const PLACEHOLDER_TITLES: Record<Exclude<NavKey, "stations">, string> = {
+const MODULE_DEFS: Record<ModuleKey, ModuleDef> = {
+  stations: { key: "stations", label: "Stations", icon: LayoutGrid, description: "Real-time station management dashboard", locked: true },
+  sessions: { key: "sessions", label: "Sessions", icon: History, description: "Session history and logs" },
+  bookings: { key: "bookings", label: "Bookings", icon: Calendar, description: "Booking management and calendar" },
+  fnb: { key: "fnb", label: "F&B", icon: Coffee, description: "Food & beverage orders and inventory" },
+  analytics: { key: "analytics", label: "Analytics", icon: BarChart3, description: "Revenue charts, utilization, and insights" },
+  staff: { key: "staff", label: "Staff", icon: Users, description: "Team management and access control" },
+};
+
+const DEFAULT_MODULE_ORDER: ModuleKey[] = ["stations", "sessions", "bookings", "fnb", "analytics", "staff"];
+
+interface ModuleState {
+  key: ModuleKey;
+  enabled: boolean;
+}
+
+const DEFAULT_MODULES: ModuleState[] = DEFAULT_MODULE_ORDER.map((k) => ({ key: k, enabled: true }));
+
+const SETTINGS_NAV: NavItem = { key: "settings", label: "Settings", icon: Settings };
+
+const PLACEHOLDER_TITLES: Record<Exclude<NavKey, "stations" | "settings">, string> = {
   sessions: "Session History",
   bookings: "Bookings",
   fnb: "F&B Orders",
   analytics: "Analytics",
-  settings: "Settings",
   staff: "Staff",
 };
+
 
 type BillingKey = "reg60" | "reg30" | "happy";
 type RigSlotKey = "30" | "60" | "90" | "120";
@@ -243,6 +266,38 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [activeNav, setActiveNav] = useState<NavKey>("stations");
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [modules, setModules] = useState<ModuleState[]>(DEFAULT_MODULES);
+
+  const navItems = useMemo<NavItem[]>(() => {
+    return modules
+      .filter((m) => m.enabled)
+      .map((m) => {
+        const def = MODULE_DEFS[m.key];
+        return { key: def.key, label: def.label, icon: def.icon };
+      });
+  }, [modules]);
+
+  const toggleModule = (key: ModuleKey, enabled: boolean) => {
+    setModules((prev) => prev.map((m) => (m.key === key ? { ...m, enabled } : m)));
+    if (!enabled && activeNav === key) setActiveNav("stations");
+  };
+
+  const reorderModules = (fromKey: ModuleKey, toKey: ModuleKey) => {
+    setModules((prev) => {
+      if (fromKey === toKey) return prev;
+      if (MODULE_DEFS[fromKey].locked || MODULE_DEFS[toKey].locked) return prev;
+      const next = [...prev];
+      const fromIdx = next.findIndex((m) => m.key === fromKey);
+      const toIdx = next.findIndex((m) => m.key === toKey);
+      if (fromIdx < 0 || toIdx < 0) return prev;
+      const [item] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, item);
+      return next;
+    });
+  };
+
+  const resetModules = () => setModules(DEFAULT_MODULES);
+
 
   const handleStart = (
     stationId: string,
@@ -440,7 +495,9 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               onToggle={() => setSidebarExpanded((v) => !v)}
               active={activeNav}
               onSelect={handleNavClick}
+              items={navItems}
             />
+
           </aside>
 
           {/* Mobile sidebar via Sheet */}
@@ -451,6 +508,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                 mobile
                 active={activeNav}
                 onSelect={handleNavClick}
+                items={navItems}
               />
             </SheetContent>
           </Sheet>
@@ -459,12 +517,20 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
             <div className="mx-auto max-w-7xl">
               {activeNav === "stations" ? (
                 stationsView
+              ) : activeNav === "settings" ? (
+                <SettingsPage
+                  modules={modules}
+                  onToggle={toggleModule}
+                  onReorder={reorderModules}
+                  onReset={resetModules}
+                />
               ) : (
                 <PlaceholderView title={PLACEHOLDER_TITLES[activeNav]} />
               )}
             </div>
           </main>
         </div>
+
 
 
       <Dialog open={!!selected} onOpenChange={(o) => !o && setSelected(null)}>
@@ -504,12 +570,14 @@ function SidebarNav({
   onToggle,
   active,
   onSelect,
+  items,
 }: {
   expanded: boolean;
   mobile?: boolean;
   onToggle?: () => void;
   active: NavKey;
   onSelect: (key: NavKey) => void;
+  items: NavItem[];
 }) {
   return (
     <nav className="flex h-full flex-col py-3">
@@ -532,7 +600,7 @@ function SidebarNav({
       )}
 
       <div className="flex-1 space-y-1 px-2">
-        {NAV_MAIN.map((item) => (
+        {items.map((item) => (
           <SidebarItem
             key={item.key}
             item={item}
@@ -546,19 +614,17 @@ function SidebarNav({
       <div className="my-2 mx-2 border-t border-border" />
 
       <div className="space-y-1 px-2">
-        {NAV_BOTTOM.map((item) => (
-          <SidebarItem
-            key={item.key}
-            item={item}
-            expanded={expanded}
-            active={active === item.key}
-            onClick={() => onSelect(item.key)}
-          />
-        ))}
+        <SidebarItem
+          item={SETTINGS_NAV}
+          expanded={expanded}
+          active={active === SETTINGS_NAV.key}
+          onClick={() => onSelect(SETTINGS_NAV.key)}
+        />
       </div>
     </nav>
   );
 }
+
 
 function SidebarItem({
   item,
@@ -608,6 +674,163 @@ function PlaceholderView({ title }: { title: string }) {
     </div>
   );
 }
+
+function SettingsPage({
+  modules,
+  onToggle,
+  onReorder,
+  onReset,
+}: {
+  modules: ModuleState[];
+  onToggle: (key: ModuleKey, enabled: boolean) => void;
+  onReorder: (fromKey: ModuleKey, toKey: ModuleKey) => void;
+  onReset: () => void;
+}) {
+  const [dragKey, setDragKey] = useState<ModuleKey | null>(null);
+  const [overKey, setOverKey] = useState<ModuleKey | null>(null);
+
+  return (
+    <div>
+      <div className="mb-6">
+        <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Configure modules, rate cards, stations, and your cafe profile.
+        </p>
+      </div>
+
+      <Tabs defaultValue="modules" className="w-full">
+        <TabsList className="mb-6">
+          <TabsTrigger value="modules">Modules & Navigation</TabsTrigger>
+          <TabsTrigger value="rates">Rate Cards</TabsTrigger>
+          <TabsTrigger value="stations">Stations</TabsTrigger>
+          <TabsTrigger value="cafe">Cafe Profile</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="modules" className="mt-0">
+          <div className="mb-4">
+            <h2 className="text-lg font-semibold tracking-tight">Manage Modules</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Enable or disable modules to customize your sidebar navigation. Drag to reorder.
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            {modules.map((m) => {
+              const def = MODULE_DEFS[m.key];
+              const Icon = def.icon;
+              const isDragging = dragKey === m.key;
+              const isOver = overKey === m.key && dragKey && dragKey !== m.key;
+              return (
+                <div
+                  key={m.key}
+                  draggable={!def.locked}
+                  onDragStart={(e) => {
+                    if (def.locked) return;
+                    setDragKey(m.key);
+                    e.dataTransfer.effectAllowed = "move";
+                  }}
+                  onDragOver={(e) => {
+                    if (!dragKey || def.locked) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = "move";
+                    setOverKey(m.key);
+                  }}
+                  onDragLeave={() => setOverKey((k) => (k === m.key ? null : k))}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (dragKey && !def.locked) onReorder(dragKey, m.key);
+                    setDragKey(null);
+                    setOverKey(null);
+                  }}
+                  onDragEnd={() => {
+                    setDragKey(null);
+                    setOverKey(null);
+                  }}
+                  className={cn(
+                    "flex items-center gap-3 rounded-lg border border-border bg-card px-3 py-3 transition-colors",
+                    !def.locked && "hover:border-foreground/30",
+                    isDragging && "opacity-50",
+                    isOver && "border-primary ring-2 ring-primary/20",
+                  )}
+                >
+                  <div
+                    className={cn(
+                      "flex h-8 w-6 shrink-0 items-center justify-center text-muted-foreground",
+                      def.locked ? "cursor-not-allowed opacity-40" : "cursor-grab active:cursor-grabbing",
+                    )}
+                    aria-hidden
+                  >
+                    <GripVertical className="h-4 w-4" />
+                  </div>
+
+                  <div className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-muted text-foreground">
+                    <Icon className="h-4 w-4" />
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="truncate text-sm font-medium">{def.label}</span>
+                      {def.locked && (
+                        <Badge variant="secondary" className="rounded-full px-2 py-0 text-[10px]">
+                          Required
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="truncate text-xs text-muted-foreground">{def.description}</p>
+                  </div>
+
+                  <div className="shrink-0">
+                    {def.locked ? (
+                      <div
+                        className="grid h-8 w-8 place-items-center rounded-md text-muted-foreground"
+                        aria-label="Locked"
+                      >
+                        <Lock className="h-4 w-4" />
+                      </div>
+                    ) : (
+                      <Switch
+                        checked={m.enabled}
+                        onCheckedChange={(v) => onToggle(m.key, v)}
+                        aria-label={`Toggle ${def.label}`}
+                      />
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="mt-6">
+            <Button variant="ghost" size="sm" onClick={onReset} className="text-muted-foreground">
+              <RotateCcw className="mr-2 h-3.5 w-3.5" />
+              Reset to Default
+            </Button>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="rates" className="mt-0">
+          <SettingsPlaceholder title="Rate Cards" />
+        </TabsContent>
+        <TabsContent value="stations" className="mt-0">
+          <SettingsPlaceholder title="Stations" />
+        </TabsContent>
+        <TabsContent value="cafe" className="mt-0">
+          <SettingsPlaceholder title="Cafe Profile" />
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}
+
+function SettingsPlaceholder({ title }: { title: string }) {
+  return (
+    <div className="rounded-lg border border-dashed border-border py-16 text-center">
+      <h3 className="text-base font-semibold">{title}</h3>
+      <p className="mt-1 text-sm text-muted-foreground">Coming Soon</p>
+    </div>
+  );
+}
+
 
 function StartSessionForm({
   station,
