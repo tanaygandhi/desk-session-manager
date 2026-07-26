@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ComponentType } from "react";
 import {
   Gamepad2,
   Monitor,
@@ -9,6 +9,16 @@ import {
   Clock,
   LogOut,
   User as UserIcon,
+  LayoutGrid,
+  History,
+  Calendar,
+  Coffee,
+  BarChart3,
+  Settings,
+  Users,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -25,7 +35,44 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
+
+type NavKey = "stations" | "sessions" | "bookings" | "fnb" | "analytics" | "settings" | "staff";
+
+interface NavItem {
+  key: NavKey;
+  label: string;
+  icon: ComponentType<{ className?: string }>;
+}
+
+const NAV_MAIN: NavItem[] = [
+  { key: "stations", label: "Stations", icon: LayoutGrid },
+  { key: "sessions", label: "Sessions", icon: History },
+  { key: "bookings", label: "Bookings", icon: Calendar },
+  { key: "fnb", label: "F&B", icon: Coffee },
+  { key: "analytics", label: "Analytics", icon: BarChart3 },
+];
+
+const NAV_BOTTOM: NavItem[] = [
+  { key: "settings", label: "Settings", icon: Settings },
+  { key: "staff", label: "Staff", icon: Users },
+];
+
+const PLACEHOLDER_TITLES: Record<Exclude<NavKey, "stations">, string> = {
+  sessions: "Session History",
+  bookings: "Bookings",
+  fnb: "F&B Orders",
+  analytics: "Analytics",
+  settings: "Settings",
+  staff: "Staff",
+};
 
 type BillingKey = "reg60" | "reg30" | "happy";
 type RigSlotKey = "30" | "60" | "90" | "120";
@@ -188,6 +235,9 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [dark, setDark] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [selected, setSelected] = useState<Station | null>(null);
+  const [activeNav, setActiveNav] = useState<NavKey>("stations");
+  const [sidebarExpanded, setSidebarExpanded] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const handleStart = (
     stationId: string,
@@ -266,94 +316,151 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     });
   }, [stations, filter]);
 
+  const stationsView = (
+    <>
+      <div className="mb-6">
+        <h1 className="text-2xl font-semibold tracking-tight">Stations</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {stations.filter((s) => s.status === "Occupied").length} of {stations.length} in use
+        </p>
+      </div>
+
+      {/* Filter bar */}
+      <div className="mb-6 flex flex-wrap gap-2">
+        {FILTERS.map((f) => {
+          const active = filter === f;
+          return (
+            <button
+              key={f}
+              onClick={() => setFilter(f)}
+              className={cn(
+                "rounded-full border px-4 py-1.5 text-sm font-medium transition-colors",
+                active
+                  ? "border-foreground bg-foreground text-background"
+                  : "border-border bg-background text-muted-foreground hover:border-foreground/40 hover:text-foreground",
+              )}
+            >
+              {f}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Grid */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {filtered.map((s) => (
+          <StationCard
+            key={s.id}
+            station={s}
+            now={now}
+            onClick={() => setSelected(s)}
+            onEnd={() => handleEnd(s.id, s.name)}
+          />
+        ))}
+      </div>
+
+      {filtered.length === 0 && (
+        <div className="mt-12 text-center text-sm text-muted-foreground">
+          No stations match this filter.
+        </div>
+      )}
+    </>
+  );
+
+  const handleNavClick = (key: NavKey) => {
+    setActiveNav(key);
+    setMobileNavOpen(false);
+  };
+
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      {/* Top nav */}
-      <header className="sticky top-0 z-40 border-b border-border bg-background/80 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-2">
-            <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-foreground text-background">
-              <Gamepad2 className="h-4 w-4" />
-            </div>
-            <div className="min-w-0">
-              <div className="truncate text-base font-semibold tracking-tight">GameDesk</div>
-              <div className="text-[10px] uppercase tracking-widest text-muted-foreground">
-                by WAGMI
+    <TooltipProvider delayDuration={200}>
+      <div className="min-h-screen bg-background text-foreground">
+        {/* Top nav */}
+        <header className="sticky top-0 z-40 border-b border-border bg-background/80 backdrop-blur">
+          <div className="flex items-center justify-between gap-4 px-4 py-3 sm:px-6">
+            <div className="flex items-center gap-2">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="md:hidden"
+                onClick={() => setMobileNavOpen(true)}
+                aria-label="Open menu"
+              >
+                <Menu className="h-4 w-4" />
+              </Button>
+              <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-foreground text-background">
+                <Gamepad2 className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="truncate text-base font-semibold tracking-tight">GameDesk</div>
+                <div className="text-[10px] uppercase tracking-widest text-muted-foreground">
+                  by WAGMI
+                </div>
               </div>
             </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setDark((d) => !d)}
-              aria-label="Toggle dark mode"
-            >
-              {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            </Button>
-            <Avatar className="h-8 w-8">
-              <AvatarFallback className="text-xs">WG</AvatarFallback>
-            </Avatar>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={onLogout}
-              aria-label="Log out"
-            >
-              <LogOut className="h-4 w-4" />
-            </Button>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
-        <div className="mb-6">
-          <h1 className="text-2xl font-semibold tracking-tight">Stations</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {stations.filter((s) => s.status === "Occupied").length} of {stations.length} in use
-          </p>
-        </div>
-
-        {/* Filter bar */}
-        <div className="mb-6 flex flex-wrap gap-2">
-          {FILTERS.map((f) => {
-            const active = filter === f;
-            return (
-              <button
-                key={f}
-                onClick={() => setFilter(f)}
-                className={cn(
-                  "rounded-full border px-4 py-1.5 text-sm font-medium transition-colors",
-                  active
-                    ? "border-foreground bg-foreground text-background"
-                    : "border-border bg-background text-muted-foreground hover:border-foreground/40 hover:text-foreground",
-                )}
+            <div className="flex items-center gap-2">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setDark((d) => !d)}
+                aria-label="Toggle dark mode"
               >
-                {f}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Grid */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {filtered.map((s) => (
-            <StationCard
-              key={s.id}
-              station={s}
-              now={now}
-              onClick={() => setSelected(s)}
-              onEnd={() => handleEnd(s.id, s.name)}
-            />
-          ))}
-        </div>
-
-        {filtered.length === 0 && (
-          <div className="mt-12 text-center text-sm text-muted-foreground">
-            No stations match this filter.
+                {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              </Button>
+              <Avatar className="h-8 w-8">
+                <AvatarFallback className="text-xs">WG</AvatarFallback>
+              </Avatar>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={onLogout}
+                aria-label="Log out"
+              >
+                <LogOut className="h-4 w-4" />
+              </Button>
+            </div>
           </div>
-        )}
-      </main>
+        </header>
+
+        <div className="flex">
+          {/* Desktop sidebar */}
+          <aside
+            className={cn(
+              "sticky top-[57px] hidden h-[calc(100vh-57px)] shrink-0 border-r border-border bg-muted/30 transition-[width] duration-200 ease-out md:block",
+              sidebarExpanded ? "w-[220px]" : "w-[60px]",
+            )}
+          >
+            <SidebarNav
+              expanded={sidebarExpanded}
+              onToggle={() => setSidebarExpanded((v) => !v)}
+              active={activeNav}
+              onSelect={handleNavClick}
+            />
+          </aside>
+
+          {/* Mobile sidebar via Sheet */}
+          <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
+            <SheetContent side="left" className="w-[240px] p-0">
+              <SidebarNav
+                expanded
+                mobile
+                active={activeNav}
+                onSelect={handleNavClick}
+              />
+            </SheetContent>
+          </Sheet>
+
+          <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 sm:py-8">
+            <div className="mx-auto max-w-7xl">
+              {activeNav === "stations" ? (
+                stationsView
+              ) : (
+                <PlaceholderView title={PLACEHOLDER_TITLES[activeNav]} />
+              )}
+            </div>
+          </main>
+        </div>
+
 
       <Dialog open={!!selected} onOpenChange={(o) => !o && setSelected(null)}>
         <DialogContent className="sm:max-w-lg">
@@ -380,7 +487,119 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
             />
           ) : null}
         </DialogContent>
-      </Dialog>
+        </Dialog>
+      </div>
+    </TooltipProvider>
+  );
+}
+
+function SidebarNav({
+  expanded,
+  mobile = false,
+  onToggle,
+  active,
+  onSelect,
+}: {
+  expanded: boolean;
+  mobile?: boolean;
+  onToggle?: () => void;
+  active: NavKey;
+  onSelect: (key: NavKey) => void;
+}) {
+  return (
+    <nav className="flex h-full flex-col py-3">
+      {!mobile && onToggle && (
+        <div className={cn("mb-2 flex px-2", expanded ? "justify-end" : "justify-center")}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            onClick={onToggle}
+            aria-label={expanded ? "Collapse sidebar" : "Expand sidebar"}
+          >
+            {expanded ? (
+              <PanelLeftClose className="h-4 w-4" />
+            ) : (
+              <PanelLeftOpen className="h-4 w-4" />
+            )}
+          </Button>
+        </div>
+      )}
+
+      <div className="flex-1 space-y-1 px-2">
+        {NAV_MAIN.map((item) => (
+          <SidebarItem
+            key={item.key}
+            item={item}
+            expanded={expanded}
+            active={active === item.key}
+            onClick={() => onSelect(item.key)}
+          />
+        ))}
+      </div>
+
+      <div className="my-2 mx-2 border-t border-border" />
+
+      <div className="space-y-1 px-2">
+        {NAV_BOTTOM.map((item) => (
+          <SidebarItem
+            key={item.key}
+            item={item}
+            expanded={expanded}
+            active={active === item.key}
+            onClick={() => onSelect(item.key)}
+          />
+        ))}
+      </div>
+    </nav>
+  );
+}
+
+function SidebarItem({
+  item,
+  expanded,
+  active,
+  onClick,
+}: {
+  item: NavItem;
+  expanded: boolean;
+  active: boolean;
+  onClick: () => void;
+}) {
+  const Icon = item.icon;
+  const button = (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
+        expanded ? "justify-start" : "justify-center",
+        active
+          ? "bg-primary/10 text-primary"
+          : "text-muted-foreground hover:bg-muted hover:text-foreground",
+      )}
+      aria-label={item.label}
+      aria-current={active ? "page" : undefined}
+    >
+      <Icon className="h-4 w-4 shrink-0" />
+      {expanded && <span className="truncate">{item.label}</span>}
+    </button>
+  );
+
+  if (expanded) return button;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{button}</TooltipTrigger>
+      <TooltipContent side="right">{item.label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+function PlaceholderView({ title }: { title: string }) {
+  return (
+    <div className="flex min-h-[60vh] flex-col items-center justify-center text-center">
+      <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+      <p className="mt-2 text-sm text-muted-foreground">Coming Soon</p>
     </div>
   );
 }
