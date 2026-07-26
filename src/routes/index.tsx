@@ -1343,9 +1343,10 @@ function LoginScreen({ onAuthed }: { onAuthed: () => void }) {
   return (
     <div className="flex min-h-screen w-full bg-background text-foreground">
       {/* LEFT — showcase */}
-      <div className="relative hidden w-[55%] flex-col overflow-hidden bg-gradient-to-br from-[#0b1230] via-[#111a4a] to-[#0a1f52] p-10 text-white lg:flex">
-        <div className="pointer-events-none absolute -left-24 -top-24 h-96 w-96 rounded-full bg-indigo-500/20 blur-3xl" />
-        <div className="pointer-events-none absolute bottom-0 right-0 h-96 w-96 rounded-full bg-blue-500/20 blur-3xl" />
+      <div className="relative hidden w-[55%] flex-col overflow-hidden byob-animated-gradient p-10 text-white lg:flex">
+        <div className="pointer-events-none absolute -left-24 -top-24 h-96 w-96 rounded-full bg-indigo-500/30 blur-3xl byob-blob-a" />
+        <div className="pointer-events-none absolute bottom-0 right-0 h-96 w-96 rounded-full bg-blue-500/30 blur-3xl byob-blob-b" />
+        <div className="pointer-events-none absolute top-1/3 right-1/4 h-72 w-72 rounded-full bg-violet-500/20 blur-3xl byob-blob-a" style={{ animationDelay: "-4s" }} />
 
         <div className="relative flex items-center gap-2">
           <div className="grid h-9 w-9 place-items-center rounded-lg bg-white/10 backdrop-blur">

@@ -171,3 +171,26 @@
     color: var(--color-foreground);
   }
 }
+
+@layer utilities {
+  @keyframes byob-gradient-shift {
+    0%, 100% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+  }
+  @keyframes byob-blob-pulse {
+    0%, 100% { transform: translate3d(0,0,0) scale(1); opacity: 0.55; }
+    50% { transform: translate3d(20px,-15px,0) scale(1.25); opacity: 0.9; }
+  }
+  @keyframes byob-blob-pulse-alt {
+    0%, 100% { transform: translate3d(0,0,0) scale(1.1); opacity: 0.7; }
+    50% { transform: translate3d(-25px,20px,0) scale(0.9); opacity: 0.4; }
+  }
+  .byob-animated-gradient {
+    background: linear-gradient(130deg, #0b1230, #111a4a, #0a1f52, #1a2b7a, #0b1230);
+    background-size: 300% 300%;
+    animation: byob-gradient-shift 14s ease-in-out infinite;
+  }
+  .byob-blob-a { animation: byob-blob-pulse 8s ease-in-out infinite; }
+  .byob-blob-b { animation: byob-blob-pulse-alt 10s ease-in-out infinite; }
+}
+
