@@ -268,6 +268,8 @@ function StationCard({
       className={cn(
         "group relative cursor-pointer overflow-hidden rounded-xl border border-border p-5 shadow-sm transition-all",
         "hover:-translate-y-0.5 hover:shadow-md hover:border-foreground/20",
+        accent.bgClass,
+        accent.borderClass,
       )}
     >
       <span
