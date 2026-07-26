@@ -105,14 +105,15 @@
   --sidebar-border: oklch(0.929 0.013 255.508);
   --sidebar-ring: oklch(0.704 0.04 256.788);
   --station-ps5-from: oklch(1 0 0);
-  --station-ps5-to: oklch(0.97 0.01 247.858);
-  --station-ps5-accent: oklch(0.62 0.19 255.155);
+  --station-ps5-to: oklch(0.97 0.02 250);
+  --station-ps5-accent: oklch(0.62 0.19 250);
   --station-pc-from: oklch(1 0 0);
   --station-pc-to: oklch(0.98 0.02 70.08);
   --station-pc-accent: oklch(0.7 0.17 50.08);
   --station-rig-from: oklch(1 0 0);
-  --station-rig-to: oklch(0.97 0.02 300);
-  --station-rig-accent: oklch(0.62 0.22 300);
+  --station-rig-to: oklch(0.97 0.02 285);
+  --station-rig-accent: oklch(0.58 0.25 285);
+
 }
 
 .dark {
