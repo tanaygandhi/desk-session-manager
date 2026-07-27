@@ -153,20 +153,41 @@ export const Route = createFileRoute("/")({
   component: RouteRoot,
 });
 
+const ONBOARDING_KEY = "byob_onboarding_complete";
+
 function RouteRoot() {
   const [authed, setAuthed] = useState(false);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const done = window.localStorage.getItem(ONBOARDING_KEY) === "true";
+    if (done) setNeedsOnboarding(false);
+  }, []);
+
   if (!authed)
     return (
       <LoginScreen
         onAuthed={(isNewUser) => {
           setAuthed(true);
-          setNeedsOnboarding(isNewUser);
+          const alreadyDone =
+            typeof window !== "undefined" &&
+            window.localStorage.getItem(ONBOARDING_KEY) === "true";
+          setNeedsOnboarding(isNewUser && !alreadyDone);
         }}
       />
     );
   if (needsOnboarding)
-    return <OnboardingWizard onDone={() => setNeedsOnboarding(false)} />;
+    return (
+      <OnboardingWizard
+        onDone={() => {
+          if (typeof window !== "undefined") {
+            window.localStorage.setItem(ONBOARDING_KEY, "true");
+          }
+          setNeedsOnboarding(false);
+        }}
+      />
+    );
   return <Dashboard onLogout={() => setAuthed(false)} />;
 }
 
