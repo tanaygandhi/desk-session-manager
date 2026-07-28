@@ -732,45 +732,154 @@ type StatCard = {
   change: number; // percentage
 };
 
-const ANALYTICS_STATS: StatCard[] = [
-  { label: "Revenue Today", value: "₹12,480", change: 12.4 },
-  { label: "Active Sessions", value: "8", change: 5.2 },
-  { label: "Avg Session Time", value: "1h 24m", change: -3.1 },
-  { label: "Station Utilization", value: "67%", change: 8.9 },
-  { label: "New Customers", value: "23", change: 15.0 },
-  { label: "F&B Revenue", value: "₹3,210", change: -2.4 },
+type RangeKey = "1d" | "7d" | "30d" | "90d";
+
+const RANGE_OPTIONS: { key: RangeKey; label: string }[] = [
+  { key: "1d", label: "1D" },
+  { key: "7d", label: "7D" },
+  { key: "30d", label: "30D" },
+  { key: "90d", label: "90D" },
 ];
 
-const REVENUE_TREND = [
-  { day: "Mon", revenue: 8200 },
-  { day: "Tue", revenue: 9450 },
-  { day: "Wed", revenue: 7800 },
-  { day: "Thu", revenue: 10200 },
-  { day: "Fri", revenue: 13400 },
-  { day: "Sat", revenue: 15800 },
-  { day: "Sun", revenue: 12480 },
-];
+const RANGE_LABEL: Record<RangeKey, string> = {
+  "1d": "today",
+  "7d": "last 7 days",
+  "30d": "last 30 days",
+  "90d": "last 90 days",
+};
 
-const DEVICE_MIX = [
-  { device: "PS5", sessions: 42 },
-  { device: "PC", sessions: 58 },
-  { device: "Racing Rig", sessions: 18 },
-];
+const STATS_BY_RANGE: Record<RangeKey, StatCard[]> = {
+  "1d": [
+    { label: "Revenue", value: "₹12,480", change: 12.4 },
+    { label: "Sessions", value: "34", change: 5.2 },
+    { label: "Avg Session Time", value: "1h 24m", change: -3.1 },
+    { label: "Station Utilization", value: "67%", change: 8.9 },
+    { label: "New Customers", value: "23", change: 15.0 },
+    { label: "F&B Revenue", value: "₹3,210", change: -2.4 },
+  ],
+  "7d": [
+    { label: "Revenue", value: "₹77,380", change: 9.8 },
+    { label: "Sessions", value: "218", change: 6.4 },
+    { label: "Avg Session Time", value: "1h 31m", change: 1.2 },
+    { label: "Station Utilization", value: "71%", change: 4.5 },
+    { label: "New Customers", value: "142", change: 11.7 },
+    { label: "F&B Revenue", value: "₹19,540", change: 3.1 },
+  ],
+  "30d": [
+    { label: "Revenue", value: "₹3,24,650", change: 18.2 },
+    { label: "Sessions", value: "912", change: 12.9 },
+    { label: "Avg Session Time", value: "1h 28m", change: 0.6 },
+    { label: "Station Utilization", value: "69%", change: 6.1 },
+    { label: "New Customers", value: "487", change: 22.4 },
+    { label: "F&B Revenue", value: "₹82,110", change: 7.8 },
+  ],
+  "90d": [
+    { label: "Revenue", value: "₹9,86,200", change: 24.6 },
+    { label: "Sessions", value: "2,784", change: 19.3 },
+    { label: "Avg Session Time", value: "1h 26m", change: -0.9 },
+    { label: "Station Utilization", value: "68%", change: 5.4 },
+    { label: "New Customers", value: "1,392", change: 28.1 },
+    { label: "F&B Revenue", value: "₹2,41,880", change: 11.2 },
+  ],
+};
+
+const TREND_BY_RANGE: Record<RangeKey, { label: string; revenue: number }[]> = {
+  "1d": [
+    { label: "12a", revenue: 200 }, { label: "3a", revenue: 120 },
+    { label: "6a", revenue: 80 }, { label: "9a", revenue: 620 },
+    { label: "12p", revenue: 1450 }, { label: "3p", revenue: 2100 },
+    { label: "6p", revenue: 3800 }, { label: "9p", revenue: 4110 },
+  ],
+  "7d": [
+    { label: "Mon", revenue: 8200 }, { label: "Tue", revenue: 9450 },
+    { label: "Wed", revenue: 7800 }, { label: "Thu", revenue: 10200 },
+    { label: "Fri", revenue: 13400 }, { label: "Sat", revenue: 15800 },
+    { label: "Sun", revenue: 12480 },
+  ],
+  "30d": Array.from({ length: 30 }, (_, i) => ({
+    label: `${i + 1}`,
+    revenue: Math.round(8000 + Math.sin(i / 3) * 3000 + (i % 7 === 5 || i % 7 === 6 ? 4000 : 0) + Math.random() * 1500),
+  })),
+  "90d": Array.from({ length: 13 }, (_, i) => ({
+    label: `W${i + 1}`,
+    revenue: Math.round(58000 + Math.sin(i / 2) * 12000 + Math.random() * 8000),
+  })),
+};
+
+const DEVICE_MIX_BY_RANGE: Record<RangeKey, { device: string; sessions: number }[]> = {
+  "1d": [
+    { device: "PS5", sessions: 12 },
+    { device: "PC", sessions: 18 },
+    { device: "Racing Rig", sessions: 4 },
+  ],
+  "7d": [
+    { device: "PS5", sessions: 42 },
+    { device: "PC", sessions: 58 },
+    { device: "Racing Rig", sessions: 18 },
+  ],
+  "30d": [
+    { device: "PS5", sessions: 178 },
+    { device: "PC", sessions: 246 },
+    { device: "Racing Rig", sessions: 74 },
+  ],
+  "90d": [
+    { device: "PS5", sessions: 542 },
+    { device: "PC", sessions: 748 },
+    { device: "Racing Rig", sessions: 221 },
+  ],
+};
 
 const CHART_BLUE = "#3b82f6";
 const CHART_INDIGO = "#6366f1";
 
 function AnalyticsView() {
+  const [range, setRange] = useState<RangeKey>("7d");
+  const stats = STATS_BY_RANGE[range];
+  const trend = TREND_BY_RANGE[range];
+  const deviceMix = DEVICE_MIX_BY_RANGE[range];
+  const trendTitle =
+    range === "1d" ? "Revenue — Today (hourly)"
+    : range === "7d" ? "Revenue — Last 7 Days"
+    : range === "30d" ? "Revenue — Last 30 Days"
+    : "Revenue — Last 90 Days (weekly)";
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Analytics</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Overview of your cafe performance today.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Analytics</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Overview of your cafe performance for {RANGE_LABEL[range]}.
+          </p>
+        </div>
+        <div
+          role="tablist"
+          aria-label="Date range"
+          className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted/50 p-1"
+        >
+          {RANGE_OPTIONS.map((opt) => {
+            const active = range === opt.key;
+            return (
+              <button
+                key={opt.key}
+                role="tab"
+                aria-selected={active}
+                onClick={() => setRange(opt.key)}
+                className={cn(
+                  "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                  active
+                    ? "bg-background text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {ANALYTICS_STATS.map((stat) => (
+        {stats.map((stat) => (
           <StatCardTile key={stat.label} stat={stat} />
         ))}
       </div>
@@ -778,12 +887,12 @@ function AnalyticsView() {
         <Card>
           <CardContent className="p-6">
             <div className="mb-4">
-              <h2 className="text-base font-semibold">Revenue — Last 7 Days</h2>
-              <p className="text-xs text-muted-foreground">Daily total (₹)</p>
+              <h2 className="text-base font-semibold">{trendTitle}</h2>
+              <p className="text-xs text-muted-foreground">Revenue (₹)</p>
             </div>
             <div className="h-64 w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={REVENUE_TREND} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                <AreaChart data={trend} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
                   <defs>
                     <linearGradient id="byob-rev" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="0%" stopColor={CHART_BLUE} stopOpacity={0.45} />
@@ -791,7 +900,7 @@ function AnalyticsView() {
                     </linearGradient>
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                  <XAxis dataKey="day" stroke="var(--muted-foreground)" fontSize={12} tickLine={false} axisLine={false} />
+                  <XAxis dataKey="label" stroke="var(--muted-foreground)" fontSize={12} tickLine={false} axisLine={false} />
                   <YAxis stroke="var(--muted-foreground)" fontSize={12} tickLine={false} axisLine={false} />
                   <RechartsTooltip
                     contentStyle={{
@@ -820,11 +929,11 @@ function AnalyticsView() {
           <CardContent className="p-6">
             <div className="mb-4">
               <h2 className="text-base font-semibold">Sessions by Device</h2>
-              <p className="text-xs text-muted-foreground">This week</p>
+              <p className="text-xs text-muted-foreground">{RANGE_LABEL[range]}</p>
             </div>
             <div className="h-64 w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={DEVICE_MIX} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                <BarChart data={deviceMix} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
                   <defs>
                     <linearGradient id="byob-bar" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="0%" stopColor={CHART_BLUE} stopOpacity={0.95} />
