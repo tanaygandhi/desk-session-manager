@@ -34,6 +34,8 @@ import {
   Check,
   X,
   Plus,
+  ArrowUpRight,
+  ArrowDownRight,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
@@ -41,7 +43,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   Dialog,
@@ -560,6 +562,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                   onReorder={reorderModules}
                   onReset={resetModules}
                 />
+              ) : activeNav === "analytics" ? (
+                <AnalyticsView />
               ) : (
                 <PlaceholderView title={PLACEHOLDER_TITLES[activeNav]} />
               )}
@@ -708,6 +712,73 @@ function PlaceholderView({ title }: { title: string }) {
       <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
       <p className="mt-2 text-sm text-muted-foreground">Coming Soon</p>
     </div>
+  );
+}
+
+type StatCard = {
+  label: string;
+  value: string;
+  change: number; // percentage
+};
+
+const ANALYTICS_STATS: StatCard[] = [
+  { label: "Revenue Today", value: "₹12,480", change: 12.4 },
+  { label: "Active Sessions", value: "8", change: 5.2 },
+  { label: "Avg Session Time", value: "1h 24m", change: -3.1 },
+  { label: "Station Utilization", value: "67%", change: 8.9 },
+  { label: "New Customers", value: "23", change: 15.0 },
+  { label: "F&B Revenue", value: "₹3,210", change: -2.4 },
+];
+
+function AnalyticsView() {
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">Analytics</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Overview of your cafe performance today.
+        </p>
+      </div>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {ANALYTICS_STATS.map((stat) => (
+          <StatCardTile key={stat.label} stat={stat} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function StatCardTile({ stat }: { stat: StatCard }) {
+  const positive = stat.change >= 0;
+  return (
+    <Card className="transition-shadow hover:shadow-md">
+      <CardContent className="p-6">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-3xl font-semibold tracking-tight tabular-nums">
+              {stat.value}
+            </div>
+            <div className="mt-1 text-sm text-muted-foreground">{stat.label}</div>
+          </div>
+          <span
+            className={cn(
+              "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium",
+              positive
+                ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                : "bg-red-500/10 text-red-600 dark:text-red-400",
+            )}
+          >
+            {positive ? (
+              <ArrowUpRight className="h-3 w-3" />
+            ) : (
+              <ArrowDownRight className="h-3 w-3" />
+            )}
+            {positive ? "+" : ""}
+            {stat.change.toFixed(1)}%
+          </span>
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 
