@@ -560,6 +560,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                   onReorder={reorderModules}
                   onReset={resetModules}
                 />
+              ) : activeNav === "analytics" ? (
+                <AnalyticsView />
               ) : (
                 <PlaceholderView title={PLACEHOLDER_TITLES[activeNav]} />
               )}
