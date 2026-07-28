@@ -44,6 +44,17 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import {
+  ResponsiveContainer,
+  AreaChart,
+  Area,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip as RechartsTooltip,
+} from "recharts";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   Dialog,
@@ -730,6 +741,25 @@ const ANALYTICS_STATS: StatCard[] = [
   { label: "F&B Revenue", value: "₹3,210", change: -2.4 },
 ];
 
+const REVENUE_TREND = [
+  { day: "Mon", revenue: 8200 },
+  { day: "Tue", revenue: 9450 },
+  { day: "Wed", revenue: 7800 },
+  { day: "Thu", revenue: 10200 },
+  { day: "Fri", revenue: 13400 },
+  { day: "Sat", revenue: 15800 },
+  { day: "Sun", revenue: 12480 },
+];
+
+const DEVICE_MIX = [
+  { device: "PS5", sessions: 42 },
+  { device: "PC", sessions: 58 },
+  { device: "Racing Rig", sessions: 18 },
+];
+
+const CHART_BLUE = "#3b82f6";
+const CHART_INDIGO = "#6366f1";
+
 function AnalyticsView() {
   return (
     <div className="space-y-6">
@@ -743,6 +773,83 @@ function AnalyticsView() {
         {ANALYTICS_STATS.map((stat) => (
           <StatCardTile key={stat.label} stat={stat} />
         ))}
+      </div>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Card>
+          <CardContent className="p-6">
+            <div className="mb-4">
+              <h2 className="text-base font-semibold">Revenue — Last 7 Days</h2>
+              <p className="text-xs text-muted-foreground">Daily total (₹)</p>
+            </div>
+            <div className="h-64 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={REVENUE_TREND} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="byob-rev" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor={CHART_BLUE} stopOpacity={0.45} />
+                      <stop offset="100%" stopColor={CHART_INDIGO} stopOpacity={0.02} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                  <XAxis dataKey="day" stroke="var(--muted-foreground)" fontSize={12} tickLine={false} axisLine={false} />
+                  <YAxis stroke="var(--muted-foreground)" fontSize={12} tickLine={false} axisLine={false} />
+                  <RechartsTooltip
+                    contentStyle={{
+                      background: "var(--popover)",
+                      border: "1px solid var(--border)",
+                      borderRadius: 8,
+                      fontSize: 12,
+                    }}
+                    labelStyle={{ color: "var(--foreground)" }}
+                    formatter={(value: number) => [`₹${value.toLocaleString()}`, "Revenue"]}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="revenue"
+                    stroke={CHART_BLUE}
+                    strokeWidth={2}
+                    fill="url(#byob-rev)"
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-6">
+            <div className="mb-4">
+              <h2 className="text-base font-semibold">Sessions by Device</h2>
+              <p className="text-xs text-muted-foreground">This week</p>
+            </div>
+            <div className="h-64 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={DEVICE_MIX} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="byob-bar" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor={CHART_BLUE} stopOpacity={0.95} />
+                      <stop offset="100%" stopColor={CHART_INDIGO} stopOpacity={0.7} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                  <XAxis dataKey="device" stroke="var(--muted-foreground)" fontSize={12} tickLine={false} axisLine={false} />
+                  <YAxis stroke="var(--muted-foreground)" fontSize={12} tickLine={false} axisLine={false} />
+                  <RechartsTooltip
+                    cursor={{ fill: "var(--muted)", opacity: 0.4 }}
+                    contentStyle={{
+                      background: "var(--popover)",
+                      border: "1px solid var(--border)",
+                      borderRadius: 8,
+                      fontSize: 12,
+                    }}
+                    labelStyle={{ color: "var(--foreground)" }}
+                  />
+                  <Bar dataKey="sessions" fill="url(#byob-bar)" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
       </div>
     </div>
   );
