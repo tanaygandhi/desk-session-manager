@@ -215,6 +215,12 @@ function RouteRoot() {
 type DeviceType = "PS5" | "PC" | "Racing Rig";
 type Status = "Available" | "Occupied";
 
+interface FnbItem {
+  name: string;
+  qty: number;
+  price: number; // total price for the line
+}
+
 interface Station {
   id: string;
   name: string;
@@ -224,6 +230,7 @@ interface Station {
   phone?: string;
   startedAt?: number; // ms timestamp
   billing?: string;
+  fnb?: FnbItem[];
 }
 
 const RIG_PRICE: Record<string, number> = {
@@ -233,14 +240,25 @@ const RIG_PRICE: Record<string, number> = {
   "Rig 2 hr": 500,
 };
 
+const RIG_SLOT_LABEL: Record<string, string> = {
+  "Rig 30 min": "30 min slot",
+  "Rig 1 hr": "1 hr slot",
+  "Rig 1.5 hr": "1.5 hr slot",
+  "Rig 2 hr": "2 hr slot",
+};
+
 function calcCharge(billing: string | undefined, startedAt: number | undefined, now: number): number {
   if (!billing || !startedAt) return 0;
   if (billing.startsWith("Rig ")) return RIG_PRICE[billing] ?? 0;
   const mins = Math.max(0, (now - startedAt) / 60000);
-  if (billing === "Regular 60") return Math.max(1, Math.ceil(mins / 60)) * 250;
-  if (billing === "Regular 30") return Math.max(1, Math.ceil(mins / 30)) * 130;
-  if (billing === "Happy Hour") return Math.max(1, Math.ceil(mins / 60)) * 100;
+  if (billing === "Regular 60") return Math.max(1, Math.ceil(mins / 60)) * 60;
+  if (billing === "Regular 30") return Math.max(1, Math.ceil(mins / 30)) * 50;
+  if (billing === "Happy Hour") return Math.max(1, Math.ceil(mins / 60)) * 40;
   return 0;
+}
+
+function fnbTotal(items?: FnbItem[]): number {
+  return (items ?? []).reduce((sum, i) => sum + i.price, 0);
 }
 
 function formatTime(ts: number): string {
@@ -254,17 +272,42 @@ function minutesAgo(mins: number): number {
 const initialStations: Station[] = [
   { id: "1", name: "PS5-1", type: "PS5", status: "Occupied", customer: "Rahul M", startedAt: minutesAgo(45), billing: "Regular 60" },
   { id: "2", name: "PS5-2", type: "PS5", status: "Available" },
-  { id: "3", name: "PS5-3", type: "PS5", status: "Occupied", customer: "Priya S", startedAt: minutesAgo(72), billing: "Regular 60" },
+  {
+    id: "3",
+    name: "PS5-3",
+    type: "PS5",
+    status: "Occupied",
+    customer: "Priya S",
+    startedAt: minutesAgo(72),
+    billing: "Regular 60",
+    fnb: [
+      { name: "Cold Coffee", qty: 2, price: 160 },
+      { name: "Maggi", qty: 1, price: 50 },
+    ],
+  },
   { id: "4", name: "PS5-4", type: "PS5", status: "Available" },
   { id: "5", name: "PC-1", type: "PC", status: "Occupied", customer: "Arjun K", startedAt: minutesAgo(23), billing: "Regular 30" },
   { id: "6", name: "PC-2", type: "PC", status: "Available" },
   { id: "7", name: "PC-3", type: "PC", status: "Available" },
-  { id: "8", name: "PC-4", type: "PC", status: "Occupied", customer: "Sneha D", startedAt: minutesAgo(125), billing: "Regular 60" },
+  {
+    id: "8",
+    name: "PC-4",
+    type: "PC",
+    status: "Occupied",
+    customer: "Sneha D",
+    startedAt: minutesAgo(125),
+    billing: "Regular 60",
+    fnb: [
+      { name: "Iced Tea", qty: 1, price: 90 },
+      { name: "Veg Sandwich", qty: 2, price: 180 },
+    ],
+  },
   { id: "9", name: "PC-5", type: "PC", status: "Available" },
   { id: "10", name: "PC-6", type: "PC", status: "Available" },
   { id: "11", name: "RIG-1", type: "Racing Rig", status: "Occupied", customer: "Vikram R", startedAt: minutesAgo(38), billing: "Rig 1 hr" },
   { id: "12", name: "RIG-2", type: "Racing Rig", status: "Available" },
 ];
+
 
 const FILTERS = ["All", "PS5", "PC", "Racing Rig", "Available", "Occupied"] as const;
 type Filter = (typeof FILTERS)[number];
