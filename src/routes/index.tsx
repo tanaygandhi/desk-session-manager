@@ -835,6 +835,119 @@ const DEVICE_MIX_BY_RANGE: Record<RangeKey, { device: string; sessions: number }
 const CHART_BLUE = "#3b82f6";
 const CHART_INDIGO = "#6366f1";
 
+/* ---------- Heatmap ---------- */
+
+const HEAT_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
+const DAY_FULL: Record<string, string> = {
+  Mon: "Monday", Tue: "Tuesday", Wed: "Wednesday", Thu: "Thursday",
+  Fri: "Friday", Sat: "Saturday", Sun: "Sunday",
+};
+const HEAT_HOURS = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
+
+function hourLabel(h: number) {
+  const suffix = h >= 12 ? "PM" : "AM";
+  const base = h % 12 === 0 ? 12 : h % 12;
+  return `${base}${suffix}`;
+}
+
+// weekday peak 4–8PM, weekend peak 12–9PM
+const HEATMAP: Record<RangeKey, number[][]> = (() => {
+  const build = (scale: number) =>
+    HEAT_DAYS.map((day, di) => {
+      const weekend = di >= 5;
+      return HEAT_HOURS.map((h) => {
+        let v: number;
+        if (weekend) {
+          v = h >= 12 && h <= 21 ? 72 + ((h * 7 + di * 11) % 26) : 26 + ((h * 5 + di * 3) % 18);
+        } else {
+          v = h >= 16 && h <= 20 ? 68 + ((h * 5 + di * 9) % 30) : 18 + ((h * 3 + di * 7) % 30);
+        }
+        return Math.max(0, Math.min(100, Math.round(v * scale)));
+      });
+    });
+  return { "1d": build(0.82), "7d": build(1), "30d": build(0.93), "90d": build(0.88) };
+})();
+
+function heatColor(pct: number) {
+  // gray-100 -> blue-300 -> indigo-600
+  const lerp = (a: number[], b: number[], t: number) =>
+    a.map((v, i) => Math.round(v + (b[i] - v) * t));
+  const gray = [243, 244, 246];
+  const blue = [147, 197, 253];
+  const indigo = [79, 70, 229];
+  const t = Math.max(0, Math.min(100, pct)) / 100;
+  const c = t <= 0.5 ? lerp(gray, blue, t / 0.5) : lerp(blue, indigo, (t - 0.5) / 0.5);
+  return `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
+}
+
+/* ---------- Top customers ---------- */
+
+type TopCustomer = { name: string; sessions: number; spent: number };
+
+const TOP_CUSTOMERS: Record<RangeKey, TopCustomer[]> = {
+  "1d": [
+    { name: "Rahul S.", sessions: 3, spent: 1800 },
+    { name: "Priya M.", sessions: 2, spent: 1400 },
+    { name: "Arjun K.", sessions: 2, spent: 1200 },
+    { name: "Sneha R.", sessions: 1, spent: 900 },
+    { name: "Vikram P.", sessions: 1, spent: 650 },
+  ],
+  "7d": [
+    { name: "Rahul S.", sessions: 12, spent: 8400 },
+    { name: "Priya M.", sessions: 9, spent: 6300 },
+    { name: "Arjun K.", sessions: 8, spent: 5600 },
+    { name: "Sneha R.", sessions: 7, spent: 4900 },
+    { name: "Vikram P.", sessions: 6, spent: 4200 },
+  ],
+  "30d": [
+    { name: "Rahul S.", sessions: 41, spent: 28700 },
+    { name: "Priya M.", sessions: 36, spent: 25200 },
+    { name: "Arjun K.", sessions: 30, spent: 21000 },
+    { name: "Sneha R.", sessions: 27, spent: 18900 },
+    { name: "Vikram P.", sessions: 22, spent: 15400 },
+  ],
+  "90d": [
+    { name: "Rahul S.", sessions: 118, spent: 82600 },
+    { name: "Priya M.", sessions: 104, spent: 72800 },
+    { name: "Arjun K.", sessions: 91, spent: 63700 },
+    { name: "Sneha R.", sessions: 84, spent: 58800 },
+    { name: "Vikram P.", sessions: 73, spent: 51100 },
+  ],
+};
+
+/* ---------- Payment methods ---------- */
+
+type PaySlice = { name: string; pct: number; amount: number; color: string };
+
+const PAY_COLORS = ["#3b82f6", "#6366f1", "#818cf8", "#c7d2fe"];
+
+const PAYMENTS: Record<RangeKey, PaySlice[]> = (() => {
+  const mk = (total: number): PaySlice[] =>
+    [
+      { name: "Cash", pct: 45 },
+      { name: "UPI", pct: 38 },
+      { name: "Card", pct: 12 },
+      { name: "Free", pct: 5 },
+    ].map((s, i) => ({
+      ...s,
+      amount: Math.round((total * s.pct) / 100),
+      color: PAY_COLORS[i],
+    }));
+  return { "1d": mk(12480), "7d": mk(47250), "30d": mk(324650), "90d": mk(986200) };
+})();
+
+/* ---------- Peak hours ---------- */
+
+const PEAK_HOURS: Record<RangeKey, { hour: string; sessions: number }[]> = (() => {
+  const base = [2, 3, 3, 4, 4, 5, 6, 8, 10, 9, 7, 6, 4, 3];
+  const build = (f: number) =>
+    HEAT_HOURS.map((h, i) => ({
+      hour: hourLabel(h),
+      sessions: Math.max(1, Math.round(base[i] * f * 10) / 10),
+    }));
+  return { "1d": build(0.7), "7d": build(1), "30d": build(1.15), "90d": build(1.05) };
+})();
+
 function AnalyticsView() {
   const [range, setRange] = useState<RangeKey>("7d");
   const stats = STATS_BY_RANGE[range];
