@@ -738,10 +738,10 @@ type StatCard = {
 type RangeKey = "1d" | "7d" | "30d" | "90d";
 
 const RANGE_OPTIONS: { key: RangeKey; label: string }[] = [
-  { key: "1d", label: "1D" },
-  { key: "7d", label: "7D" },
-  { key: "30d", label: "30D" },
-  { key: "90d", label: "90D" },
+  { key: "1d", label: "Today" },
+  { key: "7d", label: "7 Days" },
+  { key: "30d", label: "30 Days" },
+  { key: "90d", label: "90 Days" },
 ];
 
 const RANGE_LABEL: Record<RangeKey, string> = {
