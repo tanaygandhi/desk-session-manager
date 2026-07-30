@@ -1076,6 +1076,15 @@ function AnalyticsView() {
           </CardContent>
         </Card>
       </div>
+
+      <UtilizationHeatmap data={HEATMAP[range]} />
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <TopCustomersCard rows={TOP_CUSTOMERS[range]} />
+        <PaymentMethodsCard slices={PAYMENTS[range]} />
+      </div>
+
+      <PeakHoursCard data={PEAK_HOURS[range]} />
     </div>
   );
 }
