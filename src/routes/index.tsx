@@ -50,6 +50,9 @@ import {
   Area,
   BarChart,
   Bar,
+  PieChart,
+  Pie,
+  Cell,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -735,10 +738,10 @@ type StatCard = {
 type RangeKey = "1d" | "7d" | "30d" | "90d";
 
 const RANGE_OPTIONS: { key: RangeKey; label: string }[] = [
-  { key: "1d", label: "1D" },
-  { key: "7d", label: "7D" },
-  { key: "30d", label: "30D" },
-  { key: "90d", label: "90D" },
+  { key: "1d", label: "Today" },
+  { key: "7d", label: "7 Days" },
+  { key: "30d", label: "30 Days" },
+  { key: "90d", label: "90 Days" },
 ];
 
 const RANGE_LABEL: Record<RangeKey, string> = {
@@ -831,6 +834,119 @@ const DEVICE_MIX_BY_RANGE: Record<RangeKey, { device: string; sessions: number }
 
 const CHART_BLUE = "#3b82f6";
 const CHART_INDIGO = "#6366f1";
+
+/* ---------- Heatmap ---------- */
+
+const HEAT_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
+const DAY_FULL: Record<string, string> = {
+  Mon: "Monday", Tue: "Tuesday", Wed: "Wednesday", Thu: "Thursday",
+  Fri: "Friday", Sat: "Saturday", Sun: "Sunday",
+};
+const HEAT_HOURS = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
+
+function hourLabel(h: number) {
+  const suffix = h >= 12 ? "PM" : "AM";
+  const base = h % 12 === 0 ? 12 : h % 12;
+  return `${base}${suffix}`;
+}
+
+// weekday peak 4–8PM, weekend peak 12–9PM
+const HEATMAP: Record<RangeKey, number[][]> = (() => {
+  const build = (scale: number) =>
+    HEAT_DAYS.map((day, di) => {
+      const weekend = di >= 5;
+      return HEAT_HOURS.map((h) => {
+        let v: number;
+        if (weekend) {
+          v = h >= 12 && h <= 21 ? 72 + ((h * 7 + di * 11) % 26) : 26 + ((h * 5 + di * 3) % 18);
+        } else {
+          v = h >= 16 && h <= 20 ? 68 + ((h * 5 + di * 9) % 30) : 18 + ((h * 3 + di * 7) % 30);
+        }
+        return Math.max(0, Math.min(100, Math.round(v * scale)));
+      });
+    });
+  return { "1d": build(0.82), "7d": build(1), "30d": build(0.93), "90d": build(0.88) };
+})();
+
+function heatColor(pct: number) {
+  // gray-100 -> blue-300 -> indigo-600
+  const lerp = (a: number[], b: number[], t: number) =>
+    a.map((v, i) => Math.round(v + (b[i] - v) * t));
+  const gray = [243, 244, 246];
+  const blue = [147, 197, 253];
+  const indigo = [79, 70, 229];
+  const t = Math.max(0, Math.min(100, pct)) / 100;
+  const c = t <= 0.5 ? lerp(gray, blue, t / 0.5) : lerp(blue, indigo, (t - 0.5) / 0.5);
+  return `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
+}
+
+/* ---------- Top customers ---------- */
+
+type TopCustomer = { name: string; sessions: number; spent: number };
+
+const TOP_CUSTOMERS: Record<RangeKey, TopCustomer[]> = {
+  "1d": [
+    { name: "Rahul S.", sessions: 3, spent: 1800 },
+    { name: "Priya M.", sessions: 2, spent: 1400 },
+    { name: "Arjun K.", sessions: 2, spent: 1200 },
+    { name: "Sneha R.", sessions: 1, spent: 900 },
+    { name: "Vikram P.", sessions: 1, spent: 650 },
+  ],
+  "7d": [
+    { name: "Rahul S.", sessions: 12, spent: 8400 },
+    { name: "Priya M.", sessions: 9, spent: 6300 },
+    { name: "Arjun K.", sessions: 8, spent: 5600 },
+    { name: "Sneha R.", sessions: 7, spent: 4900 },
+    { name: "Vikram P.", sessions: 6, spent: 4200 },
+  ],
+  "30d": [
+    { name: "Rahul S.", sessions: 41, spent: 28700 },
+    { name: "Priya M.", sessions: 36, spent: 25200 },
+    { name: "Arjun K.", sessions: 30, spent: 21000 },
+    { name: "Sneha R.", sessions: 27, spent: 18900 },
+    { name: "Vikram P.", sessions: 22, spent: 15400 },
+  ],
+  "90d": [
+    { name: "Rahul S.", sessions: 118, spent: 82600 },
+    { name: "Priya M.", sessions: 104, spent: 72800 },
+    { name: "Arjun K.", sessions: 91, spent: 63700 },
+    { name: "Sneha R.", sessions: 84, spent: 58800 },
+    { name: "Vikram P.", sessions: 73, spent: 51100 },
+  ],
+};
+
+/* ---------- Payment methods ---------- */
+
+type PaySlice = { name: string; pct: number; amount: number; color: string };
+
+const PAY_COLORS = ["#3b82f6", "#6366f1", "#818cf8", "#c7d2fe"];
+
+const PAYMENTS: Record<RangeKey, PaySlice[]> = (() => {
+  const mk = (total: number): PaySlice[] =>
+    [
+      { name: "Cash", pct: 45 },
+      { name: "UPI", pct: 38 },
+      { name: "Card", pct: 12 },
+      { name: "Free", pct: 5 },
+    ].map((s, i) => ({
+      ...s,
+      amount: Math.round((total * s.pct) / 100),
+      color: PAY_COLORS[i],
+    }));
+  return { "1d": mk(12480), "7d": mk(47250), "30d": mk(324650), "90d": mk(986200) };
+})();
+
+/* ---------- Peak hours ---------- */
+
+const PEAK_HOURS: Record<RangeKey, { hour: string; sessions: number }[]> = (() => {
+  const base = [2, 3, 3, 4, 4, 5, 6, 8, 10, 9, 7, 6, 4, 3];
+  const build = (f: number) =>
+    HEAT_HOURS.map((h, i) => ({
+      hour: hourLabel(h),
+      sessions: Math.max(1, Math.round(base[i] * f * 10) / 10),
+    }));
+  return { "1d": build(0.7), "7d": build(1), "30d": build(1.15), "90d": build(1.05) };
+})();
 
 function AnalyticsView() {
   const [range, setRange] = useState<RangeKey>("7d");
@@ -960,9 +1076,217 @@ function AnalyticsView() {
           </CardContent>
         </Card>
       </div>
+
+      <UtilizationHeatmap data={HEATMAP[range]} />
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <TopCustomersCard rows={TOP_CUSTOMERS[range]} />
+        <PaymentMethodsCard slices={PAYMENTS[range]} />
+      </div>
+
+      <PeakHoursCard data={PEAK_HOURS[range]} />
     </div>
   );
 }
+
+function UtilizationHeatmap({ data }: { data: number[][] }) {
+  return (
+    <Card>
+      <CardContent className="p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold">Station Utilization Heatmap</h2>
+            <p className="text-xs text-muted-foreground">10AM – 11PM by day of week</p>
+          </div>
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <span>0%</span>
+            <div
+              className="h-2 w-28 rounded-full"
+              style={{
+                background: `linear-gradient(to right, ${heatColor(0)}, ${heatColor(50)}, ${heatColor(100)})`,
+              }}
+            />
+            <span>100%</span>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <div className="min-w-[640px]">
+            <div className="mb-1 grid grid-cols-[40px_repeat(14,minmax(0,1fr))] gap-1">
+              <div />
+              {HEAT_HOURS.map((h) => (
+                <div key={h} className="text-center text-[10px] text-muted-foreground">
+                  {hourLabel(h)}
+                </div>
+              ))}
+            </div>
+            {HEAT_DAYS.map((day, di) => (
+              <div
+                key={day}
+                className="mb-1 grid grid-cols-[40px_repeat(14,minmax(0,1fr))] items-center gap-1"
+              >
+                <div className="text-[11px] text-muted-foreground">{day}</div>
+                {HEAT_HOURS.map((h, hi) => {
+                  const pct = data[di][hi];
+                  return (
+                    <Tooltip key={h}>
+                      <TooltipTrigger asChild>
+                        <div
+                          className="h-7 rounded-[4px] transition-transform hover:scale-105"
+                          style={{ backgroundColor: heatColor(pct) }}
+                          aria-label={`${DAY_FULL[day]} ${hourLabel(h)} — ${pct}% utilized`}
+                        />
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        {DAY_FULL[day]} {hourLabel(h)} — {pct}% utilized
+                      </TooltipContent>
+                    </Tooltip>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function TopCustomersCard({ rows }: { rows: TopCustomer[] }) {
+  return (
+    <Card>
+      <CardContent className="p-6">
+        <div className="mb-4">
+          <h2 className="text-base font-semibold">Top Customers</h2>
+          <p className="text-xs text-muted-foreground">By total spend</p>
+        </div>
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left text-xs text-muted-foreground">
+              <th className="pb-2 font-medium">#</th>
+              <th className="pb-2 font-medium">Name</th>
+              <th className="pb-2 text-right font-medium">Sessions</th>
+              <th className="pb-2 text-right font-medium">Total Spent</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={r.name} className="border-t border-border">
+                <td className="py-2.5 text-muted-foreground tabular-nums">{i + 1}</td>
+                <td className="py-2.5 font-medium">{r.name}</td>
+                <td className="py-2.5 text-right tabular-nums">{r.sessions}</td>
+                <td className="py-2.5 text-right font-medium tabular-nums">
+                  ₹{r.spent.toLocaleString("en-IN")}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </CardContent>
+    </Card>
+  );
+}
+
+function PaymentMethodsCard({ slices }: { slices: PaySlice[] }) {
+  return (
+    <Card>
+      <CardContent className="p-6">
+        <div className="mb-4">
+          <h2 className="text-base font-semibold">Payment Methods</h2>
+          <p className="text-xs text-muted-foreground">Share of collected revenue</p>
+        </div>
+        <div className="h-56 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <PieChart>
+              <Pie
+                data={slices}
+                dataKey="pct"
+                nameKey="name"
+                innerRadius={55}
+                outerRadius={85}
+                paddingAngle={2}
+                stroke="none"
+              >
+                {slices.map((s) => (
+                  <Cell key={s.name} fill={s.color} />
+                ))}
+              </Pie>
+              <RechartsTooltip
+                contentStyle={{
+                  background: "var(--popover)",
+                  border: "1px solid var(--border)",
+                  borderRadius: 8,
+                  fontSize: 12,
+                }}
+                labelStyle={{ color: "var(--foreground)" }}
+                formatter={(value: number, name: string) => {
+                  const slice = slices.find((s) => s.name === name);
+                  return [`${value}% · ₹${slice?.amount.toLocaleString("en-IN")}`, name];
+                }}
+              />
+            </PieChart>
+          </ResponsiveContainer>
+        </div>
+        <div className="mt-2 grid grid-cols-2 gap-2 text-sm">
+          {slices.map((s) => (
+            <div key={s.name} className="flex items-center gap-2">
+              <span
+                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                style={{ backgroundColor: s.color }}
+              />
+              <span className="text-muted-foreground">{s.name}</span>
+              <span className="ml-auto font-medium tabular-nums">
+                ₹{s.amount.toLocaleString("en-IN")}
+              </span>
+            </div>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function PeakHoursCard({ data }: { data: { hour: string; sessions: number }[] }) {
+  return (
+    <Card>
+      <CardContent className="p-6">
+        <div className="mb-4">
+          <h2 className="text-base font-semibold">Peak Hours — Average Sessions per Hour</h2>
+          <p className="text-xs text-muted-foreground">10AM – 11PM</p>
+        </div>
+        <div className="h-64 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={data} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+              <defs>
+                <linearGradient id="byob-peak" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={CHART_BLUE} stopOpacity={0.95} />
+                  <stop offset="100%" stopColor={CHART_INDIGO} stopOpacity={0.7} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+              <XAxis dataKey="hour" stroke="var(--muted-foreground)" fontSize={11} tickLine={false} axisLine={false} />
+              <YAxis stroke="var(--muted-foreground)" fontSize={12} tickLine={false} axisLine={false} />
+              <RechartsTooltip
+                cursor={{ fill: "var(--muted)", opacity: 0.4 }}
+                contentStyle={{
+                  background: "var(--popover)",
+                  border: "1px solid var(--border)",
+                  borderRadius: 8,
+                  fontSize: 12,
+                }}
+                labelStyle={{ color: "var(--foreground)" }}
+                formatter={(value: number) => [`${value}`, "Avg sessions"]}
+              />
+              <Bar dataKey="sessions" fill="url(#byob-peak)" radius={[6, 6, 0, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+
 
 function StatCardTile({ stat }: { stat: StatCard }) {
   const positive = stat.change >= 0;
