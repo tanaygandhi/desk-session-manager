@@ -36,6 +36,11 @@ import {
   Plus,
   ArrowUpRight,
   ArrowDownRight,
+  Banknote,
+  Smartphone,
+  Gift,
+  ArrowLeft,
+
 } from "lucide-react";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
@@ -210,6 +215,12 @@ function RouteRoot() {
 type DeviceType = "PS5" | "PC" | "Racing Rig";
 type Status = "Available" | "Occupied";
 
+interface FnbItem {
+  name: string;
+  qty: number;
+  price: number; // total price for the line
+}
+
 interface Station {
   id: string;
   name: string;
@@ -219,6 +230,7 @@ interface Station {
   phone?: string;
   startedAt?: number; // ms timestamp
   billing?: string;
+  fnb?: FnbItem[];
 }
 
 const RIG_PRICE: Record<string, number> = {
@@ -228,14 +240,25 @@ const RIG_PRICE: Record<string, number> = {
   "Rig 2 hr": 500,
 };
 
+const RIG_SLOT_LABEL: Record<string, string> = {
+  "Rig 30 min": "30 min slot",
+  "Rig 1 hr": "1 hr slot",
+  "Rig 1.5 hr": "1.5 hr slot",
+  "Rig 2 hr": "2 hr slot",
+};
+
 function calcCharge(billing: string | undefined, startedAt: number | undefined, now: number): number {
   if (!billing || !startedAt) return 0;
   if (billing.startsWith("Rig ")) return RIG_PRICE[billing] ?? 0;
   const mins = Math.max(0, (now - startedAt) / 60000);
-  if (billing === "Regular 60") return Math.max(1, Math.ceil(mins / 60)) * 250;
-  if (billing === "Regular 30") return Math.max(1, Math.ceil(mins / 30)) * 130;
-  if (billing === "Happy Hour") return Math.max(1, Math.ceil(mins / 60)) * 100;
+  if (billing === "Regular 60") return Math.max(1, Math.ceil(mins / 60)) * 60;
+  if (billing === "Regular 30") return Math.max(1, Math.ceil(mins / 30)) * 50;
+  if (billing === "Happy Hour") return Math.max(1, Math.ceil(mins / 60)) * 40;
   return 0;
+}
+
+function fnbTotal(items?: FnbItem[]): number {
+  return (items ?? []).reduce((sum, i) => sum + i.price, 0);
 }
 
 function formatTime(ts: number): string {
@@ -249,17 +272,42 @@ function minutesAgo(mins: number): number {
 const initialStations: Station[] = [
   { id: "1", name: "PS5-1", type: "PS5", status: "Occupied", customer: "Rahul M", startedAt: minutesAgo(45), billing: "Regular 60" },
   { id: "2", name: "PS5-2", type: "PS5", status: "Available" },
-  { id: "3", name: "PS5-3", type: "PS5", status: "Occupied", customer: "Priya S", startedAt: minutesAgo(72), billing: "Regular 60" },
+  {
+    id: "3",
+    name: "PS5-3",
+    type: "PS5",
+    status: "Occupied",
+    customer: "Priya S",
+    startedAt: minutesAgo(72),
+    billing: "Regular 60",
+    fnb: [
+      { name: "Cold Coffee", qty: 2, price: 160 },
+      { name: "Maggi", qty: 1, price: 50 },
+    ],
+  },
   { id: "4", name: "PS5-4", type: "PS5", status: "Available" },
   { id: "5", name: "PC-1", type: "PC", status: "Occupied", customer: "Arjun K", startedAt: minutesAgo(23), billing: "Regular 30" },
   { id: "6", name: "PC-2", type: "PC", status: "Available" },
   { id: "7", name: "PC-3", type: "PC", status: "Available" },
-  { id: "8", name: "PC-4", type: "PC", status: "Occupied", customer: "Sneha D", startedAt: minutesAgo(125), billing: "Regular 60" },
+  {
+    id: "8",
+    name: "PC-4",
+    type: "PC",
+    status: "Occupied",
+    customer: "Sneha D",
+    startedAt: minutesAgo(125),
+    billing: "Regular 60",
+    fnb: [
+      { name: "Iced Tea", qty: 1, price: 90 },
+      { name: "Veg Sandwich", qty: 2, price: 180 },
+    ],
+  },
   { id: "9", name: "PC-5", type: "PC", status: "Available" },
   { id: "10", name: "PC-6", type: "PC", status: "Available" },
   { id: "11", name: "RIG-1", type: "Racing Rig", status: "Occupied", customer: "Vikram R", startedAt: minutesAgo(38), billing: "Rig 1 hr" },
   { id: "12", name: "RIG-2", type: "Racing Rig", status: "Available" },
 ];
+
 
 const FILTERS = ["All", "PS5", "PC", "Racing Rig", "Available", "Occupied"] as const;
 type Filter = (typeof FILTERS)[number];
@@ -381,7 +429,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     });
   };
 
-  const handleEnd = (stationId: string, stationName: string) => {
+  const clearStation = (stationId: string) => {
     setStations((prev) =>
       prev.map((s) =>
         s.id === stationId
@@ -392,10 +440,15 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               phone: undefined,
               startedAt: undefined,
               billing: undefined,
+              fnb: undefined,
             }
           : s,
       ),
     );
+  };
+
+  const handleEnd = (stationId: string, stationName: string) => {
+    clearStation(stationId);
     toast.success("Session ended", { description: `${stationName} is now available.` });
   };
 
@@ -405,11 +458,12 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     amount: number,
     method: string,
   ) => {
-    handleEnd(stationId, stationName);
-    toast.success("Invoice generated", {
-      description: `${stationName} · ₹${amount} · ${method}`,
+    clearStation(stationId);
+    toast.success(`Session ended. ₹${amount} collected via ${method}`, {
+      description: `${stationName} is now available.`,
     });
   };
+
 
 
   useEffect(() => {
@@ -1659,8 +1713,17 @@ function SessionDetails({
 }) {
   const [view, setView] = useState<"details" | "bill">("details");
   const [method, setMethod] = useState<PayMethod>("Cash");
-  const charge = calcCharge(station.billing, station.startedAt, now);
-  const finalAmount = method === "Free" ? 0 : charge;
+  const [discount, setDiscount] = useState("0");
+
+  const accent = typeAccent(station.type);
+  const DeviceIcon = accent.icon;
+  const isRig = !!station.billing?.startsWith("Rig ");
+  const sessionCharge = calcCharge(station.billing, station.startedAt, now);
+  const fnbCharge = fnbTotal(station.fnb);
+  const total = sessionCharge + fnbCharge;
+
+  const discountValue = Math.max(0, Math.min(total, Number(discount) || 0));
+  const finalAmount = method === "Free" ? 0 : Math.max(0, total - discountValue);
 
   return (
     <div className="relative overflow-hidden">
@@ -1668,7 +1731,17 @@ function SessionDetails({
         <div className="animate-fade-in">
           <DialogHeader>
             <div className="flex items-center gap-2">
-              <DialogTitle>Session Details — {station.name}</DialogTitle>
+              <span
+                className={cn(
+                  "flex h-8 w-8 items-center justify-center rounded-lg",
+                  accent.tintClass,
+                )}
+              >
+                <DeviceIcon className="h-4 w-4" />
+              </span>
+              <DialogTitle>
+                {station.name} — {accent.label}
+              </DialogTitle>
               <Badge className="rounded-full border-transparent bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900 hover:bg-amber-100 dark:bg-amber-500/15 dark:text-amber-300">
                 In Progress
               </Badge>
@@ -1677,100 +1750,193 @@ function SessionDetails({
 
           <div className="grid grid-cols-2 gap-x-6 gap-y-4 py-4">
             <InfoField label="Customer" value={station.customer ?? "—"} />
-            <InfoField label="Phone" value={station.phone || "—"} />
             <InfoField
               label="Started"
               value={station.startedAt ? formatTime(station.startedAt) : "—"}
             />
             <InfoField
               label="Duration"
-              value={
-                station.startedAt ? formatElapsed(station.startedAt, now) : "—"
-              }
+              value={station.startedAt ? formatElapsed(station.startedAt, now) : "—"}
               mono
             />
-            <InfoField label="Billing" value={station.billing ?? "—"} />
-            <InfoField label="Estimated charge" value={`₹${charge}`} />
+            <div className="min-w-0">
+              <div className="text-xs uppercase tracking-wider text-muted-foreground">
+                Billing type
+              </div>
+              <Badge
+                variant="secondary"
+                className="mt-1 rounded-full px-2 py-0.5 text-[11px] font-medium"
+              >
+                {station.billing ?? "—"}
+              </Badge>
+            </div>
+            <InfoField
+              label="Estimated charge"
+              value={
+                isRig && station.billing
+                  ? `₹${sessionCharge} — ${RIG_SLOT_LABEL[station.billing] ?? "slot"}`
+                  : `₹${sessionCharge}`
+              }
+            />
           </div>
 
           <div className="border-t border-border pt-4">
             <div className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              F&B Orders
+              F&B Add-ons
             </div>
-            <div className="rounded-lg border border-dashed border-border py-6 text-center text-sm text-muted-foreground">
-              No orders
+            {station.fnb && station.fnb.length > 0 ? (
+              <div className="overflow-hidden rounded-lg border border-border">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="bg-muted/50 text-xs uppercase tracking-wider text-muted-foreground">
+                      <th className="px-3 py-2 text-left font-medium">Item</th>
+                      <th className="px-3 py-2 text-center font-medium">Qty</th>
+                      <th className="px-3 py-2 text-right font-medium">Price</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {station.fnb.map((item) => (
+                      <tr key={item.name} className="border-t border-border">
+                        <td className="px-3 py-2">{item.name}</td>
+                        <td className="px-3 py-2 text-center tabular-nums">{item.qty}</td>
+                        <td className="px-3 py-2 text-right tabular-nums">₹{item.price}</td>
+                      </tr>
+                    ))}
+                    <tr className="border-t border-border bg-muted/30 font-medium">
+                      <td className="px-3 py-2" colSpan={2}>
+                        Subtotal
+                      </td>
+                      <td className="px-3 py-2 text-right tabular-nums">₹{fnbCharge}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="rounded-lg border border-dashed border-border py-6 text-center text-sm text-muted-foreground">
+                No orders
+              </div>
+            )}
+          </div>
+
+          <div className="mt-4 space-y-1.5 rounded-lg border border-border bg-muted/40 p-4 text-sm">
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Session charge</span>
+              <span className="tabular-nums">₹{sessionCharge}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">F&B charge</span>
+              <span className="tabular-nums">₹{fnbCharge}</span>
+            </div>
+            <div className="flex items-baseline justify-between border-t border-border pt-2">
+              <span className="font-semibold">Total</span>
+              <span className="text-2xl font-bold tabular-nums">₹{total}</span>
             </div>
           </div>
 
           <DialogFooter className="mt-4 gap-2 sm:justify-between">
-            <Button variant="ghost" onClick={onClose}>
-              Swap Station
+            <Button
+              variant="ghost"
+              onClick={onCancelSession}
+              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+            >
+              Cancel Session
             </Button>
             <div className="flex gap-2">
-              <Button
-                variant="ghost"
-                onClick={onCancelSession}
-                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-              >
-                Cancel Session
+              <Button variant="ghost" onClick={onClose}>
+                Cancel
               </Button>
-              <Button onClick={() => setView("bill")}>Stop & Bill</Button>
+              <Button onClick={() => setView("bill")}>End Session &amp; Bill</Button>
             </div>
           </DialogFooter>
         </div>
       ) : (
         <div className="animate-fade-in">
           <DialogHeader>
-            <DialogTitle>Stop & Bill — {station.name}</DialogTitle>
+            <DialogTitle>Payment — {station.name}</DialogTitle>
           </DialogHeader>
 
-          <div className="space-y-4 py-4">
-            <div className="rounded-lg border border-border bg-muted/40 p-4">
-              <div className="grid grid-cols-2 gap-y-2 text-sm">
-                <span className="text-muted-foreground">Duration</span>
-                <span className="text-right font-mono tabular-nums">
-                  {station.startedAt ? formatElapsed(station.startedAt, now) : "—"}
-                </span>
-                <span className="text-muted-foreground">Billing</span>
-                <span className="text-right font-medium">{station.billing}</span>
-                <span className="text-muted-foreground">Total</span>
-                <span className="text-right text-lg font-semibold">
-                  ₹{finalAmount}
-                </span>
+          <div className="space-y-5 py-4">
+            <div className="space-y-2">
+              <Label>Payment method</Label>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { key: "Cash", icon: Banknote },
+                    { key: "UPI", icon: Smartphone },
+                    { key: "Free", icon: Gift },
+                  ] as const
+                ).map(({ key, icon: Icon }) => {
+                  const active = method === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setMethod(key)}
+                      className={cn(
+                        "flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-xl border text-sm font-medium transition-all",
+                        active
+                          ? "border-foreground bg-foreground/5 text-foreground ring-2 ring-foreground/70"
+                          : "border-border bg-background text-muted-foreground hover:border-foreground/40 hover:text-foreground",
+                      )}
+                    >
+                      <Icon className="h-5 w-5" />
+                      {key}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
             <div className="space-y-2">
-              <Label>Payment method</Label>
-              <div className="flex gap-2">
-                {(["Cash", "UPI", "Free"] as const).map((m) => {
-                  const active = method === m;
-                  return (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => setMethod(m)}
-                      className={cn(
-                        "flex-1 rounded-full border px-4 py-2 text-sm font-medium transition-colors",
-                        active
-                          ? "border-foreground bg-foreground text-background"
-                          : "border-border bg-background text-muted-foreground hover:border-foreground/40 hover:text-foreground",
-                      )}
-                    >
-                      {m}
-                    </button>
-                  );
-                })}
+              <Label htmlFor="discount">Discount ₹</Label>
+              <Input
+                id="discount"
+                type="number"
+                min={0}
+                inputMode="numeric"
+                value={discount}
+                onChange={(e) => setDiscount(e.target.value)}
+                className="w-40"
+              />
+            </div>
+
+            <div className="rounded-lg border border-border bg-muted/40 p-4">
+              <div className="space-y-1.5 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Session charge</span>
+                  <span className="tabular-nums">₹{sessionCharge}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">F&B charge</span>
+                  <span className="tabular-nums">₹{fnbCharge}</span>
+                </div>
+                {discountValue > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Discount</span>
+                    <span className="tabular-nums">−₹{discountValue}</span>
+                  </div>
+                )}
+              </div>
+              <div className="mt-3 border-t border-border pt-3">
+                <div className="text-xs uppercase tracking-wider text-muted-foreground">
+                  Collect via {method}
+                </div>
+                <div className="mt-1 text-3xl font-bold tabular-nums">₹{finalAmount}</div>
               </div>
             </div>
           </div>
 
           <DialogFooter className="gap-2 sm:justify-between">
             <Button variant="ghost" onClick={() => setView("details")}>
+              <ArrowLeft className="mr-1 h-4 w-4" />
               Back
             </Button>
-            <Button onClick={() => onBill(finalAmount, method)}>
-              Confirm & Generate Invoice
+            <Button
+              size="lg"
+              onClick={() => onBill(finalAmount, method)}
+              className="bg-emerald-600 text-white hover:bg-emerald-700"
+            >
+              Confirm Payment — ₹{finalAmount}
             </Button>
           </DialogFooter>
         </div>
@@ -1778,6 +1944,7 @@ function SessionDetails({
     </div>
   );
 }
+
 
 function InfoField({
   label,
