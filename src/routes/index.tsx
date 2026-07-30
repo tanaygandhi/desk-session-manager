@@ -429,7 +429,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     });
   };
 
-  const handleEnd = (stationId: string, stationName: string) => {
+  const clearStation = (stationId: string) => {
     setStations((prev) =>
       prev.map((s) =>
         s.id === stationId
@@ -440,10 +440,15 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               phone: undefined,
               startedAt: undefined,
               billing: undefined,
+              fnb: undefined,
             }
           : s,
       ),
     );
+  };
+
+  const handleEnd = (stationId: string, stationName: string) => {
+    clearStation(stationId);
     toast.success("Session ended", { description: `${stationName} is now available.` });
   };
 
@@ -453,11 +458,12 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     amount: number,
     method: string,
   ) => {
-    handleEnd(stationId, stationName);
-    toast.success("Invoice generated", {
-      description: `${stationName} · ₹${amount} · ${method}`,
+    clearStation(stationId);
+    toast.success(`Session ended. ₹${amount} collected via ${method}`, {
+      description: `${stationName} is now available.`,
     });
   };
+
 
 
   useEffect(() => {
