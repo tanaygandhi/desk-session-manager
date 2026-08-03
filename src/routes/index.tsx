@@ -1753,6 +1753,7 @@ function SessionDetails({
   now,
   onClose,
   onUpdateFnb,
+  fnbUsed,
   onCancelSession,
   onBill,
 }: {
@@ -1760,6 +1761,7 @@ function SessionDetails({
   now: number;
   onClose: () => void;
   onUpdateFnb: (items: FnbItem[]) => void;
+  fnbUsed: Record<string, number>;
   onCancelSession: () => void;
   onBill: (amount: number, method: PayMethod) => void;
 }) {
@@ -1770,13 +1772,30 @@ function SessionDetails({
 
   const items = station.fnb ?? [];
 
+  /** Units still available for this session (stock minus other sessions' usage). */
+  const availableFor = (name: string) => {
+    const mine = items.find((i) => i.name === name)?.qty ?? 0;
+    const elsewhere = (fnbUsed[name] ?? 0) - mine;
+    return Math.max(0, menuStock(name) - elsewhere);
+  };
+
   const setQty = (name: string, qty: number) => {
     if (qty <= 0) {
       onUpdateFnb(items.filter((i) => i.name !== name));
       return;
     }
+    const capped = Math.min(qty, availableFor(name));
+    if (capped <= 0) {
+      toast.error(`${name} is out of stock`);
+      return;
+    }
+    if (capped < qty) {
+      toast.error(`Only ${capped} ${name} left in stock`);
+    }
     onUpdateFnb(
-      items.map((i) => (i.name === name ? { ...i, qty, price: unitPrice(i) * qty } : i)),
+      items.map((i) =>
+        i.name === name ? { ...i, qty: capped, price: unitPrice(i) * capped } : i,
+      ),
     );
   };
 
@@ -1788,10 +1807,15 @@ function SessionDetails({
     if (existing) {
       setQty(name, existing.qty + 1);
     } else {
+      if (availableFor(name) <= 0) {
+        toast.error(`${name} is out of stock`);
+        return;
+      }
       onUpdateFnb([...items, { name, qty: 1, price: menu.unit }]);
     }
     setAddItem("");
   };
+
 
 
   const accent = typeAccent(station.type);
