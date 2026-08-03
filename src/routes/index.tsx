@@ -1730,18 +1730,47 @@ function SessionDetails({
   station,
   now,
   onClose,
+  onUpdateFnb,
   onCancelSession,
   onBill,
 }: {
   station: Station;
   now: number;
   onClose: () => void;
+  onUpdateFnb: (items: FnbItem[]) => void;
   onCancelSession: () => void;
   onBill: (amount: number, method: PayMethod) => void;
 }) {
   const [view, setView] = useState<"details" | "bill">("details");
   const [method, setMethod] = useState<PayMethod>("Cash");
   const [discount, setDiscount] = useState("0");
+  const [addItem, setAddItem] = useState("");
+
+  const items = station.fnb ?? [];
+
+  const setQty = (name: string, qty: number) => {
+    if (qty <= 0) {
+      onUpdateFnb(items.filter((i) => i.name !== name));
+      return;
+    }
+    onUpdateFnb(
+      items.map((i) => (i.name === name ? { ...i, qty, price: unitPrice(i) * qty } : i)),
+    );
+  };
+
+  const addMenuItem = (name: string) => {
+    if (!name) return;
+    const menu = FNB_MENU.find((m) => m.name === name);
+    if (!menu) return;
+    const existing = items.find((i) => i.name === name);
+    if (existing) {
+      setQty(name, existing.qty + 1);
+    } else {
+      onUpdateFnb([...items, { name, qty: 1, price: menu.unit }]);
+    }
+    setAddItem("");
+  };
+
 
   const accent = typeAccent(station.type);
   const DeviceIcon = accent.icon;
