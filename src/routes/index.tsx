@@ -78,6 +78,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
@@ -1841,7 +1848,7 @@ function SessionDetails({
             <div className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
               F&B Add-ons
             </div>
-            {station.fnb && station.fnb.length > 0 ? (
+            {items.length > 0 ? (
               <div className="overflow-hidden rounded-lg border border-border">
                 <table className="w-full text-sm">
                   <thead>
@@ -1849,14 +1856,56 @@ function SessionDetails({
                       <th className="px-3 py-2 text-left font-medium">Item</th>
                       <th className="px-3 py-2 text-center font-medium">Qty</th>
                       <th className="px-3 py-2 text-right font-medium">Price</th>
+                      <th className="w-9 px-2 py-2" />
                     </tr>
                   </thead>
                   <tbody>
-                    {station.fnb.map((item) => (
+                    {items.map((item) => (
                       <tr key={item.name} className="border-t border-border">
-                        <td className="px-3 py-2">{item.name}</td>
-                        <td className="px-3 py-2 text-center tabular-nums">{item.qty}</td>
+                        <td className="px-3 py-2">
+                          {item.name}
+                          <span className="ml-1 text-xs text-muted-foreground">
+                            ₹{unitPrice(item)} ea
+                          </span>
+                        </td>
+                        <td className="px-3 py-2">
+                          <div className="flex items-center justify-center gap-1">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon"
+                              className="h-7 w-7"
+                              aria-label={`Decrease ${item.name}`}
+                              onClick={() => setQty(item.name, item.qty - 1)}
+                            >
+                              <Minus className="h-3.5 w-3.5" />
+                            </Button>
+                            <span className="w-6 text-center tabular-nums">{item.qty}</span>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon"
+                              className="h-7 w-7"
+                              aria-label={`Increase ${item.name}`}
+                              onClick={() => setQty(item.name, item.qty + 1)}
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        </td>
                         <td className="px-3 py-2 text-right tabular-nums">₹{item.price}</td>
+                        <td className="px-2 py-2">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                            aria-label={`Remove ${item.name}`}
+                            onClick={() => setQty(item.name, 0)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </td>
                       </tr>
                     ))}
                     <tr className="border-t border-border bg-muted/30 font-medium">
@@ -1864,6 +1913,7 @@ function SessionDetails({
                         Subtotal
                       </td>
                       <td className="px-3 py-2 text-right tabular-nums">₹{fnbCharge}</td>
+                      <td />
                     </tr>
                   </tbody>
                 </table>
@@ -1873,6 +1923,32 @@ function SessionDetails({
                 No orders
               </div>
             )}
+
+            <div className="mt-3 flex items-center gap-2">
+              <Select value={addItem} onValueChange={addMenuItem}>
+                <SelectTrigger className="h-9 flex-1">
+                  <SelectValue placeholder="Add an item…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {FNB_MENU.map((m) => (
+                    <SelectItem key={m.name} value={m.name}>
+                      {m.name} — ₹{m.unit}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {items.length > 0 && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="h-9 text-muted-foreground"
+                  onClick={() => onUpdateFnb([])}
+                >
+                  Clear all
+                </Button>
+              )}
+            </div>
+
           </div>
 
           <div className="mt-4 space-y-1.5 rounded-lg border border-border bg-muted/40 p-4 text-sm">
