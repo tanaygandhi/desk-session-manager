@@ -1958,7 +1958,8 @@ function SessionDetails({
                           </Button>
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                     <tr className="border-t border-border bg-muted/30 font-medium">
                       <td className="px-3 py-2" colSpan={2}>
                         Subtotal
@@ -1981,11 +1982,18 @@ function SessionDetails({
                   <SelectValue placeholder="Add an item…" />
                 </SelectTrigger>
                 <SelectContent>
-                  {FNB_MENU.map((m) => (
-                    <SelectItem key={m.name} value={m.name}>
-                      {m.name} — ₹{m.unit}
-                    </SelectItem>
-                  ))}
+                  {FNB_MENU.map((m) => {
+                    const left =
+                      availableFor(m.name) - (items.find((i) => i.name === m.name)?.qty ?? 0);
+                    return (
+                      <SelectItem key={m.name} value={m.name} disabled={left <= 0}>
+                        {m.name} — ₹{m.unit}
+                        <span className="ml-1 text-xs text-muted-foreground">
+                          {left <= 0 ? "· out of stock" : `· ${left} left`}
+                        </span>
+                      </SelectItem>
+                    );
+                  })}
                 </SelectContent>
               </Select>
               {items.length > 0 && (
