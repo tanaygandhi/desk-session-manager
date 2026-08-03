@@ -1899,12 +1899,22 @@ function SessionDetails({
                     </tr>
                   </thead>
                   <tbody>
-                    {items.map((item) => (
+                    {items.map((item) => {
+                      const left = availableFor(item.name) - item.qty;
+                      return (
                       <tr key={item.name} className="border-t border-border">
                         <td className="px-3 py-2">
                           {item.name}
                           <span className="ml-1 text-xs text-muted-foreground">
                             ₹{unitPrice(item)} ea
+                          </span>
+                          <span
+                            className={cn(
+                              "ml-1 text-xs",
+                              left <= 0 ? "text-destructive" : "text-muted-foreground",
+                            )}
+                          >
+                            · {left <= 0 ? "max stock" : `${left} left`}
                           </span>
                         </td>
                         <td className="px-3 py-2">
@@ -1925,6 +1935,7 @@ function SessionDetails({
                               variant="outline"
                               size="icon"
                               className="h-7 w-7"
+                              disabled={left <= 0}
                               aria-label={`Increase ${item.name}`}
                               onClick={() => setQty(item.name, item.qty + 1)}
                             >
@@ -1932,6 +1943,7 @@ function SessionDetails({
                             </Button>
                           </div>
                         </td>
+
                         <td className="px-3 py-2 text-right tabular-nums">₹{item.price}</td>
                         <td className="px-2 py-2">
                           <Button
