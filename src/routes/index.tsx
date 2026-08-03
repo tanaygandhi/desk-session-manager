@@ -250,16 +250,30 @@ const RIG_PRICE: Record<string, number> = {
   "Rig 2 hr": 500,
 };
 
-const FNB_MENU: { name: string; unit: number }[] = [
-  { name: "Cold Coffee", unit: 80 },
-  { name: "Iced Tea", unit: 90 },
-  { name: "Masala Chai", unit: 30 },
-  { name: "Coke", unit: 40 },
-  { name: "Water Bottle", unit: 20 },
-  { name: "Maggi", unit: 50 },
-  { name: "Veg Sandwich", unit: 90 },
-  { name: "French Fries", unit: 120 },
+const FNB_MENU: { name: string; unit: number; stock: number }[] = [
+  { name: "Cold Coffee", unit: 80, stock: 12 },
+  { name: "Iced Tea", unit: 90, stock: 8 },
+  { name: "Masala Chai", unit: 30, stock: 20 },
+  { name: "Coke", unit: 40, stock: 6 },
+  { name: "Water Bottle", unit: 20, stock: 24 },
+  { name: "Maggi", unit: 50, stock: 5 },
+  { name: "Veg Sandwich", unit: 90, stock: 3 },
+  { name: "French Fries", unit: 120, stock: 0 },
 ];
+
+function menuStock(name: string): number {
+  return FNB_MENU.find((m) => m.name === name)?.stock ?? Infinity;
+}
+
+/** Units of each menu item already committed across all sessions. */
+function usedStock(stations: Station[]): Record<string, number> {
+  const used: Record<string, number> = {};
+  for (const s of stations) {
+    for (const i of s.fnb ?? []) used[i.name] = (used[i.name] ?? 0) + i.qty;
+  }
+  return used;
+}
+
 
 function unitPrice(item: FnbItem): number {
   const menu = FNB_MENU.find((m) => m.name === item.name);
@@ -690,6 +704,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               now={now}
               onClose={() => setSelected(null)}
               onUpdateFnb={(items) => handleUpdateFnb(selected.id, items)}
+              fnbUsed={usedStock(stations)}
               onCancelSession={() => {
                 handleEnd(selected.id, selected.name);
                 setSelected(null);
@@ -1738,6 +1753,7 @@ function SessionDetails({
   now,
   onClose,
   onUpdateFnb,
+  fnbUsed,
   onCancelSession,
   onBill,
 }: {
@@ -1745,6 +1761,7 @@ function SessionDetails({
   now: number;
   onClose: () => void;
   onUpdateFnb: (items: FnbItem[]) => void;
+  fnbUsed: Record<string, number>;
   onCancelSession: () => void;
   onBill: (amount: number, method: PayMethod) => void;
 }) {
@@ -1755,13 +1772,30 @@ function SessionDetails({
 
   const items = station.fnb ?? [];
 
+  /** Units still available for this session (stock minus other sessions' usage). */
+  const availableFor = (name: string) => {
+    const mine = items.find((i) => i.name === name)?.qty ?? 0;
+    const elsewhere = (fnbUsed[name] ?? 0) - mine;
+    return Math.max(0, menuStock(name) - elsewhere);
+  };
+
   const setQty = (name: string, qty: number) => {
     if (qty <= 0) {
       onUpdateFnb(items.filter((i) => i.name !== name));
       return;
     }
+    const capped = Math.min(qty, availableFor(name));
+    if (capped <= 0) {
+      toast.error(`${name} is out of stock`);
+      return;
+    }
+    if (capped < qty) {
+      toast.error(`Only ${capped} ${name} left in stock`);
+    }
     onUpdateFnb(
-      items.map((i) => (i.name === name ? { ...i, qty, price: unitPrice(i) * qty } : i)),
+      items.map((i) =>
+        i.name === name ? { ...i, qty: capped, price: unitPrice(i) * capped } : i,
+      ),
     );
   };
 
@@ -1773,10 +1807,15 @@ function SessionDetails({
     if (existing) {
       setQty(name, existing.qty + 1);
     } else {
+      if (availableFor(name) <= 0) {
+        toast.error(`${name} is out of stock`);
+        return;
+      }
       onUpdateFnb([...items, { name, qty: 1, price: menu.unit }]);
     }
     setAddItem("");
   };
+
 
 
   const accent = typeAccent(station.type);
@@ -1860,12 +1899,22 @@ function SessionDetails({
                     </tr>
                   </thead>
                   <tbody>
-                    {items.map((item) => (
+                    {items.map((item) => {
+                      const left = availableFor(item.name) - item.qty;
+                      return (
                       <tr key={item.name} className="border-t border-border">
                         <td className="px-3 py-2">
                           {item.name}
                           <span className="ml-1 text-xs text-muted-foreground">
                             ₹{unitPrice(item)} ea
+                          </span>
+                          <span
+                            className={cn(
+                              "ml-1 text-xs",
+                              left <= 0 ? "text-destructive" : "text-muted-foreground",
+                            )}
+                          >
+                            · {left <= 0 ? "max stock" : `${left} left`}
                           </span>
                         </td>
                         <td className="px-3 py-2">
@@ -1886,6 +1935,7 @@ function SessionDetails({
                               variant="outline"
                               size="icon"
                               className="h-7 w-7"
+                              disabled={left <= 0}
                               aria-label={`Increase ${item.name}`}
                               onClick={() => setQty(item.name, item.qty + 1)}
                             >
@@ -1893,6 +1943,7 @@ function SessionDetails({
                             </Button>
                           </div>
                         </td>
+
                         <td className="px-3 py-2 text-right tabular-nums">₹{item.price}</td>
                         <td className="px-2 py-2">
                           <Button
@@ -1907,7 +1958,8 @@ function SessionDetails({
                           </Button>
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                     <tr className="border-t border-border bg-muted/30 font-medium">
                       <td className="px-3 py-2" colSpan={2}>
                         Subtotal
@@ -1930,11 +1982,18 @@ function SessionDetails({
                   <SelectValue placeholder="Add an item…" />
                 </SelectTrigger>
                 <SelectContent>
-                  {FNB_MENU.map((m) => (
-                    <SelectItem key={m.name} value={m.name}>
-                      {m.name} — ₹{m.unit}
-                    </SelectItem>
-                  ))}
+                  {FNB_MENU.map((m) => {
+                    const left =
+                      availableFor(m.name) - (items.find((i) => i.name === m.name)?.qty ?? 0);
+                    return (
+                      <SelectItem key={m.name} value={m.name} disabled={left <= 0}>
+                        {m.name} — ₹{m.unit}
+                        <span className="ml-1 text-xs text-muted-foreground">
+                          {left <= 0 ? "· out of stock" : `· ${left} left`}
+                        </span>
+                      </SelectItem>
+                    );
+                  })}
                 </SelectContent>
               </Select>
               {items.length > 0 && (
