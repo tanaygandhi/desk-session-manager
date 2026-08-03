@@ -250,16 +250,30 @@ const RIG_PRICE: Record<string, number> = {
   "Rig 2 hr": 500,
 };
 
-const FNB_MENU: { name: string; unit: number }[] = [
-  { name: "Cold Coffee", unit: 80 },
-  { name: "Iced Tea", unit: 90 },
-  { name: "Masala Chai", unit: 30 },
-  { name: "Coke", unit: 40 },
-  { name: "Water Bottle", unit: 20 },
-  { name: "Maggi", unit: 50 },
-  { name: "Veg Sandwich", unit: 90 },
-  { name: "French Fries", unit: 120 },
+const FNB_MENU: { name: string; unit: number; stock: number }[] = [
+  { name: "Cold Coffee", unit: 80, stock: 12 },
+  { name: "Iced Tea", unit: 90, stock: 8 },
+  { name: "Masala Chai", unit: 30, stock: 20 },
+  { name: "Coke", unit: 40, stock: 6 },
+  { name: "Water Bottle", unit: 20, stock: 24 },
+  { name: "Maggi", unit: 50, stock: 5 },
+  { name: "Veg Sandwich", unit: 90, stock: 3 },
+  { name: "French Fries", unit: 120, stock: 0 },
 ];
+
+function menuStock(name: string): number {
+  return FNB_MENU.find((m) => m.name === name)?.stock ?? Infinity;
+}
+
+/** Units of each menu item already committed across all sessions. */
+function usedStock(stations: Station[]): Record<string, number> {
+  const used: Record<string, number> = {};
+  for (const s of stations) {
+    for (const i of s.fnb ?? []) used[i.name] = (used[i.name] ?? 0) + i.qty;
+  }
+  return used;
+}
+
 
 function unitPrice(item: FnbItem): number {
   const menu = FNB_MENU.find((m) => m.name === item.name);
