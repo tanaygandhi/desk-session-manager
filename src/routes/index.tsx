@@ -467,6 +467,13 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     );
   };
 
+  const handleUpdateFnb = (stationId: string, items: FnbItem[]) => {
+    const next = items.length > 0 ? items : undefined;
+    setStations((prev) => prev.map((s) => (s.id === stationId ? { ...s, fnb: next } : s)));
+    setSelected((prev) => (prev && prev.id === stationId ? { ...prev, fnb: next } : prev));
+  };
+
+
   const handleEnd = (stationId: string, stationName: string) => {
     clearStation(stationId);
     toast.success("Session ended", { description: `${stationName} is now available.` });
@@ -675,6 +682,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               station={selected}
               now={now}
               onClose={() => setSelected(null)}
+              onUpdateFnb={(items) => handleUpdateFnb(selected.id, items)}
               onCancelSession={() => {
                 handleEnd(selected.id, selected.name);
                 setSelected(null);
