@@ -704,6 +704,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               now={now}
               onClose={() => setSelected(null)}
               onUpdateFnb={(items) => handleUpdateFnb(selected.id, items)}
+              fnbUsed={usedStock(stations)}
               onCancelSession={() => {
                 handleEnd(selected.id, selected.name);
                 setSelected(null);
