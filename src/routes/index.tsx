@@ -40,6 +40,9 @@ import {
   Smartphone,
   Gift,
   ArrowLeft,
+  Minus,
+  Trash2,
+
 
 } from "lucide-react";
 import { toast } from "sonner";
@@ -239,6 +242,23 @@ const RIG_PRICE: Record<string, number> = {
   "Rig 1.5 hr": 375,
   "Rig 2 hr": 500,
 };
+
+const FNB_MENU: { name: string; unit: number }[] = [
+  { name: "Cold Coffee", unit: 80 },
+  { name: "Iced Tea", unit: 90 },
+  { name: "Masala Chai", unit: 30 },
+  { name: "Coke", unit: 40 },
+  { name: "Water Bottle", unit: 20 },
+  { name: "Maggi", unit: 50 },
+  { name: "Veg Sandwich", unit: 90 },
+  { name: "French Fries", unit: 120 },
+];
+
+function unitPrice(item: FnbItem): number {
+  const menu = FNB_MENU.find((m) => m.name === item.name);
+  if (menu) return menu.unit;
+  return item.qty > 0 ? Math.round(item.price / item.qty) : 0;
+}
 
 const RIG_SLOT_LABEL: Record<string, string> = {
   "Rig 30 min": "30 min slot",
