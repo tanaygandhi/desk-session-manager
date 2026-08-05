@@ -1,0 +1,1307 @@
+import { useState } from "react";
+import { Pencil, Trash2, Plus, Eye, EyeOff, KeyRound } from "lucide-react";
+import { toast } from "sonner";
+
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
+
+/* ---------------------------------------------------------------- types */
+
+export type SettingsDeviceType = "PS5" | "PC" | "Racing Rig";
+
+export interface SettingsStation {
+  id: string;
+  name: string;
+  type: SettingsDeviceType;
+  status: "Available" | "Occupied";
+  [key: string]: unknown;
+}
+
+export interface RateCard {
+  id: string;
+  label: string;
+  description: string;
+  pricePerUnit: number;
+  unit: string; // "per hour" | "per 30 min" | "fixed"
+  applicableTo: string[];
+  isHappyHour?: boolean;
+  happyHourDays?: number[];
+  happyHourStart?: number;
+  happyHourEnd?: number;
+}
+
+export interface StaffMember {
+  id: string;
+  name: string;
+  role: "owner" | "manager" | "staff";
+  pin: string;
+  phone?: string;
+  active: boolean;
+  createdAt: number;
+}
+
+export interface CafeProfile {
+  businessName: string;
+  city: string;
+  businessType: string;
+  currency: string;
+  taxRate: number;
+  taxLabel: string;
+  contactPhone: string;
+  contactEmail: string;
+  address: string;
+  openTime: string;
+  closeTime: string;
+  happyHourEnabled: boolean;
+  happyHourStart: string;
+  happyHourEnd: string;
+  happyHourDays: number[];
+}
+
+export const DEVICE_TYPES: SettingsDeviceType[] = ["PS5", "PC", "Racing Rig"];
+export const UNITS = ["per hour", "per 30 min", "fixed"];
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const DAY_VALUES = [1, 2, 3, 4, 5, 6, 0];
+
+export const DEFAULT_RATE_CARDS: RateCard[] = [
+  {
+    id: "reg60",
+    label: "Regular 60",
+    description: "Standard hourly rate for consoles and PCs",
+    pricePerUnit: 250,
+    unit: "per hour",
+    applicableTo: ["PS5", "PC"],
+  },
+  {
+    id: "reg30",
+    label: "Regular 30",
+    description: "Half-hour rate for shorter sessions",
+    pricePerUnit: 130,
+    unit: "per 30 min",
+    applicableTo: ["PS5", "PC"],
+  },
+  {
+    id: "happy",
+    label: "Happy Hour",
+    description: "Discounted weekday morning rate",
+    pricePerUnit: 100,
+    unit: "per hour",
+    applicableTo: ["PS5", "PC"],
+    isHappyHour: true,
+    happyHourDays: [1, 2, 3, 4, 5],
+    happyHourStart: 10,
+    happyHourEnd: 13,
+  },
+  {
+    id: "rig30",
+    label: "Rig 30 min",
+    description: "Racing rig 30 minute slot",
+    pricePerUnit: 130,
+    unit: "fixed",
+    applicableTo: ["Racing Rig"],
+  },
+  {
+    id: "rig60",
+    label: "Rig 1 hr",
+    description: "Racing rig 1 hour slot",
+    pricePerUnit: 250,
+    unit: "fixed",
+    applicableTo: ["Racing Rig"],
+  },
+  {
+    id: "rig90",
+    label: "Rig 1.5 hr",
+    description: "Racing rig 90 minute slot",
+    pricePerUnit: 375,
+    unit: "fixed",
+    applicableTo: ["Racing Rig"],
+  },
+  {
+    id: "rig120",
+    label: "Rig 2 hr",
+    description: "Racing rig 2 hour slot",
+    pricePerUnit: 500,
+    unit: "fixed",
+    applicableTo: ["Racing Rig"],
+  },
+];
+
+export const DEFAULT_STAFF: StaffMember[] = [
+  { id: "s1", name: "Owner", role: "owner", pin: "1234", active: true, createdAt: Date.now() },
+  {
+    id: "s2",
+    name: "Ravi (Counter)",
+    role: "staff",
+    pin: "5678",
+    phone: "+91 98200 12345",
+    active: true,
+    createdAt: Date.now(),
+  },
+];
+
+export const DEFAULT_CAFE_PROFILE: CafeProfile = {
+  businessName: "WAGMI Gaming Lounge",
+  city: "Mumbai",
+  businessType: "gaming",
+  currency: "₹",
+  taxRate: 18,
+  taxLabel: "GST",
+  contactPhone: "+91 98200 00000",
+  contactEmail: "hello@wagmilounge.in",
+  address: "Unit 4, Linking Road, Bandra West, Mumbai 400050",
+  openTime: "10:00",
+  closeTime: "23:00",
+  happyHourEnabled: true,
+  happyHourStart: "10:00",
+  happyHourEnd: "13:00",
+  happyHourDays: [1, 2, 3, 4, 5],
+};
+
+const BUSINESS_TYPES = [
+  { value: "gaming", label: "Gaming Cafe" },
+  { value: "barbershop", label: "Barbershop / Salon" },
+  { value: "coworking", label: "Coworking Space" },
+  { value: "spa", label: "Spa / Wellness" },
+  { value: "repair", label: "Repair Shop" },
+  { value: "restaurant", label: "Restaurant / Cafe" },
+  { value: "other", label: "Other" },
+];
+
+const ROLE_DESCRIPTIONS: Record<StaffMember["role"], string> = {
+  owner: "Full access to all features and settings",
+  manager: "Can manage sessions, billing, and view analytics. No settings access.",
+  staff: "Can start and stop sessions only. Customer info is masked.",
+};
+
+function typeBadgeClass(t: SettingsDeviceType) {
+  if (t === "PS5") return "bg-station-ps5-accent/10 text-station-ps5-accent border-station-ps5-accent/30";
+  if (t === "PC") return "bg-station-pc-accent/10 text-station-pc-accent border-station-pc-accent/30";
+  return "bg-station-rig-accent/10 text-station-rig-accent border-station-rig-accent/30";
+}
+
+function randomPin() {
+  return String(Math.floor(1000 + Math.random() * 9000));
+}
+
+/* ----------------------------------------------------------- rate cards */
+
+const emptyRate = (): RateCard => ({
+  id: "",
+  label: "",
+  description: "",
+  pricePerUnit: 0,
+  unit: "per hour",
+  applicableTo: [],
+  isHappyHour: false,
+  happyHourDays: [1, 2, 3, 4, 5],
+  happyHourStart: 10,
+  happyHourEnd: 13,
+});
+
+export function RateCardsTab({
+  rateCards,
+  setRateCards,
+  currency,
+}: {
+  rateCards: RateCard[];
+  setRateCards: (fn: (prev: RateCard[]) => RateCard[]) => void;
+  currency: string;
+}) {
+  const [editing, setEditing] = useState<RateCard | null>(null);
+  const [isNew, setIsNew] = useState(false);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const openNew = () => {
+    setEditing(emptyRate());
+    setIsNew(true);
+    setError(null);
+  };
+
+  const save = () => {
+    if (!editing) return;
+    if (!editing.label.trim()) return setError("Label is required");
+    if (!(editing.pricePerUnit > 0)) return setError("Price must be greater than 0");
+    if (editing.applicableTo.length === 0) return setError("Select at least one device type");
+    if (isNew) {
+      const card = { ...editing, id: `rc_${Date.now()}`, label: editing.label.trim() };
+      setRateCards((prev) => [...prev, card]);
+      toast.success("Rate card added", { description: card.label });
+    } else {
+      setRateCards((prev) => prev.map((r) => (r.id === editing.id ? editing : r)));
+      toast.success("Rate card updated", { description: editing.label });
+    }
+    setEditing(null);
+  };
+
+  const confirmDelete = () => {
+    const card = rateCards.find((r) => r.id === deleteId);
+    setRateCards((prev) => prev.filter((r) => r.id !== deleteId));
+    setDeleteId(null);
+    if (card) toast.success("Rate card deleted", { description: card.label });
+  };
+
+  return (
+    <div>
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold tracking-tight">Rate Cards</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Pricing options available when starting a session.
+          </p>
+        </div>
+        <Button size="sm" onClick={openNew}>
+          <Plus className="mr-1.5 h-4 w-4" />
+          Add Rate Card
+        </Button>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {rateCards.map((rc) => (
+          <Card key={rc.id} className="rounded-xl">
+            <CardContent className="p-4">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <h3 className="truncate font-semibold">{rc.label}</h3>
+                    {rc.isHappyHour && (
+                      <Badge variant="secondary" className="text-[10px]">
+                        Happy Hour
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
+                    {rc.description}
+                  </p>
+                </div>
+                <div className="flex shrink-0 gap-1">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8"
+                    aria-label={`Edit ${rc.label}`}
+                    onClick={() => {
+                      setEditing({ ...rc });
+                      setIsNew(false);
+                      setError(null);
+                    }}
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 text-destructive hover:text-destructive"
+                    aria-label={`Delete ${rc.label}`}
+                    disabled={rateCards.length <= 1}
+                    onClick={() => setDeleteId(rc.id)}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
+
+              <div className="mt-3 flex items-baseline gap-1.5">
+                <span className="text-2xl font-semibold tracking-tight">
+                  {currency}
+                  {rc.pricePerUnit}
+                </span>
+                <span className="text-xs text-muted-foreground">{rc.unit}</span>
+              </div>
+
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {rc.applicableTo.map((t) => (
+                  <Badge
+                    key={t}
+                    variant="outline"
+                    className={cn("text-[10px]", typeBadgeClass(t as SettingsDeviceType))}
+                  >
+                    {t}
+                  </Badge>
+                ))}
+              </div>
+
+              {rc.isHappyHour && (
+                <p className="mt-3 text-xs text-muted-foreground">
+                  {(rc.happyHourDays ?? [])
+                    .map((d) => DAYS[DAY_VALUES.indexOf(d)])
+                    .filter(Boolean)
+                    .join(", ")}{" "}
+                  · {String(rc.happyHourStart).padStart(2, "0")}:00–
+                  {String(rc.happyHourEnd).padStart(2, "0")}:00
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+          {editing && (
+            <>
+              <DialogHeader>
+                <DialogTitle>{isNew ? "Add Rate Card" : `Edit — ${editing.label}`}</DialogTitle>
+              </DialogHeader>
+
+              <div className="space-y-4 py-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="rc-label">Label</Label>
+                  <Input
+                    id="rc-label"
+                    value={editing.label}
+                    onChange={(e) => setEditing({ ...editing, label: e.target.value })}
+                    placeholder="e.g. Weekend Special"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="rc-desc">Description</Label>
+                  <Input
+                    id="rc-desc"
+                    value={editing.description}
+                    onChange={(e) => setEditing({ ...editing, description: e.target.value })}
+                    placeholder="Short description"
+                  />
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="rc-price">Price ({currency})</Label>
+                    <Input
+                      id="rc-price"
+                      type="number"
+                      min={0}
+                      value={editing.pricePerUnit}
+                      onChange={(e) =>
+                        setEditing({ ...editing, pricePerUnit: Number(e.target.value) })
+                      }
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Unit</Label>
+                    <Select
+                      value={editing.unit}
+                      onValueChange={(v) => setEditing({ ...editing, unit: v })}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {UNITS.map((u) => (
+                          <SelectItem key={u} value={u}>
+                            {u}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Applicable to</Label>
+                  <div className="flex flex-wrap gap-4">
+                    {DEVICE_TYPES.map((t) => (
+                      <label key={t} className="flex items-center gap-2 text-sm">
+                        <Checkbox
+                          checked={editing.applicableTo.includes(t)}
+                          onCheckedChange={(v) =>
+                            setEditing({
+                              ...editing,
+                              applicableTo: v
+                                ? [...editing.applicableTo, t]
+                                : editing.applicableTo.filter((x) => x !== t),
+                            })
+                          }
+                        />
+                        {t}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between rounded-lg border border-border p-3">
+                  <div>
+                    <p className="text-sm font-medium">Happy Hour rate</p>
+                    <p className="text-xs text-muted-foreground">
+                      Only applies during selected days and hours.
+                    </p>
+                  </div>
+                  <Switch
+                    checked={!!editing.isHappyHour}
+                    onCheckedChange={(v) => setEditing({ ...editing, isHappyHour: v })}
+                    aria-label="Happy hour"
+                  />
+                </div>
+
+                {editing.isHappyHour && (
+                  <div className="space-y-3 rounded-lg bg-muted/40 p-3">
+                    <div className="flex flex-wrap gap-3">
+                      {DAYS.map((d, i) => {
+                        const val = DAY_VALUES[i];
+                        const on = (editing.happyHourDays ?? []).includes(val);
+                        return (
+                          <label key={d} className="flex items-center gap-1.5 text-xs">
+                            <Checkbox
+                              checked={on}
+                              onCheckedChange={(v) =>
+                                setEditing({
+                                  ...editing,
+                                  happyHourDays: v
+                                    ? [...(editing.happyHourDays ?? []), val]
+                                    : (editing.happyHourDays ?? []).filter((x) => x !== val),
+                                })
+                              }
+                            />
+                            {d}
+                          </label>
+                        );
+                      })}
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="hh-start">Start hour</Label>
+                        <Input
+                          id="hh-start"
+                          type="number"
+                          min={0}
+                          max={23}
+                          value={editing.happyHourStart ?? 10}
+                          onChange={(e) =>
+                            setEditing({ ...editing, happyHourStart: Number(e.target.value) })
+                          }
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="hh-end">End hour</Label>
+                        <Input
+                          id="hh-end"
+                          type="number"
+                          min={0}
+                          max={23}
+                          value={editing.happyHourEnd ?? 13}
+                          onChange={(e) =>
+                            setEditing({ ...editing, happyHourEnd: Number(e.target.value) })
+                          }
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {error && <p className="text-xs text-destructive">{error}</p>}
+              </div>
+
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setEditing(null)}>
+                  Cancel
+                </Button>
+                <Button onClick={save}>Save</Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={!!deleteId} onOpenChange={(o) => !o && setDeleteId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete rate card?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This rate card will no longer be available when starting sessions.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmDelete}>Delete</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------- stations */
+
+export function StationsSettingsTab({
+  stations,
+  setStations,
+}: {
+  stations: SettingsStation[];
+  setStations: (fn: (prev: SettingsStation[]) => SettingsStation[]) => void;
+}) {
+  const [editing, setEditing] = useState<{ id: string; name: string; type: SettingsDeviceType } | null>(
+    null,
+  );
+  const [isNew, setIsNew] = useState(false);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const counts = DEVICE_TYPES.map((t) => ({ t, n: stations.filter((s) => s.type === t).length }));
+
+  const save = () => {
+    if (!editing) return;
+    if (!editing.name.trim()) return setError("Name is required");
+    if (isNew) {
+      const id = `st_${Date.now()}`;
+      setStations((prev) => [
+        ...prev,
+        { id, name: editing.name.trim(), type: editing.type, status: "Available" },
+      ]);
+      toast.success("Station added", { description: editing.name.trim() });
+    } else {
+      setStations((prev) =>
+        prev.map((s) =>
+          s.id === editing.id ? { ...s, name: editing.name.trim(), type: editing.type } : s,
+        ),
+      );
+      toast.success("Station updated", { description: editing.name.trim() });
+    }
+    setEditing(null);
+  };
+
+  const confirmDelete = () => {
+    const st = stations.find((s) => s.id === deleteId);
+    setStations((prev) => prev.filter((s) => s.id !== deleteId));
+    setDeleteId(null);
+    if (st) toast.success("Station deleted", { description: st.name });
+  };
+
+  return (
+    <TooltipProvider delayDuration={200}>
+      <div>
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold tracking-tight">Stations</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {stations.length} station{stations.length === 1 ? "" : "s"} (
+              {counts.map((c) => `${c.n} ${c.t}`).join(", ")})
+            </p>
+          </div>
+          <Button
+            size="sm"
+            onClick={() => {
+              const n = stations.filter((s) => s.type === "PS5").length + 1;
+              setEditing({ id: "", name: `PS5-${n}`, type: "PS5" });
+              setIsNew(true);
+              setError(null);
+            }}
+          >
+            <Plus className="mr-1.5 h-4 w-4" />
+            Add Station
+          </Button>
+        </div>
+
+        <div className="overflow-hidden rounded-xl border border-border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Name</TableHead>
+                <TableHead>Type</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {stations.map((s) => {
+                const occupied = s.status === "Occupied";
+                return (
+                  <TableRow key={s.id}>
+                    <TableCell>
+                      <button
+                        className="font-medium hover:underline"
+                        onClick={() => {
+                          setEditing({ id: s.id, name: s.name, type: s.type });
+                          setIsNew(false);
+                          setError(null);
+                        }}
+                      >
+                        {s.name}
+                      </button>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="outline" className={cn("text-[10px]", typeBadgeClass(s.type))}>
+                        {s.type}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      <Badge
+                        variant="outline"
+                        className={cn(
+                          "text-[10px]",
+                          occupied
+                            ? "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                            : "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+                        )}
+                      >
+                        {s.status}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex justify-end gap-1">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          aria-label={`Edit ${s.name}`}
+                          onClick={() => {
+                            setEditing({ id: s.id, name: s.name, type: s.type });
+                            setIsNew(false);
+                            setError(null);
+                          }}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                        {occupied ? (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <span>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8"
+                                  disabled
+                                  aria-label={`Delete ${s.name}`}
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </Button>
+                              </span>
+                            </TooltipTrigger>
+                            <TooltipContent>End session first</TooltipContent>
+                          </Tooltip>
+                        ) : (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-destructive hover:text-destructive"
+                            aria-label={`Delete ${s.name}`}
+                            onClick={() => setDeleteId(s.id)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </div>
+
+        <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
+          <DialogContent className="sm:max-w-md">
+            {editing && (
+              <>
+                <DialogHeader>
+                  <DialogTitle>{isNew ? "Add Station" : `Edit — ${editing.name}`}</DialogTitle>
+                </DialogHeader>
+                <div className="space-y-4 py-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="st-name">Name</Label>
+                    <Input
+                      id="st-name"
+                      value={editing.name}
+                      onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+                      autoFocus
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Type</Label>
+                    <Select
+                      value={editing.type}
+                      onValueChange={(v) =>
+                        setEditing({ ...editing, type: v as SettingsDeviceType })
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {DEVICE_TYPES.map((t) => (
+                          <SelectItem key={t} value={t}>
+                            {t}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {error && <p className="text-xs text-destructive">{error}</p>}
+                </div>
+                <DialogFooter>
+                  <Button variant="outline" onClick={() => setEditing(null)}>
+                    Cancel
+                  </Button>
+                  <Button onClick={save}>Save</Button>
+                </DialogFooter>
+              </>
+            )}
+          </DialogContent>
+        </Dialog>
+
+        <AlertDialog open={!!deleteId} onOpenChange={(o) => !o && setDeleteId(null)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete station?</AlertDialogTitle>
+              <AlertDialogDescription>
+                This station will be removed from the dashboard.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction onClick={confirmDelete}>Delete</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </div>
+    </TooltipProvider>
+  );
+}
+
+/* ----------------------------------------------------------------- staff */
+
+function roleBadgeClass(role: StaffMember["role"]) {
+  if (role === "owner") return "border-violet-500/30 bg-violet-500/10 text-violet-600 dark:text-violet-400";
+  if (role === "manager") return "border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-blue-400";
+  return "border-border bg-muted text-muted-foreground";
+}
+
+export function StaffTab({
+  staff,
+  setStaff,
+}: {
+  staff: StaffMember[];
+  setStaff: (fn: (prev: StaffMember[]) => StaffMember[]) => void;
+}) {
+  const [revealed, setRevealed] = useState<Record<string, boolean>>({});
+  const [editing, setEditing] = useState<StaffMember | null>(null);
+  const [isNew, setIsNew] = useState(false);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const owners = staff.filter((s) => s.role === "owner");
+
+  const save = () => {
+    if (!editing) return;
+    if (!editing.name.trim()) return setError("Name is required");
+    if (
+      !isNew &&
+      editing.role !== "owner" &&
+      owners.length === 1 &&
+      owners[0].id === editing.id
+    ) {
+      return setError("There must be at least one owner");
+    }
+    if (isNew) {
+      setStaff((prev) => [...prev, { ...editing, id: `s_${Date.now()}`, name: editing.name.trim() }]);
+      toast.success("Staff added", {
+        description: `${editing.name.trim()} · PIN ${editing.pin}`,
+      });
+    } else {
+      setStaff((prev) => prev.map((s) => (s.id === editing.id ? editing : s)));
+      toast.success("Staff updated", { description: editing.name.trim() });
+    }
+    setEditing(null);
+  };
+
+  const resetPin = (m: StaffMember) => {
+    const pin = randomPin();
+    setStaff((prev) => prev.map((s) => (s.id === m.id ? { ...s, pin } : s)));
+    toast.success(`New PIN for ${m.name}`, { description: `PIN: ${pin}` });
+  };
+
+  const confirmDelete = () => {
+    const m = staff.find((s) => s.id === deleteId);
+    setStaff((prev) => prev.filter((s) => s.id !== deleteId));
+    setDeleteId(null);
+    if (m) toast.success("Staff removed", { description: m.name });
+  };
+
+  return (
+    <div>
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold tracking-tight">Staff Management</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Manage who can access the counter and what they can do.
+          </p>
+        </div>
+        <Button
+          size="sm"
+          onClick={() => {
+            setEditing({
+              id: "",
+              name: "",
+              role: "staff",
+              pin: randomPin(),
+              phone: "",
+              active: true,
+              createdAt: Date.now(),
+            });
+            setIsNew(true);
+            setError(null);
+          }}
+        >
+          <Plus className="mr-1.5 h-4 w-4" />
+          Add Staff
+        </Button>
+      </div>
+
+      <div className="space-y-3">
+        {staff.map((m) => {
+          const isLastOwner = m.role === "owner" && owners.length === 1;
+          return (
+            <Card key={m.id} className="rounded-xl">
+              <CardContent className="flex flex-wrap items-center gap-4 p-4">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="truncate font-semibold">{m.name}</h3>
+                    <Badge variant="outline" className={cn("text-[10px] capitalize", roleBadgeClass(m.role))}>
+                      {m.role}
+                    </Badge>
+                    {!m.active && (
+                      <Badge variant="secondary" className="text-[10px]">
+                        Inactive
+                      </Badge>
+                    )}
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                    <span className="flex items-center gap-1.5">
+                      PIN
+                      <span className="font-mono tracking-widest text-foreground">
+                        {revealed[m.id] ? m.pin : "••••"}
+                      </span>
+                      <button
+                        className="text-muted-foreground hover:text-foreground"
+                        aria-label={revealed[m.id] ? "Hide PIN" : "Reveal PIN"}
+                        onClick={() => setRevealed((p) => ({ ...p, [m.id]: !p[m.id] }))}
+                      >
+                        {revealed[m.id] ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                      </button>
+                    </span>
+                    {m.phone && <span>{m.phone}</span>}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <Switch
+                    checked={m.active}
+                    aria-label={`Toggle ${m.name} active`}
+                    onCheckedChange={(v) =>
+                      setStaff((prev) => prev.map((s) => (s.id === m.id ? { ...s, active: v } : s)))
+                    }
+                  />
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8"
+                    aria-label={`Reset PIN for ${m.name}`}
+                    onClick={() => resetPin(m)}
+                  >
+                    <KeyRound className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8"
+                    aria-label={`Edit ${m.name}`}
+                    onClick={() => {
+                      setEditing({ ...m });
+                      setIsNew(false);
+                      setError(null);
+                    }}
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 text-destructive hover:text-destructive"
+                    aria-label={`Delete ${m.name}`}
+                    disabled={isLastOwner}
+                    onClick={() => setDeleteId(m.id)}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
+
+      <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
+        <DialogContent className="sm:max-w-md">
+          {editing && (
+            <>
+              <DialogHeader>
+                <DialogTitle>{isNew ? "Add Staff" : `Edit — ${editing.name}`}</DialogTitle>
+                {isNew && (
+                  <DialogDescription>
+                    PIN <span className="font-mono tracking-widest">{editing.pin}</span> — shown
+                    once, share it with the staff member.
+                  </DialogDescription>
+                )}
+              </DialogHeader>
+
+              <div className="space-y-4 py-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="sf-name">Name</Label>
+                  <Input
+                    id="sf-name"
+                    value={editing.name}
+                    onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+                    placeholder="e.g. Ravi (Counter)"
+                    autoFocus
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label>Role</Label>
+                  <Select
+                    value={editing.role}
+                    onValueChange={(v) => setEditing({ ...editing, role: v as StaffMember["role"] })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="owner">Owner</SelectItem>
+                      <SelectItem value="manager">Manager</SelectItem>
+                      <SelectItem value="staff">Staff</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">{ROLE_DESCRIPTIONS[editing.role]}</p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="sf-phone">
+                    Phone <span className="text-muted-foreground">(optional)</span>
+                  </Label>
+                  <Input
+                    id="sf-phone"
+                    value={editing.phone ?? ""}
+                    onChange={(e) => setEditing({ ...editing, phone: e.target.value })}
+                    inputMode="tel"
+                    placeholder="+91 …"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between rounded-lg border border-border p-3">
+                  <div>
+                    <p className="text-sm font-medium">Active</p>
+                    <p className="text-xs text-muted-foreground">Inactive staff cannot sign in.</p>
+                  </div>
+                  <Switch
+                    checked={editing.active}
+                    onCheckedChange={(v) => setEditing({ ...editing, active: v })}
+                    aria-label="Active"
+                  />
+                </div>
+
+                {error && <p className="text-xs text-destructive">{error}</p>}
+              </div>
+
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setEditing(null)}>
+                  Cancel
+                </Button>
+                <Button onClick={save}>Save</Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={!!deleteId} onOpenChange={(o) => !o && setDeleteId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove staff member?</AlertDialogTitle>
+            <AlertDialogDescription>
+              They will lose access to the counter immediately.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmDelete}>Remove</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------- business profile */
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <Card className="rounded-xl">
+      <CardContent className="p-5">
+        <h3 className="mb-4 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+          {title}
+        </h3>
+        {children}
+      </CardContent>
+    </Card>
+  );
+}
+
+export function BusinessProfileTab({
+  profile,
+  setProfile,
+}: {
+  profile: CafeProfile;
+  setProfile: (fn: (prev: CafeProfile) => CafeProfile) => void;
+}) {
+  const set = <K extends keyof CafeProfile>(key: K, value: CafeProfile[K]) =>
+    setProfile((prev) => ({ ...prev, [key]: value }));
+
+  return (
+    <div className="max-w-3xl space-y-4">
+      <div>
+        <h2 className="text-lg font-semibold tracking-tight">Business Profile</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Details used on invoices and across the dashboard.
+        </p>
+      </div>
+
+      <Section title="Business Info">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="bp-name">Business name</Label>
+            <Input
+              id="bp-name"
+              value={profile.businessName}
+              onChange={(e) => set("businessName", e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="bp-city">City</Label>
+            <Input id="bp-city" value={profile.city} onChange={(e) => set("city", e.target.value)} />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label>Business type</Label>
+            <Select value={profile.businessType} onValueChange={(v) => set("businessType", v)}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {BUSINESS_TYPES.map((b) => (
+                  <SelectItem key={b.value} value={b.value}>
+                    {b.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+      </Section>
+
+      <Section title="Tax & Currency">
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="bp-cur">Currency symbol</Label>
+            <Input
+              id="bp-cur"
+              value={profile.currency}
+              onChange={(e) => set("currency", e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="bp-tax">Tax rate (%)</Label>
+            <Input
+              id="bp-tax"
+              type="number"
+              min={0}
+              max={100}
+              value={profile.taxRate}
+              onChange={(e) => set("taxRate", Number(e.target.value))}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="bp-taxlabel">Tax label</Label>
+            <Input
+              id="bp-taxlabel"
+              value={profile.taxLabel}
+              onChange={(e) => set("taxLabel", e.target.value)}
+              placeholder="GST"
+            />
+          </div>
+        </div>
+      </Section>
+
+      <Section title="Contact">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="bp-phone">Phone</Label>
+            <Input
+              id="bp-phone"
+              value={profile.contactPhone}
+              onChange={(e) => set("contactPhone", e.target.value)}
+              inputMode="tel"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="bp-email">Email</Label>
+            <Input
+              id="bp-email"
+              type="email"
+              value={profile.contactEmail}
+              onChange={(e) => set("contactEmail", e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label htmlFor="bp-address">Address</Label>
+            <Textarea
+              id="bp-address"
+              rows={3}
+              value={profile.address}
+              onChange={(e) => set("address", e.target.value)}
+            />
+          </div>
+        </div>
+      </Section>
+
+      <Section title="Operating Hours">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="bp-open">Open time</Label>
+            <Input
+              id="bp-open"
+              type="time"
+              value={profile.openTime}
+              onChange={(e) => set("openTime", e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="bp-close">Close time</Label>
+            <Input
+              id="bp-close"
+              type="time"
+              value={profile.closeTime}
+              onChange={(e) => set("closeTime", e.target.value)}
+            />
+          </div>
+        </div>
+      </Section>
+
+      <Section title="Happy Hour">
+        <div className="flex items-center justify-between rounded-lg border border-border p-3">
+          <div>
+            <p className="text-sm font-medium">Enable happy hour</p>
+            <p className="text-xs text-muted-foreground">
+              Discounted pricing during selected hours.
+            </p>
+          </div>
+          <Switch
+            checked={profile.happyHourEnabled}
+            onCheckedChange={(v) => set("happyHourEnabled", v)}
+            aria-label="Enable happy hour"
+          />
+        </div>
+
+        {profile.happyHourEnabled && (
+          <div className="mt-4 space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="bp-hh-start">Start time</Label>
+                <Input
+                  id="bp-hh-start"
+                  type="time"
+                  value={profile.happyHourStart}
+                  onChange={(e) => set("happyHourStart", e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="bp-hh-end">End time</Label>
+                <Input
+                  id="bp-hh-end"
+                  type="time"
+                  value={profile.happyHourEnd}
+                  onChange={(e) => set("happyHourEnd", e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-4">
+              {DAYS.map((d, i) => {
+                const val = DAY_VALUES[i];
+                return (
+                  <label key={d} className="flex items-center gap-2 text-sm">
+                    <Checkbox
+                      checked={profile.happyHourDays.includes(val)}
+                      onCheckedChange={(v) =>
+                        set(
+                          "happyHourDays",
+                          v
+                            ? [...profile.happyHourDays, val]
+                            : profile.happyHourDays.filter((x) => x !== val),
+                        )
+                      }
+                    />
+                    {d}
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </Section>
+
+      <div className="flex justify-end pb-2">
+        <Button
+          onClick={() =>
+            toast.success("Settings saved", { description: profile.businessName })
+          }
+        >
+          Save Changes
+        </Button>
+      </div>
+    </div>
+  );
+}
