@@ -1573,27 +1573,26 @@ function SettingsPage({
         </TabsContent>
 
         <TabsContent value="rates" className="mt-0">
-          <SettingsPlaceholder title="Rate Cards" />
+          <RateCardsTab
+            rateCards={rateCards}
+            setRateCards={setRateCards}
+            currency={cafeProfile.currency}
+          />
         </TabsContent>
         <TabsContent value="stations" className="mt-0">
-          <SettingsPlaceholder title="Stations" />
+          <StationsSettingsTab stations={stations} setStations={setStations} />
         </TabsContent>
-        <TabsContent value="cafe" className="mt-0">
-          <SettingsPlaceholder title="Cafe Profile" />
+        <TabsContent value="staff" className="mt-0">
+          <StaffTab staff={staff} setStaff={setStaff} />
+        </TabsContent>
+        <TabsContent value="business" className="mt-0">
+          <BusinessProfileTab profile={cafeProfile} setProfile={setCafeProfile} />
         </TabsContent>
       </Tabs>
     </div>
   );
 }
 
-function SettingsPlaceholder({ title }: { title: string }) {
-  return (
-    <div className="rounded-lg border border-dashed border-border py-16 text-center">
-      <h3 className="text-base font-semibold">{title}</h3>
-      <p className="mt-1 text-sm text-muted-foreground">Coming Soon</p>
-    </div>
-  );
-}
 
 
 function StartSessionForm({
