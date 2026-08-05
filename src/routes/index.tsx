@@ -690,7 +690,20 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                   onToggle={toggleModule}
                   onReorder={reorderModules}
                   onReset={resetModules}
+                  rateCards={rateCards}
+                  setRateCards={setRateCards}
+                  stations={stations as unknown as SettingsStation[]}
+                  setStations={
+                    setStations as unknown as (
+                      fn: (prev: SettingsStation[]) => SettingsStation[],
+                    ) => void
+                  }
+                  staff={staff}
+                  setStaff={setStaff}
+                  cafeProfile={cafeProfile}
+                  setCafeProfile={setCafeProfile}
                 />
+
               ) : activeNav === "analytics" ? (
                 <AnalyticsView />
               ) : (
