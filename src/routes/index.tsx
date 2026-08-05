@@ -1444,11 +1444,27 @@ function SettingsPage({
   onToggle,
   onReorder,
   onReset,
+  rateCards,
+  setRateCards,
+  stations,
+  setStations,
+  staff,
+  setStaff,
+  cafeProfile,
+  setCafeProfile,
 }: {
   modules: ModuleState[];
   onToggle: (key: ModuleKey, enabled: boolean) => void;
   onReorder: (fromKey: ModuleKey, toKey: ModuleKey) => void;
   onReset: () => void;
+  rateCards: RateCard[];
+  setRateCards: (fn: (prev: RateCard[]) => RateCard[]) => void;
+  stations: SettingsStation[];
+  setStations: (fn: (prev: SettingsStation[]) => SettingsStation[]) => void;
+  staff: StaffMember[];
+  setStaff: (fn: (prev: StaffMember[]) => StaffMember[]) => void;
+  cafeProfile: CafeProfile;
+  setCafeProfile: (fn: (prev: CafeProfile) => CafeProfile) => void;
 }) {
   const [dragKey, setDragKey] = useState<ModuleKey | null>(null);
   const [overKey, setOverKey] = useState<ModuleKey | null>(null);
@@ -1458,17 +1474,19 @@ function SettingsPage({
       <div className="mb-6">
         <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Configure modules, rate cards, stations, and your cafe profile.
+          Configure modules, rate cards, stations, staff, and your business profile.
         </p>
       </div>
 
       <Tabs defaultValue="modules" className="w-full">
-        <TabsList className="mb-6">
-          <TabsTrigger value="modules">Modules & Navigation</TabsTrigger>
+        <TabsList className="mb-6 flex-wrap">
+          <TabsTrigger value="modules">Modules</TabsTrigger>
           <TabsTrigger value="rates">Rate Cards</TabsTrigger>
           <TabsTrigger value="stations">Stations</TabsTrigger>
-          <TabsTrigger value="cafe">Cafe Profile</TabsTrigger>
+          <TabsTrigger value="staff">Staff</TabsTrigger>
+          <TabsTrigger value="business">Business Profile</TabsTrigger>
         </TabsList>
+
 
         <TabsContent value="modules" className="mt-0">
           <div className="mb-4">
