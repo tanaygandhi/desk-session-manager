@@ -424,6 +424,9 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [modules, setModules] = useState<ModuleState[]>(DEFAULT_MODULES);
+  const [rateCards, setRateCards] = useState<RateCard[]>(DEFAULT_RATE_CARDS);
+  const [staff, setStaff] = useState<StaffMember[]>(DEFAULT_STAFF);
+  const [cafeProfile, setCafeProfile] = useState<CafeProfile>(DEFAULT_CAFE_PROFILE);
 
   const navItems = useMemo<NavItem[]>(() => {
     return modules
