@@ -48,6 +48,19 @@ import {
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import {
+  RateCardsTab,
+  StationsSettingsTab,
+  StaffTab,
+  BusinessProfileTab,
+  DEFAULT_RATE_CARDS,
+  DEFAULT_STAFF,
+  DEFAULT_CAFE_PROFILE,
+  type RateCard,
+  type StaffMember,
+  type CafeProfile,
+  type SettingsStation,
+} from "@/components/settings-tabs";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
