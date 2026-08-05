@@ -48,6 +48,19 @@ import {
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import {
+  RateCardsTab,
+  StationsSettingsTab,
+  StaffTab,
+  BusinessProfileTab,
+  DEFAULT_RATE_CARDS,
+  DEFAULT_STAFF,
+  DEFAULT_CAFE_PROFILE,
+  type RateCard,
+  type StaffMember,
+  type CafeProfile,
+  type SettingsStation,
+} from "@/components/settings-tabs";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -411,6 +424,9 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [modules, setModules] = useState<ModuleState[]>(DEFAULT_MODULES);
+  const [rateCards, setRateCards] = useState<RateCard[]>(DEFAULT_RATE_CARDS);
+  const [staff, setStaff] = useState<StaffMember[]>(DEFAULT_STAFF);
+  const [cafeProfile, setCafeProfile] = useState<CafeProfile>(DEFAULT_CAFE_PROFILE);
 
   const navItems = useMemo<NavItem[]>(() => {
     return modules
@@ -677,7 +693,20 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                   onToggle={toggleModule}
                   onReorder={reorderModules}
                   onReset={resetModules}
+                  rateCards={rateCards}
+                  setRateCards={setRateCards}
+                  stations={stations as unknown as SettingsStation[]}
+                  setStations={
+                    setStations as unknown as (
+                      fn: (prev: SettingsStation[]) => SettingsStation[],
+                    ) => void
+                  }
+                  staff={staff}
+                  setStaff={setStaff}
+                  cafeProfile={cafeProfile}
+                  setCafeProfile={setCafeProfile}
                 />
+
               ) : activeNav === "analytics" ? (
                 <AnalyticsView />
               ) : (
@@ -1431,11 +1460,27 @@ function SettingsPage({
   onToggle,
   onReorder,
   onReset,
+  rateCards,
+  setRateCards,
+  stations,
+  setStations,
+  staff,
+  setStaff,
+  cafeProfile,
+  setCafeProfile,
 }: {
   modules: ModuleState[];
   onToggle: (key: ModuleKey, enabled: boolean) => void;
   onReorder: (fromKey: ModuleKey, toKey: ModuleKey) => void;
   onReset: () => void;
+  rateCards: RateCard[];
+  setRateCards: (fn: (prev: RateCard[]) => RateCard[]) => void;
+  stations: SettingsStation[];
+  setStations: (fn: (prev: SettingsStation[]) => SettingsStation[]) => void;
+  staff: StaffMember[];
+  setStaff: (fn: (prev: StaffMember[]) => StaffMember[]) => void;
+  cafeProfile: CafeProfile;
+  setCafeProfile: (fn: (prev: CafeProfile) => CafeProfile) => void;
 }) {
   const [dragKey, setDragKey] = useState<ModuleKey | null>(null);
   const [overKey, setOverKey] = useState<ModuleKey | null>(null);
@@ -1445,17 +1490,19 @@ function SettingsPage({
       <div className="mb-6">
         <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Configure modules, rate cards, stations, and your cafe profile.
+          Configure modules, rate cards, stations, staff, and your business profile.
         </p>
       </div>
 
       <Tabs defaultValue="modules" className="w-full">
-        <TabsList className="mb-6">
-          <TabsTrigger value="modules">Modules & Navigation</TabsTrigger>
+        <TabsList className="mb-6 flex-wrap">
+          <TabsTrigger value="modules">Modules</TabsTrigger>
           <TabsTrigger value="rates">Rate Cards</TabsTrigger>
           <TabsTrigger value="stations">Stations</TabsTrigger>
-          <TabsTrigger value="cafe">Cafe Profile</TabsTrigger>
+          <TabsTrigger value="staff">Staff</TabsTrigger>
+          <TabsTrigger value="business">Business Profile</TabsTrigger>
         </TabsList>
+
 
         <TabsContent value="modules" className="mt-0">
           <div className="mb-4">
@@ -1560,27 +1607,26 @@ function SettingsPage({
         </TabsContent>
 
         <TabsContent value="rates" className="mt-0">
-          <SettingsPlaceholder title="Rate Cards" />
+          <RateCardsTab
+            rateCards={rateCards}
+            setRateCards={setRateCards}
+            currency={cafeProfile.currency}
+          />
         </TabsContent>
         <TabsContent value="stations" className="mt-0">
-          <SettingsPlaceholder title="Stations" />
+          <StationsSettingsTab stations={stations} setStations={setStations} />
         </TabsContent>
-        <TabsContent value="cafe" className="mt-0">
-          <SettingsPlaceholder title="Cafe Profile" />
+        <TabsContent value="staff" className="mt-0">
+          <StaffTab staff={staff} setStaff={setStaff} />
+        </TabsContent>
+        <TabsContent value="business" className="mt-0">
+          <BusinessProfileTab profile={cafeProfile} setProfile={setCafeProfile} />
         </TabsContent>
       </Tabs>
     </div>
   );
 }
 
-function SettingsPlaceholder({ title }: { title: string }) {
-  return (
-    <div className="rounded-lg border border-dashed border-border py-16 text-center">
-      <h3 className="text-base font-semibold">{title}</h3>
-      <p className="mt-1 text-sm text-muted-foreground">Coming Soon</p>
-    </div>
-  );
-}
 
 
 function StartSessionForm({
