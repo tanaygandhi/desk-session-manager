@@ -587,6 +587,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         })}
       </div>
 
+      <StationStatBar stations={stations} />
+
       {/* Grid */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {filtered.map((s) => (
@@ -717,6 +719,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 
               ) : activeNav === "analytics" ? (
                 <AnalyticsView />
+              ) : activeNav === "rewards" ? (
+                <RewardsView />
               ) : (
                 <PlaceholderView title={PLACEHOLDER_TITLES[activeNav]} />
               )}
@@ -810,6 +814,12 @@ function SidebarNav({
 
       <div className="space-y-1 px-2">
         <SidebarItem
+          item={REWARDS_NAV}
+          expanded={expanded}
+          active={active === REWARDS_NAV.key}
+          onClick={() => onSelect(REWARDS_NAV.key)}
+        />
+
           item={SETTINGS_NAV}
           expanded={expanded}
           active={active === SETTINGS_NAV.key}
