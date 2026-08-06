@@ -819,7 +819,7 @@ function SidebarNav({
           active={active === REWARDS_NAV.key}
           onClick={() => onSelect(REWARDS_NAV.key)}
         />
-
+        <SidebarItem
           item={SETTINGS_NAV}
           expanded={expanded}
           active={active === SETTINGS_NAV.key}
