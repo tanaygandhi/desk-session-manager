@@ -1019,7 +1019,7 @@ const FNB_CATEGORIES: { key: "All" | MenuCategory; icon: ComponentType<{ classNa
   { key: "Combos", icon: Package },
 ];
 
-type PayMethod = "Cash" | "UPI" | "Free";
+type QuickSaleMethod = "Cash" | "UPI" | "Free";
 
 function FnbQuickSalePanel({
   stations,
