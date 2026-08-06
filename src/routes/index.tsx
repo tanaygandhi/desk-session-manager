@@ -42,6 +42,9 @@ import {
   ArrowLeft,
   Minus,
   Trash2,
+  Search,
+  Sandwich,
+  Package,
   Star,
   ShoppingCart,
   ArrowLeftRight,
@@ -271,15 +274,22 @@ const RIG_PRICE: Record<string, number> = {
   "Rig 2 hr": 500,
 };
 
-const FNB_MENU: { name: string; unit: number; stock: number }[] = [
-  { name: "Cold Coffee", unit: 80, stock: 12 },
-  { name: "Iced Tea", unit: 90, stock: 8 },
-  { name: "Masala Chai", unit: 30, stock: 20 },
-  { name: "Coke", unit: 40, stock: 6 },
-  { name: "Water Bottle", unit: 20, stock: 24 },
-  { name: "Maggi", unit: 50, stock: 5 },
-  { name: "Veg Sandwich", unit: 90, stock: 3 },
-  { name: "French Fries", unit: 120, stock: 0 },
+type MenuCategory = "Beverages" | "Snacks" | "Combos";
+
+const FNB_MENU: { name: string; unit: number; stock: number; category: MenuCategory }[] = [
+  { name: "Cold Coffee", unit: 80, stock: 12, category: "Beverages" },
+  { name: "Iced Tea", unit: 90, stock: 8, category: "Beverages" },
+  { name: "Masala Chai", unit: 30, stock: 20, category: "Beverages" },
+  { name: "Coke", unit: 40, stock: 6, category: "Beverages" },
+  { name: "Red Bull", unit: 120, stock: 10, category: "Beverages" },
+  { name: "Water Bottle", unit: 20, stock: 24, category: "Beverages" },
+  { name: "Maggi", unit: 50, stock: 5, category: "Snacks" },
+  { name: "Veg Sandwich", unit: 90, stock: 3, category: "Snacks" },
+  { name: "French Fries", unit: 120, stock: 0, category: "Snacks" },
+  { name: "Chips & Dip", unit: 60, stock: 8, category: "Snacks" },
+  { name: "Garlic Bread", unit: 80, stock: 4, category: "Snacks" },
+  { name: "Gamer Combo", unit: 150, stock: 10, category: "Combos" },
+  { name: "Snack Pack", unit: 100, stock: 6, category: "Combos" },
 ];
 
 function menuStock(name: string): number {
@@ -719,6 +729,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 
               ) : activeNav === "analytics" ? (
                 <AnalyticsView />
+              ) : activeNav === "fnb" ? (
+                <FnbQuickSalePanel stations={stations} onUpdateFnb={handleUpdateFnb} />
               ) : activeNav === "rewards" ? (
                 <RewardsView />
               ) : (
@@ -996,6 +1008,403 @@ function RewardsView() {
           </Button>
         </CardContent>
       </Card>
+    </div>
+  );
+}
+
+const FNB_CATEGORIES: { key: "All" | MenuCategory; icon: ComponentType<{ className?: string }> }[] = [
+  { key: "All", icon: LayoutGrid },
+  { key: "Beverages", icon: Coffee },
+  { key: "Snacks", icon: Sandwich },
+  { key: "Combos", icon: Package },
+];
+
+type QuickSaleMethod = "Cash" | "UPI" | "Free";
+
+function FnbQuickSalePanel({
+  stations,
+  onUpdateFnb,
+}: {
+  stations: Station[];
+  onUpdateFnb: (stationId: string, items: FnbItem[]) => void;
+}) {
+  const [view, setView] = useState<"menu" | "checkout" | "done">("menu");
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState<"All" | MenuCategory>("All");
+  const [attachTo, setAttachTo] = useState<string>("standalone");
+  const [cart, setCart] = useState<Record<string, number>>({});
+  const [method, setMethod] = useState<QuickSaleMethod>("Cash");
+  const [receipt, setReceipt] = useState<{ total: number; method: QuickSaleMethod | null; station?: string } | null>(null);
+
+  const occupied = stations.filter((s) => s.status === "Occupied");
+  const attachedStation = occupied.find((s) => s.id === attachTo);
+  const used = usedStock(stations);
+
+  const availableFor = (name: string) =>
+    Math.max(0, menuStock(name) - (used[name] ?? 0) - (cart[name] ?? 0));
+
+  const visible = FNB_MENU.filter(
+    (m) =>
+      (category === "All" || m.category === category) &&
+      m.name.toLowerCase().includes(query.trim().toLowerCase()),
+  );
+
+  const cartLines = Object.entries(cart)
+    .filter(([, q]) => q > 0)
+    .map(([name, qty]) => {
+      const unit = FNB_MENU.find((m) => m.name === name)?.unit ?? 0;
+      return { name, qty, unit, total: unit * qty };
+    });
+  const cartCount = cartLines.reduce((a, l) => a + l.qty, 0);
+  const cartTotal = cartLines.reduce((a, l) => a + l.total, 0);
+
+  const add = (name: string) => {
+    if (availableFor(name) <= 0) {
+      toast.error(`${name} is out of stock`);
+      return;
+    }
+    setCart((c) => ({ ...c, [name]: (c[name] ?? 0) + 1 }));
+  };
+
+  const dec = (name: string) =>
+    setCart((c) => {
+      const next = { ...c, [name]: (c[name] ?? 0) - 1 };
+      if (next[name] <= 0) delete next[name];
+      return next;
+    });
+
+  const resetOrder = () => {
+    setCart({});
+    setMethod("Cash");
+    setView("menu");
+  };
+
+  const confirm = () => {
+    if (cartLines.length === 0) return;
+    if (attachedStation) {
+      const existing = attachedStation.fnb ?? [];
+      const merged: FnbItem[] = [...existing.map((i) => ({ ...i }))];
+      for (const line of cartLines) {
+        const hit = merged.find((i) => i.name === line.name);
+        if (hit) {
+          hit.qty += line.qty;
+          hit.price = hit.qty * line.unit;
+        } else {
+          merged.push({ name: line.name, qty: line.qty, price: line.total });
+        }
+      }
+      onUpdateFnb(attachedStation.id, merged);
+      setReceipt({ total: cartTotal, method: null, station: attachedStation.name });
+      toast.success(`₹${cartTotal} added to ${attachedStation.name}`);
+    } else {
+      setReceipt({ total: cartTotal, method });
+      toast.success(`Sale complete — ₹${cartTotal} (${method})`);
+    }
+    setCart({});
+    setView("done");
+  };
+
+  if (view === "done" && receipt) {
+    return (
+      <div className="mx-auto max-w-md py-10 text-center animate-fade-in">
+        <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-emerald-500/15 text-emerald-500 animate-scale-in">
+          <Check className="h-8 w-8" />
+        </div>
+        <h2 className="mt-4 text-xl font-semibold tracking-tight">
+          {receipt.station ? "Added to session!" : "Sale complete!"}
+        </h2>
+        <p className="mt-2 text-3xl font-bold tabular-nums">₹{receipt.total}</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {receipt.station ? `Charged to ${receipt.station}` : `Paid by ${receipt.method}`}
+        </p>
+        <div className="mt-6 flex justify-center gap-2">
+          <Button onClick={resetOrder}>New Order</Button>
+          <Button variant="outline" onClick={resetOrder}>
+            Back to Menu
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (view === "checkout") {
+    return (
+      <div className="mx-auto max-w-2xl animate-fade-in">
+        <button
+          type="button"
+          onClick={() => setView("menu")}
+          className="flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <ArrowLeft className="h-4 w-4" /> Back to menu
+        </button>
+
+        <h1 className="mt-4 text-2xl font-semibold tracking-tight">Checkout</h1>
+        {attachedStation && (
+          <p className="mt-1 text-sm text-muted-foreground">
+            Adding to {attachedStation.name} — {attachedStation.customer}
+          </p>
+        )}
+
+        <Card className="mt-5">
+          <CardContent className="p-0">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-xs uppercase tracking-wide text-muted-foreground">
+                  <th className="px-4 py-2.5 font-medium">Item</th>
+                  <th className="px-4 py-2.5 text-center font-medium">Qty</th>
+                  <th className="px-4 py-2.5 text-right font-medium">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {cartLines.map((l) => (
+                  <tr key={l.name} className="border-t border-border">
+                    <td className="px-4 py-2.5">{l.name}</td>
+                    <td className="px-4 py-2.5 text-center tabular-nums">{l.qty}</td>
+                    <td className="px-4 py-2.5 text-right tabular-nums">₹{l.total}</td>
+                  </tr>
+                ))}
+                <tr className="border-t border-border bg-muted/30">
+                  <td className="px-4 py-3 font-medium" colSpan={2}>
+                    Total
+                  </td>
+                  <td className="px-4 py-3 text-right text-lg font-bold tabular-nums">₹{cartTotal}</td>
+                </tr>
+              </tbody>
+            </table>
+          </CardContent>
+        </Card>
+
+        {!attachedStation && (
+          <div className="mt-5 space-y-2">
+            <Label>Payment method</Label>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  { key: "Cash", icon: Banknote },
+                  { key: "UPI", icon: Smartphone },
+                  { key: "Free", icon: Gift },
+                ] as const
+              ).map(({ key, icon: Icon }) => {
+                const active = method === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setMethod(key)}
+                    className={cn(
+                      "flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-xl border text-sm font-medium transition-all",
+                      active
+                        ? "border-foreground bg-foreground/5 text-foreground ring-2 ring-foreground/70"
+                        : "border-border bg-background text-muted-foreground hover:border-foreground/40 hover:text-foreground",
+                    )}
+                  >
+                    <Icon className="h-5 w-5" />
+                    {key}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        <Button className="mt-6 w-full" size="lg" onClick={confirm} disabled={cartLines.length === 0}>
+          {attachedStation ? "Add to session" : `Confirm — ₹${cartTotal}`}
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="animate-fade-in">
+      <div className="mb-6">
+        <h1 className="text-2xl font-semibold tracking-tight">F&amp;B Quick Sale</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Sell snacks and drinks, standalone or add to an active session
+        </p>
+      </div>
+
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search items…"
+            className="pl-9"
+            aria-label="Search menu items"
+          />
+        </div>
+        <Select value={attachTo} onValueChange={setAttachTo}>
+          <SelectTrigger className="sm:w-[260px]" aria-label="Attach to">
+            <SelectValue placeholder="Attach to" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="standalone">Standalone sale</SelectItem>
+            {occupied.map((s) => (
+              <SelectItem key={s.id} value={s.id}>
+                Add to {s.name} ({s.customer})
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="mb-5 flex flex-wrap gap-2">
+        {FNB_CATEGORIES.map(({ key, icon: Icon }) => {
+          const active = category === key;
+          return (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setCategory(key)}
+              className={cn(
+                "flex shrink-0 items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium transition-colors min-h-9",
+                active
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-border bg-background text-muted-foreground hover:border-foreground/40 hover:text-foreground",
+              )}
+            >
+              <Icon className="h-4 w-4" />
+              {key}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="flex gap-6">
+        <div className="min-w-0 flex-1">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {visible.map((m) => {
+              const inCart = cart[m.name] ?? 0;
+              const left = availableFor(m.name);
+              const soldOut = menuStock(m.name) - (used[m.name] ?? 0) <= 0;
+              return (
+                <button
+                  key={m.name}
+                  type="button"
+                  disabled={soldOut}
+                  onClick={() => add(m.name)}
+                  className={cn(
+                    "relative rounded-xl border border-border bg-card p-4 text-left transition-all",
+                    soldOut
+                      ? "cursor-not-allowed opacity-50"
+                      : "hover:-translate-y-0.5 hover:border-foreground/30 hover:shadow-md",
+                  )}
+                >
+                  {inCart > 0 && (
+                    <span className="absolute -right-2 -top-2 grid h-6 w-6 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
+                      {inCart}
+                    </span>
+                  )}
+                  <div className="text-sm font-medium">{m.name}</div>
+                  <div className="mt-1 text-base font-semibold text-primary tabular-nums">₹{m.unit}</div>
+                  <div className="mt-1 text-xs text-muted-foreground">
+                    {soldOut ? (
+                      <span className="text-destructive">Out of stock</span>
+                    ) : (
+                      `${left} left`
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {visible.length === 0 && (
+            <p className="mt-12 text-center text-sm text-muted-foreground">No items match.</p>
+          )}
+        </div>
+
+        <div className="hidden w-[280px] shrink-0 lg:block">
+          <Card className="sticky top-20">
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-semibold">Cart</h2>
+                <Badge variant="secondary" className="rounded-full px-2 py-0 text-[11px]">
+                  {cartCount}
+                </Badge>
+                {cartLines.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setCart({})}
+                    className="ml-auto text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+
+              {attachedStation && (
+                <p className="mt-2 rounded-md bg-muted/50 px-2 py-1.5 text-xs text-muted-foreground">
+                  Adding to {attachedStation.name}
+                </p>
+              )}
+
+              <div className="mt-3 space-y-3">
+                {cartLines.length === 0 && (
+                  <p className="py-6 text-center text-sm text-muted-foreground">Cart is empty</p>
+                )}
+                {cartLines.map((l) => (
+                  <div key={l.name} className="flex items-start gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-medium">{l.name}</div>
+                      <div className="text-xs text-muted-foreground tabular-nums">
+                        ₹{l.unit} × {l.qty}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        className="h-6 w-6"
+                        onClick={() => dec(l.name)}
+                        aria-label={`Remove one ${l.name}`}
+                      >
+                        <Minus className="h-3 w-3" />
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        className="h-6 w-6"
+                        onClick={() => add(l.name)}
+                        disabled={availableFor(l.name) <= 0}
+                        aria-label={`Add one ${l.name}`}
+                      >
+                        <Plus className="h-3 w-3" />
+                      </Button>
+                    </div>
+                    <div className="w-12 text-right text-sm tabular-nums">₹{l.total}</div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-4 border-t border-border pt-3">
+                <div className="flex items-baseline justify-between">
+                  <span className="text-sm text-muted-foreground">Total</span>
+                  <span className="text-xl font-bold tabular-nums">₹{cartTotal}</span>
+                </div>
+                <Button
+                  className="mt-3 w-full"
+                  disabled={cartLines.length === 0}
+                  onClick={() => setView("checkout")}
+                >
+                  Checkout
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+
+      {cartLines.length > 0 && (
+        <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t border-border bg-background/95 px-4 py-3 backdrop-blur lg:hidden">
+          <div className="min-w-0 flex-1 text-sm">
+            <div className="font-medium">{cartCount} items</div>
+            <div className="text-muted-foreground tabular-nums">₹{cartTotal}</div>
+          </div>
+          <Button onClick={() => setView("checkout")}>Checkout</Button>
+        </div>
+      )}
     </div>
   );
 }
