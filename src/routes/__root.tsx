@@ -85,11 +85,15 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "apple-mobile-web-app-title", content: "BYOB" },
       { name: "format-detection", content: "telephone=no" },
       { title: "BYOB — Build Your Own Billing" },
-      { name: "description", content: "BYOB — Build Your Own Billing for gaming cafes." },
+      { name: "description", content: "BYOB — Build Your Own Billing. Real-time gaming cafe station management with live billing for PS5, PC, and Racing Rigs." },
       { property: "og:title", content: "BYOB — Build Your Own Billing" },
-      { property: "og:description", content: "BYOB — Build Your Own Billing for gaming cafes." },
+      { property: "og:description", content: "BYOB — Build Your Own Billing. Real-time gaming cafe station management with live billing for PS5, PC, and Racing Rigs." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:title", content: "BYOB — Build Your Own Billing" },
+      { name: "twitter:description", content: "BYOB — Build Your Own Billing. Real-time gaming cafe station management with live billing for PS5, PC, and Racing Rigs." },
+      { property: "og:image", content: "https://storage.googleapis.com/gpt-engineer-file-uploads/attachments/og-images/29cee7ee-429e-44f1-afc9-2587993aed3e" },
+      { name: "twitter:image", content: "https://storage.googleapis.com/gpt-engineer-file-uploads/attachments/og-images/29cee7ee-429e-44f1-afc9-2587993aed3e" },
     ],
     links: [
       {

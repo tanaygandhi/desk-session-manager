@@ -199,7 +199,7 @@ export const Route = createFileRoute("/")({
       {
         property: "og:description",
         content:
-          "Real-time gaming cafe station management dashboard. Track PS5, PC, and Racing Rig sessions with live billing.",
+          "BYOB — Build Your Own Billing. Real-time gaming cafe station management with live billing for PS5, PC, and Racing Rigs.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
