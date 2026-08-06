@@ -42,6 +42,12 @@ import {
   ArrowLeft,
   Minus,
   Trash2,
+  Star,
+  ShoppingCart,
+  ArrowLeftRight,
+  CreditCard,
+  Flag,
+
 
 
 } from "lucide-react";
@@ -106,7 +112,7 @@ import {
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 
-type NavKey = "stations" | "sessions" | "bookings" | "fnb" | "analytics" | "settings" | "staff";
+type NavKey = "stations" | "sessions" | "bookings" | "fnb" | "analytics" | "settings" | "staff" | "rewards";
 
 interface NavItem {
   key: NavKey;
@@ -114,7 +120,7 @@ interface NavItem {
   icon: ComponentType<{ className?: string }>;
 }
 
-type ModuleKey = Exclude<NavKey, "settings">;
+type ModuleKey = Exclude<NavKey, "settings" | "rewards">;
 
 interface ModuleDef {
   key: ModuleKey;
@@ -144,7 +150,9 @@ const DEFAULT_MODULES: ModuleState[] = DEFAULT_MODULE_ORDER.map((k) => ({ key: k
 
 const SETTINGS_NAV: NavItem = { key: "settings", label: "Settings", icon: Settings };
 
-const PLACEHOLDER_TITLES: Record<Exclude<NavKey, "stations" | "settings">, string> = {
+const REWARDS_NAV: NavItem = { key: "rewards", label: "Rewards", icon: Star };
+
+const PLACEHOLDER_TITLES: Record<Exclude<NavKey, "stations" | "settings" | "rewards">, string> = {
   sessions: "Session History",
   bookings: "Bookings",
   fnb: "F&B Orders",
@@ -579,6 +587,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         })}
       </div>
 
+      <StationStatBar stations={stations} />
+
       {/* Grid */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {filtered.map((s) => (
@@ -709,6 +719,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 
               ) : activeNav === "analytics" ? (
                 <AnalyticsView />
+              ) : activeNav === "rewards" ? (
+                <RewardsView />
               ) : (
                 <PlaceholderView title={PLACEHOLDER_TITLES[activeNav]} />
               )}
@@ -802,6 +814,12 @@ function SidebarNav({
 
       <div className="space-y-1 px-2">
         <SidebarItem
+          item={REWARDS_NAV}
+          expanded={expanded}
+          active={active === REWARDS_NAV.key}
+          onClick={() => onSelect(REWARDS_NAV.key)}
+        />
+        <SidebarItem
           item={SETTINGS_NAV}
           expanded={expanded}
           active={active === SETTINGS_NAV.key}
@@ -850,6 +868,135 @@ function SidebarItem({
       <TooltipTrigger asChild>{button}</TooltipTrigger>
       <TooltipContent side="right">{item.label}</TooltipContent>
     </Tooltip>
+  );
+}
+
+function StationStatBar({ stations }: { stations: Station[] }) {
+  const [showRevenue, setShowRevenue] = useState(false);
+  const counts = ["PS5", "PC", "Racing Rig"].map((t) => ({
+    type: t,
+    count: stations.filter((s) => s.type === t).length,
+  }));
+
+  return (
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/60 bg-muted/20 px-4 py-2.5">
+      <div className="text-sm text-muted-foreground">
+        {counts.map((c, i) => (
+          <span key={c.type}>
+            {i > 0 && <span className="mx-2">·</span>}
+            <span className="font-medium text-foreground">{c.type}</span>: {c.count}
+          </span>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setShowRevenue((v) => !v)}
+          className="flex items-center gap-2 rounded-md px-2 py-1 transition-colors hover:bg-muted"
+        >
+          <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+            Revenue
+          </span>
+          <span className="text-sm font-bold">{showRevenue ? "₹12,450" : "₹*****"}</span>
+          {showRevenue ? (
+            <EyeOff className="h-4 w-4 text-muted-foreground" />
+          ) : (
+            <Eye className="h-4 w-4 text-muted-foreground" />
+          )}
+        </button>
+
+        <div className="h-5 w-px bg-border" />
+
+        <Button
+          variant="outline"
+          size="sm"
+          className="border-emerald-200 text-emerald-700 hover:text-emerald-800 dark:border-emerald-500/30 dark:text-emerald-300"
+          onClick={() => toast("Snacks Sale coming soon")}
+        >
+          <ShoppingCart className="mr-1.5 h-4 w-4" />
+          Snacks Sale
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => toast("Transfer Stations coming soon")}>
+          <ArrowLeftRight className="mr-1.5 h-4 w-4" />
+          Transfer
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => toast("Reset All coming soon")}>
+          <RotateCcw className="mr-1.5 h-4 w-4" />
+          Reset All
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+const REWARD_FEATURES = [
+  { icon: CreditCard, title: "Membership Plans", desc: "Create tiered membership plans with perks and discounts" },
+  { icon: BarChart3, title: "Membership Report", desc: "Track active members, renewals, and churn" },
+  { icon: Flag, title: "Loyalty Program", desc: "Points-based rewards for repeat customers" },
+  { icon: Users, title: "Customer Details", desc: "Customer profiles, visit history, and preferences" },
+];
+
+function RewardsView() {
+  return (
+    <div className="space-y-6">
+      <div>
+        <div className="flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-100 dark:bg-indigo-500/15">
+            <Star className="h-5 w-5 text-indigo-600 dark:text-indigo-300" />
+          </span>
+          <h1 className="text-2xl font-semibold tracking-tight">Rewards Setup</h1>
+          <Badge className="rounded-full border-transparent bg-indigo-100 px-2.5 py-0.5 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300">
+            Coming Soon
+          </Badge>
+        </div>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Memberships, loyalty points, and customer management
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {REWARD_FEATURES.map((f) => {
+          const Icon = f.icon;
+          return (
+            <Card key={f.title} className="border-dashed opacity-75 shadow-none">
+              <CardContent className="flex items-start gap-3 p-5">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted">
+                  <Icon className="h-4 w-4 text-muted-foreground" />
+                </span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-sm font-medium">{f.title}</h3>
+                    <Badge variant="secondary" className="rounded-full px-2 py-0 text-[10px]">
+                      Soon
+                    </Badge>
+                  </div>
+                  <p className="mt-1 text-sm text-muted-foreground">{f.desc}</p>
+                </div>
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
+
+      <Card className="border-dashed">
+        <CardContent className="flex flex-col items-center p-8 text-center">
+          <Star className="h-6 w-6 text-indigo-500" />
+          <h3 className="mt-3 text-base font-semibold">Reward your regulars</h3>
+          <p className="mt-1 max-w-md text-sm text-muted-foreground">
+            Turn one-time visitors into loyal members with points, tiers, and perks — all managed
+            from one place.
+          </p>
+          <Button
+            variant="outline"
+            className="mt-4"
+            onClick={() => toast.success("We'll notify you when Rewards launches")}
+          >
+            Notify me
+          </Button>
+        </CardContent>
+      </Card>
+    </div>
   );
 }
 
