@@ -42,6 +42,12 @@ import {
   ArrowLeft,
   Minus,
   Trash2,
+  Star,
+  ShoppingCart,
+  ArrowLeftRight,
+  CreditCard,
+  Flag,
+
 
 
 } from "lucide-react";
@@ -106,7 +112,7 @@ import {
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 
-type NavKey = "stations" | "sessions" | "bookings" | "fnb" | "analytics" | "settings" | "staff";
+type NavKey = "stations" | "sessions" | "bookings" | "fnb" | "analytics" | "settings" | "staff" | "rewards";
 
 interface NavItem {
   key: NavKey;
@@ -114,7 +120,7 @@ interface NavItem {
   icon: ComponentType<{ className?: string }>;
 }
 
-type ModuleKey = Exclude<NavKey, "settings">;
+type ModuleKey = Exclude<NavKey, "settings" | "rewards">;
 
 interface ModuleDef {
   key: ModuleKey;
@@ -144,7 +150,9 @@ const DEFAULT_MODULES: ModuleState[] = DEFAULT_MODULE_ORDER.map((k) => ({ key: k
 
 const SETTINGS_NAV: NavItem = { key: "settings", label: "Settings", icon: Settings };
 
-const PLACEHOLDER_TITLES: Record<Exclude<NavKey, "stations" | "settings">, string> = {
+const REWARDS_NAV: NavItem = { key: "rewards", label: "Rewards", icon: Star };
+
+const PLACEHOLDER_TITLES: Record<Exclude<NavKey, "stations" | "settings" | "rewards">, string> = {
   sessions: "Session History",
   bookings: "Bookings",
   fnb: "F&B Orders",
