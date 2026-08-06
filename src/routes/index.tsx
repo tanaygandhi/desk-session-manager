@@ -1033,8 +1033,8 @@ function FnbQuickSalePanel({
   const [category, setCategory] = useState<"All" | MenuCategory>("All");
   const [attachTo, setAttachTo] = useState<string>("standalone");
   const [cart, setCart] = useState<Record<string, number>>({});
-  const [method, setMethod] = useState<PayMethod>("Cash");
-  const [receipt, setReceipt] = useState<{ total: number; method: PayMethod | null; station?: string } | null>(null);
+  const [method, setMethod] = useState<QuickSaleMethod>("Cash");
+  const [receipt, setReceipt] = useState<{ total: number; method: QuickSaleMethod | null; station?: string } | null>(null);
 
   const occupied = stations.filter((s) => s.status === "Occupied");
   const attachedStation = occupied.find((s) => s.id === attachTo);
