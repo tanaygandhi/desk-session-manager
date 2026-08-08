@@ -2974,8 +2974,9 @@ function StationCard({
     <Card
       onClick={onClick}
       className={cn(
-        "group relative cursor-pointer overflow-hidden rounded-xl border border-border p-5 shadow-sm transition-all",
-        "hover:-translate-y-0.5 hover:shadow-md hover:border-foreground/20",
+        "group relative h-full cursor-pointer overflow-hidden rounded-xl border border-border p-5 shadow-sm transition-all",
+        "hover:shadow-lg hover:border-foreground/20",
+        occupied && "ring-1 ring-amber-500/20",
         accent.bgClass,
         accent.borderClass,
       )}
@@ -3001,23 +3002,31 @@ function StationCard({
             <div className="text-xs text-muted-foreground">{accent.label}</div>
           </div>
         </div>
-        <Badge
-          variant="outline"
-          className={cn(
-            "shrink-0 rounded-full border-transparent px-2.5 py-0.5 text-xs font-medium",
-            occupied
-              ? "bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-300"
-              : "bg-emerald-100 text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-300",
+        <div className="flex shrink-0 items-center gap-1.5">
+          {occupied && (
+            <span className="relative flex h-2.5 w-2.5">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75" />
+              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-amber-500" />
+            </span>
           )}
-        >
-          <span
+          <Badge
+            variant="outline"
             className={cn(
-              "mr-1.5 inline-block h-1.5 w-1.5 rounded-full",
-              occupied ? "bg-amber-500" : "bg-emerald-500",
+              "shrink-0 rounded-full border-transparent px-2.5 py-0.5 text-xs font-medium",
+              occupied
+                ? "bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-300"
+                : "bg-emerald-100 text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-300",
             )}
-          />
-          {station.status}
-        </Badge>
+          >
+            <span
+              className={cn(
+                "mr-1.5 inline-block h-1.5 w-1.5 rounded-full",
+                occupied ? "bg-amber-500" : "bg-emerald-500",
+              )}
+            />
+            {station.status}
+          </Badge>
+        </div>
       </div>
 
       {occupied && station.startedAt ? (
@@ -3028,7 +3037,7 @@ function StationCard({
           </div>
           <div className="flex items-center gap-2 text-sm tabular-nums">
             <Clock className="h-3.5 w-3.5 text-muted-foreground" />
-            <span className="font-mono text-foreground">
+            <span className="font-mono text-sm tabular-nums tracking-tight text-foreground">
               {formatElapsed(station.startedAt, now)}
             </span>
           </div>
@@ -3050,8 +3059,9 @@ function StationCard({
           </Button>
         </div>
       ) : (
-        <div className="mt-5 flex h-[92px] items-center justify-center rounded-lg border border-dashed border-border text-xs text-muted-foreground">
-          Tap to start session
+        <div className="mt-5 flex h-[92px] flex-col items-center justify-center rounded-lg border border-dashed border-border text-muted-foreground/60">
+          <Plus className="mb-2 h-8 w-8 opacity-40 transition-opacity group-hover:opacity-70" />
+          <span className="text-sm">Start session</span>
         </div>
       )}
     </Card>
