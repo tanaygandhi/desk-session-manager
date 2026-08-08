@@ -50,9 +50,8 @@ import {
   ArrowLeftRight,
   CreditCard,
   Flag,
-
-
-
+  Construction,
+  ShoppingBag,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
@@ -114,6 +113,79 @@ import {
 } from "@/components/ui/tooltip";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
+import { Skeleton } from "@/components/ui/skeleton";
+import { motion, AnimatePresence } from "framer-motion";
+
+const pageVariants = {
+  initial: { opacity: 0, y: 12 },
+  animate: { opacity: 1, y: 0, transition: { duration: 0.25, ease: "easeOut" } },
+  exit: { opacity: 0, y: -8, transition: { duration: 0.15 } },
+} as const;
+
+function MotionWrapper({ id, children }: { id: string; children: React.ReactNode }) {
+  return (
+    <motion.div
+      key={id}
+      variants={pageVariants}
+      initial="initial"
+      animate="animate"
+      exit="exit"
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+function StationCardSkeleton() {
+  return (
+    <Card className="overflow-hidden rounded-xl border p-5">
+      <div className="mb-4 flex items-start justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <Skeleton className="h-9 w-9 rounded-lg" />
+          <div>
+            <Skeleton className="mb-1 h-4 w-20" />
+            <Skeleton className="h-3 w-12" />
+          </div>
+        </div>
+        <Skeleton className="h-5 w-16 rounded-full" />
+      </div>
+      <Skeleton className="h-[92px] w-full rounded-lg" />
+    </Card>
+  );
+}
+
+function MobileBottomNav({
+  active,
+  onSelect,
+  items,
+}: {
+  active: NavKey;
+  onSelect: (key: NavKey) => void;
+  items: NavItem[];
+}) {
+  return (
+    <nav className="fixed inset-x-0 bottom-0 z-50 flex items-center justify-around border-t border-border bg-background/95 px-2 py-2 backdrop-blur-sm md:hidden">
+      {items.slice(0, 5).map((item) => {
+        const Icon = item.icon;
+        const isActive = active === item.key;
+        return (
+          <button
+            key={item.key}
+            type="button"
+            onClick={() => onSelect(item.key)}
+            className={cn(
+              "flex flex-col items-center gap-0.5 rounded-lg px-3 py-1 transition-colors",
+              isActive ? "text-primary" : "text-muted-foreground",
+            )}
+          >
+            <Icon className="h-5 w-5" />
+            <span className="text-[10px] font-medium">{item.label}</span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
 
 type NavKey = "stations" | "sessions" | "bookings" | "fnb" | "analytics" | "settings" | "staff" | "rewards";
 
@@ -435,7 +507,8 @@ function typeAccent(type: DeviceType) {
 function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [stations, setStations] = useState<Station[]>(initialStations);
   const [filter, setFilter] = useState<Filter>("All");
-  const [dark, setDark] = useState(false);
+  const [dark, setDark] = useState(true);
+  const [booted, setBooted] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [selected, setSelected] = useState<Station | null>(null);
   const [activeNav, setActiveNav] = useState<NavKey>("stations");
@@ -549,6 +622,11 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 
 
   useEffect(() => {
+    const t = setTimeout(() => setBooted(true), 300);
+    return () => clearTimeout(t);
+  }, []);
+
+  useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
@@ -577,21 +655,30 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       </div>
 
       {/* Filter bar */}
-      <div className="sticky top-14 z-20 -mx-4 mb-6 flex gap-2 overflow-x-auto border-b border-border/60 bg-background/80 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/60 sm:static sm:mx-0 sm:flex-wrap sm:overflow-visible sm:border-0 sm:bg-transparent sm:px-0 sm:py-0 sm:backdrop-blur-none">
+      <div className="sticky top-14 z-20 -mx-4 mb-6 flex gap-1.5 overflow-x-auto border-b border-border/60 bg-background/80 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/60 sm:static sm:mx-0 sm:flex-wrap sm:overflow-visible sm:border-0 sm:bg-transparent sm:px-0 sm:py-0 sm:backdrop-blur-none">
         {FILTERS.map((f) => {
           const active = filter === f;
           return (
             <button
               key={f}
               onClick={() => setFilter(f)}
-              className={cn(
-                "shrink-0 rounded-full border px-4 py-2 text-sm font-medium transition-colors min-h-9",
-                active
-                  ? "border-foreground bg-foreground text-background"
-                  : "border-border bg-background text-muted-foreground hover:border-foreground/40 hover:text-foreground",
-              )}
+              className="relative z-10 min-h-9 shrink-0 rounded-full px-4 py-2 text-sm font-medium transition-colors"
             >
-              {f}
+              {active && (
+                <motion.div
+                  layoutId="station-filter"
+                  className="absolute inset-0 rounded-full bg-foreground"
+                  transition={{ type: "spring", stiffness: 400, damping: 30 }}
+                />
+              )}
+              <span
+                className={cn(
+                  "relative",
+                  active ? "text-background" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {f}
+              </span>
             </button>
           );
         })}
@@ -601,18 +688,29 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 
       {/* Grid */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {filtered.map((s) => (
-          <StationCard
-            key={s.id}
-            station={s}
-            now={now}
-            onClick={() => setSelected(s)}
-            onEnd={() => handleEnd(s.id, s.name)}
-          />
-        ))}
+        {!booted
+          ? Array.from({ length: 8 }).map((_, i) => <StationCardSkeleton key={i} />)
+          : filtered.map((s) => (
+              <motion.div
+                key={s.id}
+                layout
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                whileHover={{ y: -4, transition: { duration: 0.15 } }}
+                transition={{ duration: 0.2, ease: "easeOut" }}
+              >
+                <StationCard
+                  station={s}
+                  now={now}
+                  onClick={() => setSelected(s)}
+                  onEnd={() => handleEnd(s.id, s.name)}
+                />
+              </motion.div>
+            ))}
       </div>
 
-      {filtered.length === 0 && (
+      {booted && filtered.length === 0 && (
         <div className="mt-12 text-center text-sm text-muted-foreground">
           No stations match this filter.
         </div>
@@ -703,42 +801,55 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
             </SheetContent>
           </Sheet>
 
-          <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 sm:py-8">
+          <main className="min-w-0 flex-1 px-4 py-6 pb-24 sm:px-6 sm:py-8 md:pb-8">
             <div className="mx-auto max-w-7xl">
-              {activeNav === "stations" ? (
-                stationsView
-              ) : activeNav === "settings" ? (
-                <SettingsPage
-                  modules={modules}
-                  onToggle={toggleModule}
-                  onReorder={reorderModules}
-                  onReset={resetModules}
-                  rateCards={rateCards}
-                  setRateCards={setRateCards}
-                  stations={stations as unknown as SettingsStation[]}
-                  setStations={
-                    setStations as unknown as (
-                      fn: (prev: SettingsStation[]) => SettingsStation[],
-                    ) => void
-                  }
-                  staff={staff}
-                  setStaff={setStaff}
-                  cafeProfile={cafeProfile}
-                  setCafeProfile={setCafeProfile}
-                />
-
-              ) : activeNav === "analytics" ? (
-                <AnalyticsView />
-              ) : activeNav === "fnb" ? (
-                <FnbQuickSalePanel stations={stations} onUpdateFnb={handleUpdateFnb} />
-              ) : activeNav === "rewards" ? (
-                <RewardsView />
-              ) : (
-                <PlaceholderView title={PLACEHOLDER_TITLES[activeNav]} />
-              )}
+              <AnimatePresence mode="wait">
+                {activeNav === "stations" ? (
+                  <MotionWrapper id="stations">{stationsView}</MotionWrapper>
+                ) : activeNav === "settings" ? (
+                  <MotionWrapper id="settings">
+                    <SettingsPage
+                      modules={modules}
+                      onToggle={toggleModule}
+                      onReorder={reorderModules}
+                      onReset={resetModules}
+                      rateCards={rateCards}
+                      setRateCards={setRateCards}
+                      stations={stations as unknown as SettingsStation[]}
+                      setStations={
+                        setStations as unknown as (
+                          fn: (prev: SettingsStation[]) => SettingsStation[],
+                        ) => void
+                      }
+                      staff={staff}
+                      setStaff={setStaff}
+                      cafeProfile={cafeProfile}
+                      setCafeProfile={setCafeProfile}
+                    />
+                  </MotionWrapper>
+                ) : activeNav === "analytics" ? (
+                  <MotionWrapper id="analytics">
+                    <AnalyticsView />
+                  </MotionWrapper>
+                ) : activeNav === "fnb" ? (
+                  <MotionWrapper id="fnb">
+                    <FnbQuickSalePanel stations={stations} onUpdateFnb={handleUpdateFnb} />
+                  </MotionWrapper>
+                ) : activeNav === "rewards" ? (
+                  <MotionWrapper id="rewards">
+                    <RewardsView />
+                  </MotionWrapper>
+                ) : (
+                  <MotionWrapper id={activeNav}>
+                    <PlaceholderView title={PLACEHOLDER_TITLES[activeNav]} />
+                  </MotionWrapper>
+                )}
+              </AnimatePresence>
             </div>
           </main>
         </div>
+
+        <MobileBottomNav active={activeNav} onSelect={handleNavClick} items={navItems} />
 
 
 
@@ -860,17 +971,22 @@ function SidebarItem({
       type="button"
       onClick={onClick}
       className={cn(
-        "flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
+        "relative flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors",
         expanded ? "justify-start" : "justify-center",
-        active
-          ? "bg-primary/10 text-primary"
-          : "text-muted-foreground hover:bg-muted hover:text-foreground",
+        active ? "text-primary" : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
       )}
       aria-label={item.label}
       aria-current={active ? "page" : undefined}
     >
-      <Icon className="h-4 w-4 shrink-0" />
-      {expanded && <span className="truncate">{item.label}</span>}
+      {active && (
+        <motion.div
+          layoutId="sidebar-active"
+          className="absolute inset-0 rounded-lg bg-primary/10"
+          transition={{ type: "spring", stiffness: 350, damping: 30 }}
+        />
+      )}
+      <Icon className="relative h-4 w-4 shrink-0" />
+      {expanded && <span className="relative truncate">{item.label}</span>}
     </button>
   );
 
@@ -891,12 +1007,21 @@ function StationStatBar({ stations }: { stations: Station[] }) {
   }));
 
   return (
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/60 bg-muted/20 px-4 py-2.5">
-      <div className="text-sm text-muted-foreground">
-        {counts.map((c, i) => (
-          <span key={c.type}>
-            {i > 0 && <span className="mx-2">·</span>}
-            <span className="font-medium text-foreground">{c.type}</span>: {c.count}
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/40 bg-card/80 px-5 py-3 shadow-sm backdrop-blur-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        {counts.map((c) => (
+          <span
+            key={c.type}
+            className="inline-flex items-center gap-1.5 rounded-full bg-muted/50 px-3 py-1 text-xs font-medium text-muted-foreground"
+          >
+            <span
+              className="h-2 w-2 rounded-full"
+              style={{
+                background:
+                  c.type === "PS5" ? "#3b82f6" : c.type === "PC" ? "#f97316" : "#8b5cf6",
+              }}
+            />
+            {c.type}: <span className="font-semibold tabular-nums text-foreground">{c.count}</span>
           </span>
         ))}
       </div>
@@ -905,12 +1030,14 @@ function StationStatBar({ stations }: { stations: Station[] }) {
         <button
           type="button"
           onClick={() => setShowRevenue((v) => !v)}
-          className="flex items-center gap-2 rounded-md px-2 py-1 transition-colors hover:bg-muted"
+          className="flex items-center gap-2 rounded-full px-3 py-1 transition-colors hover:bg-muted"
         >
           <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
             Revenue
           </span>
-          <span className="text-sm font-bold">{showRevenue ? "₹12,450" : "₹*****"}</span>
+          <span className="text-sm font-semibold tabular-nums">
+            {showRevenue ? "₹12,450" : "₹*****"}
+          </span>
           {showRevenue ? (
             <EyeOff className="h-4 w-4 text-muted-foreground" />
           ) : (
@@ -923,18 +1050,28 @@ function StationStatBar({ stations }: { stations: Station[] }) {
         <Button
           variant="outline"
           size="sm"
-          className="border-emerald-200 text-emerald-700 hover:text-emerald-800 dark:border-emerald-500/30 dark:text-emerald-300"
+          className="h-8 gap-1.5 rounded-full border-emerald-500/30 text-xs text-emerald-600 hover:bg-emerald-500/10 dark:border-emerald-400/30 dark:text-emerald-400"
           onClick={() => toast("Snacks Sale coming soon")}
         >
-          <ShoppingCart className="mr-1.5 h-4 w-4" />
+          <ShoppingBag className="h-3.5 w-3.5" />
           Snacks Sale
         </Button>
-        <Button variant="outline" size="sm" onClick={() => toast("Transfer Stations coming soon")}>
-          <ArrowLeftRight className="mr-1.5 h-4 w-4" />
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-8 gap-1.5 rounded-full text-xs"
+          onClick={() => toast("Transfer Stations coming soon")}
+        >
+          <ArrowLeftRight className="h-3.5 w-3.5" />
           Transfer
         </Button>
-        <Button variant="outline" size="sm" onClick={() => toast("Reset All coming soon")}>
-          <RotateCcw className="mr-1.5 h-4 w-4" />
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-8 gap-1.5 rounded-full text-xs"
+          onClick={() => toast("Reset All coming soon")}
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
           Reset All
         </Button>
       </div>
@@ -1411,10 +1548,19 @@ function FnbQuickSalePanel({
 
 function PlaceholderView({ title }: { title: string }) {
   return (
-    <div className="flex min-h-[60vh] flex-col items-center justify-center text-center">
-      <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-      <p className="mt-2 text-sm text-muted-foreground">Coming Soon</p>
-    </div>
+    <motion.div
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="flex flex-col items-center justify-center py-24 text-center"
+    >
+      <div className="mb-4 rounded-2xl bg-muted/50 p-5">
+        <Construction className="h-10 w-10 text-muted-foreground/50" />
+      </div>
+      <h2 className="mb-2 text-xl font-semibold">{title}</h2>
+      <p className="max-w-sm text-sm text-muted-foreground">
+        This module is coming soon. We're building it right now.
+      </p>
+    </motion.div>
   );
 }
 
