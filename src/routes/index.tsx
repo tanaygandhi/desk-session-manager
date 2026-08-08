@@ -1493,9 +1493,14 @@ function FnbQuickSalePanel({
             <CardContent className="p-4">
               <div className="flex items-center gap-2">
                 <h2 className="text-sm font-semibold">Cart</h2>
-                <Badge variant="secondary" className="rounded-full px-2 py-0 text-[11px]">
+                <motion.span
+                  key={cartCount}
+                  initial={{ scale: 1.5 }}
+                  animate={{ scale: 1 }}
+                  className="rounded-full bg-primary px-2 py-0.5 text-xs tabular-nums text-primary-foreground"
+                >
                   {cartCount}
-                </Badge>
+                </motion.span>
                 {cartLines.length > 0 && (
                   <button
                     type="button"
