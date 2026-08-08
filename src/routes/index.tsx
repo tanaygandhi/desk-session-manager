@@ -1438,38 +1438,47 @@ function FnbQuickSalePanel({
       <div className="flex gap-6">
         <div className="min-w-0 flex-1">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            {visible.map((m) => {
+            {visible.map((m, index) => {
               const inCart = cart[m.name] ?? 0;
               const left = availableFor(m.name);
               const soldOut = menuStock(m.name) - (used[m.name] ?? 0) <= 0;
               return (
-                <button
+                <motion.div
                   key={m.name}
-                  type="button"
-                  disabled={soldOut}
-                  onClick={() => add(m.name)}
-                  className={cn(
-                    "relative rounded-xl border border-border bg-card p-4 text-left transition-all",
-                    soldOut
-                      ? "cursor-not-allowed opacity-50"
-                      : "hover:-translate-y-0.5 hover:border-foreground/30 hover:shadow-md",
-                  )}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: index * 0.03 }}
+                  whileHover={soldOut ? undefined : { scale: 1.02 }}
+                  whileTap={soldOut ? undefined : { scale: 0.98 }}
                 >
-                  {inCart > 0 && (
-                    <span className="absolute -right-2 -top-2 grid h-6 w-6 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
-                      {inCart}
-                    </span>
-                  )}
-                  <div className="text-sm font-medium">{m.name}</div>
-                  <div className="mt-1 text-base font-semibold text-primary tabular-nums">₹{m.unit}</div>
-                  <div className="mt-1 text-xs text-muted-foreground">
-                    {soldOut ? (
-                      <span className="text-destructive">Out of stock</span>
-                    ) : (
-                      `${left} left`
+                  <button
+                    type="button"
+                    disabled={soldOut}
+                    onClick={() => add(m.name)}
+                    className={cn(
+                      "relative h-full w-full rounded-xl border border-border bg-card p-4 text-left transition-all",
+                      soldOut
+                        ? "cursor-not-allowed opacity-50"
+                        : "hover:border-foreground/30 hover:shadow-md",
                     )}
-                  </div>
-                </button>
+                  >
+                    {soldOut && (
+                      <span className="absolute right-2 top-2 rotate-6 rounded-md bg-destructive/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-destructive">
+                        Out of stock
+                      </span>
+                    )}
+                    {inCart > 0 && (
+                      <span className="absolute -right-2 -top-2 grid h-6 w-6 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
+                        {inCart}
+                      </span>
+                    )}
+                    <div className="text-sm font-medium">{m.name}</div>
+                    <div className="mt-1 text-base font-semibold tabular-nums text-primary">₹{m.unit}</div>
+                    <div className="mt-1 text-xs text-muted-foreground tabular-nums">
+                      {soldOut ? "—" : `${left} left`}
+                    </div>
+                  </button>
+                </motion.div>
               );
             })}
           </div>
