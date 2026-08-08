@@ -1389,20 +1389,47 @@ function FnbQuickSalePanel({
       <div className="mb-5 flex flex-wrap gap-2">
         {FNB_CATEGORIES.map(({ key, icon: Icon }) => {
           const active = category === key;
+          const count =
+            key === "All" ? FNB_MENU.length : FNB_MENU.filter((m) => m.category === key).length;
           return (
             <button
               key={key}
               type="button"
               onClick={() => setCategory(key)}
               className={cn(
-                "flex shrink-0 items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium transition-colors min-h-9",
-                active
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-background text-muted-foreground hover:border-foreground/40 hover:text-foreground",
+                "relative z-10 flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium transition-colors",
+                active ? "border-primary" : "border-border bg-background hover:border-foreground/40",
               )}
             >
-              <Icon className="h-4 w-4" />
-              {key}
+              {active && (
+                <motion.div
+                  layoutId="fnb-category"
+                  className="absolute inset-0 rounded-full bg-primary"
+                  transition={{ type: "spring", stiffness: 400, damping: 30 }}
+                />
+              )}
+              <Icon
+                className={cn(
+                  "relative h-4 w-4",
+                  active ? "text-primary-foreground" : "text-muted-foreground",
+                )}
+              />
+              <span
+                className={cn(
+                  "relative",
+                  active ? "text-primary-foreground" : "text-muted-foreground",
+                )}
+              >
+                {key}
+              </span>
+              <span
+                className={cn(
+                  "relative rounded-full px-1.5 text-[10px] tabular-nums",
+                  active ? "bg-primary-foreground/20 text-primary-foreground" : "bg-muted text-muted-foreground",
+                )}
+              >
+                {count}
+              </span>
             </button>
           );
         })}
