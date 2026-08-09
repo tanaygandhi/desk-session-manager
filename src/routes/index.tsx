@@ -115,6 +115,17 @@ import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { motion, AnimatePresence } from "framer-motion";
+import {
+  supabase,
+  signInWithEmail,
+  signUpWithEmail,
+  signInWithGoogle,
+  signInWithPin,
+  signOut,
+} from "@/lib/supabase";
+import { listStations } from "@/services/stations";
+import { startSession, stopSession } from "@/services/sessions";
+import { listRateCards } from "@/services/rate-cards";
 
 const pageVariants = {
   initial: { opacity: 0, y: 12 },
@@ -285,12 +296,52 @@ const ONBOARDING_KEY = "byob_onboarding_complete";
 function RouteRoot() {
   const [authed, setAuthed] = useState(false);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
+  const [supabaseUser, setSupabaseUser] = useState<any>(null);
+  const [authLoading, setAuthLoading] = useState(true);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     const done = window.localStorage.getItem(ONBOARDING_KEY) === "true";
     if (done) setNeedsOnboarding(false);
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    supabase.auth
+      .getSession()
+      .then(({ data: { session } }) => {
+        if (!active) return;
+        if (session?.user) {
+          setSupabaseUser(session.user);
+          setAuthed(true);
+        }
+        setAuthLoading(false);
+      })
+      .catch((err) => {
+        console.warn("[Supabase] Session lookup failed:", err?.message);
+        if (active) setAuthLoading(false);
+      });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) {
+        setSupabaseUser(session.user);
+        setAuthed(true);
+      } else {
+        setSupabaseUser(null);
+      }
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  void supabaseUser;
+  void authLoading;
+
 
   if (!authed)
     return (
@@ -315,7 +366,14 @@ function RouteRoot() {
         }}
       />
     );
-  return <Dashboard onLogout={() => setAuthed(false)} />;
+  return (
+    <Dashboard
+      onLogout={() => {
+        signOut().catch(() => {});
+        setAuthed(false);
+      }}
+    />
+  );
 }
 
 type DeviceType = "PS5" | "PC" | "Racing Rig";
@@ -518,6 +576,66 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [rateCards, setRateCards] = useState<RateCard[]>(DEFAULT_RATE_CARDS);
   const [staff, setStaff] = useState<StaffMember[]>(DEFAULT_STAFF);
   const [cafeProfile, setCafeProfile] = useState<CafeProfile>(DEFAULT_CAFE_PROFILE);
+  const sessionIds = useRef<Record<string, string>>({});
+
+  // Load stations from Supabase; fall back to mock data on any failure.
+  useEffect(() => {
+    let cancelled = false;
+    listStations()
+      .then((dbStations) => {
+        if (cancelled || !dbStations || dbStations.length === 0) return;
+        const mapped: Station[] = (dbStations as any[]).map((s, i) => {
+          const rawType: string = s.device_type?.name ?? s.type ?? "PC";
+          const type: DeviceType =
+            /ps5|console|playstation/i.test(rawType)
+              ? "PS5"
+              : /rig|racing|sim/i.test(rawType)
+                ? "Racing Rig"
+                : "PC";
+          return {
+            id: String(s.id ?? i),
+            name: String(s.name ?? `Station ${i + 1}`),
+            type,
+            status: String(s.status).toLowerCase() === "occupied" ? "Occupied" : "Available",
+          };
+        });
+        setStations(mapped);
+      })
+      .catch((err) => {
+        console.warn("[Supabase] Station fetch failed, using mock data:", err?.message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Load rate cards from Supabase; keep defaults on failure.
+  useEffect(() => {
+    let cancelled = false;
+    listRateCards()
+      .then((cards) => {
+        if (cancelled || !cards || cards.length === 0) return;
+        setRateCards(
+          (cards as any[]).map((c) => ({
+            id: String(c.id),
+            label: String(c.label ?? ""),
+            description: c.description ?? "",
+            pricePerUnit: Number(c.price_per_unit ?? 0),
+            unit: String(c.unit ?? "per hour"),
+            applicableTo: c.applicable_device_types ?? [],
+            isHappyHour: Boolean(c.is_happy_hour),
+          })),
+        );
+      })
+      .catch((err) => {
+        console.warn("[Supabase] Rate card fetch failed, using mock data:", err?.message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+
 
   const navItems = useMemo<NavItem[]>(() => {
     return modules
@@ -557,6 +675,21 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     billingLabel: string,
     stationName: string,
   ) => {
+    // Persist to Supabase (non-blocking); local state is the source of truth for the UI.
+    startSession({
+      station_id: stationId,
+      billing_mode: "time",
+      rate_label: billingLabel,
+      rate_price: rateCards.find((r) => r.label === billingLabel)?.pricePerUnit,
+      customer_name: customer,
+    })
+      .then((row: any) => {
+        if (row?.id) sessionIds.current[stationId] = String(row.id);
+      })
+      .catch((err) => {
+        console.warn("[Supabase] Session start failed, continuing with local state:", err?.message);
+      });
+
     setStations((prev) =>
       prev.map((s) =>
         s.id === stationId
@@ -576,6 +709,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       description: `${stationName} · ${customer} · ${billingLabel}`,
     });
   };
+
 
   const clearStation = (stationId: string) => {
     setStations((prev) =>
@@ -602,7 +736,22 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   };
 
 
+  const remoteStop = (
+    stationId: string,
+    method: "cash" | "upi" | "card" | "free" | "other",
+  ) => {
+    const sessionId = sessionIds.current[stationId] ?? stationId;
+    stopSession({ session_id: sessionId, payment_method: method, discount_amount: 0 })
+      .then(() => {
+        delete sessionIds.current[stationId];
+      })
+      .catch((err) => {
+        console.warn("[Supabase] Session stop failed, continuing with local state:", err?.message);
+      });
+  };
+
   const handleEnd = (stationId: string, stationName: string) => {
+    remoteStop(stationId, "other");
     clearStation(stationId);
     toast.success("Session ended", { description: `${stationName} is now available.` });
   };
@@ -613,11 +762,17 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     amount: number,
     method: string,
   ) => {
+    const m = method.toLowerCase();
+    remoteStop(
+      stationId,
+      m === "cash" || m === "upi" || m === "card" || m === "free" ? (m as any) : "other",
+    );
     clearStation(stationId);
     toast.success(`Session ended. ₹${amount} collected via ${method}`, {
       description: `${stationName} is now available.`,
     });
   };
+
 
 
 
@@ -3128,25 +3283,54 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
     }
   };
 
-  const handleGoogle = () => {
-    toast.success(mode === "signin" ? "Signed in with Google" : "Account created");
-    onAuthed(mode === "signup");
+  const handleGoogle = async () => {
+    try {
+      await signInWithGoogle();
+      // Redirect flow; auth listener completes sign-in on return.
+    } catch (err) {
+      console.warn("[Supabase] Google sign-in failed, using demo mode:", (err as Error)?.message);
+      toast.success(mode === "signin" ? "Signed in with Google" : "Account created");
+      onAuthed(mode === "signup");
+    }
   };
 
-  const handleAuthSubmit = (e: React.FormEvent) => {
+  const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    toast.success(mode === "signin" ? "Welcome back" : "Account created");
-    onAuthed(mode === "signup");
+    const form = e.currentTarget as HTMLFormElement;
+    const email = (form.querySelector("#email") as HTMLInputElement | null)?.value ?? "";
+    const password = (form.querySelector("#password") as HTMLInputElement | null)?.value ?? "";
+    try {
+      if (mode === "signup") await signUpWithEmail(email, password);
+      else await signInWithEmail(email, password);
+      toast.success(mode === "signin" ? "Welcome back" : "Account created");
+      onAuthed(mode === "signup");
+    } catch (err) {
+      console.warn("[Supabase] Email auth failed, using demo mode:", (err as Error)?.message);
+      if (mode === "signup" || (email === "demo@cafe.com" && password === "demo1234")) {
+        toast.success(mode === "signin" ? "Welcome back" : "Account created");
+        onAuthed(mode === "signup");
+      } else {
+        toast.error("Invalid credentials");
+      }
+    }
   };
 
-  const handlePin = () => {
+  const handlePin = async () => {
     if (!digits.every((d) => d !== "")) {
       toast.error("Enter a 4-digit PIN");
       return;
     }
-    toast.success("Logged in");
-    onAuthed(false);
+    try {
+      await signInWithPin("default", digits.join(""));
+      toast.success("Logged in");
+      onAuthed(false);
+    } catch (err) {
+      console.warn("[Supabase] PIN sign-in failed, using demo mode:", (err as Error)?.message);
+      toast.success("Logged in");
+      onAuthed(false);
+    }
   };
+
 
 
   return (

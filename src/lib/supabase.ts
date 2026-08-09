@@ -1,0 +1,70 @@
+import { createClient } from "@supabase/supabase-js";
+
+const supabaseUrl = "https://kjiyjftxchvzjqcvyefz.supabase.co";
+const supabaseAnonKey =
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtqaXlqZnR4Y2h2empxY3Z5ZWZ6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUyNDgyNjksImV4cCI6MjEwMDgyNDI2OX0.Aq0UDvdt45RUrWMsd_80wCMYZPYlZKKjyNxil08fXQ0";
+
+export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+  auth: {
+    autoRefreshToken: true,
+    persistSession: true,
+    detectSessionInUrl: true,
+  },
+});
+
+export async function signInWithGoogle() {
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: "google",
+    options: {
+      redirectTo: `${window.location.origin}/`,
+      queryParams: { access_type: "offline", prompt: "consent" },
+    },
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function signInWithEmail(email: string, password: string) {
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) throw error;
+  return data;
+}
+
+export async function signUpWithEmail(email: string, password: string) {
+  const { data, error } = await supabase.auth.signUp({ email, password });
+  if (error) throw error;
+  return data;
+}
+
+export async function signInWithPin(tenantSlug: string, pin: string) {
+  const { data, error } = await supabase.functions.invoke("auth-pin", {
+    body: { tenant_slug: tenantSlug, pin },
+  });
+  if (error) throw error;
+  if (data.error) throw new Error(data.error);
+  const { error: sessionError } = await supabase.auth.setSession({
+    access_token: data.access_token,
+    refresh_token: data.refresh_token,
+  });
+  if (sessionError) throw sessionError;
+  return data;
+}
+
+export async function signOut() {
+  const { error } = await supabase.auth.signOut();
+  if (error) throw error;
+}
+
+export async function getProfile() {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return null;
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("*, tenants(*)")
+    .eq("id", user.id)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+}
