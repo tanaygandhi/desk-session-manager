@@ -296,12 +296,52 @@ const ONBOARDING_KEY = "byob_onboarding_complete";
 function RouteRoot() {
   const [authed, setAuthed] = useState(false);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
+  const [supabaseUser, setSupabaseUser] = useState<any>(null);
+  const [authLoading, setAuthLoading] = useState(true);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     const done = window.localStorage.getItem(ONBOARDING_KEY) === "true";
     if (done) setNeedsOnboarding(false);
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    supabase.auth
+      .getSession()
+      .then(({ data: { session } }) => {
+        if (!active) return;
+        if (session?.user) {
+          setSupabaseUser(session.user);
+          setAuthed(true);
+        }
+        setAuthLoading(false);
+      })
+      .catch((err) => {
+        console.warn("[Supabase] Session lookup failed:", err?.message);
+        if (active) setAuthLoading(false);
+      });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) {
+        setSupabaseUser(session.user);
+        setAuthed(true);
+      } else {
+        setSupabaseUser(null);
+      }
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  void supabaseUser;
+  void authLoading;
+
 
   if (!authed)
     return (
