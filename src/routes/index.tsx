@@ -366,7 +366,14 @@ function RouteRoot() {
         }}
       />
     );
-  return <Dashboard onLogout={() => setAuthed(false)} />;
+  return (
+    <Dashboard
+      onLogout={() => {
+        signOut().catch(() => {});
+        setAuthed(false);
+      }}
+    />
+  );
 }
 
 type DeviceType = "PS5" | "PC" | "Racing Rig";
