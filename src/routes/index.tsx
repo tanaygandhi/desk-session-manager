@@ -115,6 +115,17 @@ import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { motion, AnimatePresence } from "framer-motion";
+import {
+  supabase,
+  signInWithEmail,
+  signUpWithEmail,
+  signInWithGoogle,
+  signInWithPin,
+  signOut,
+} from "@/lib/supabase";
+import { listStations } from "@/services/stations";
+import { startSession, stopSession } from "@/services/sessions";
+import { listRateCards } from "@/services/rate-cards";
 
 const pageVariants = {
   initial: { opacity: 0, y: 12 },
