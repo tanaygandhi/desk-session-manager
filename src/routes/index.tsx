@@ -675,6 +675,21 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     billingLabel: string,
     stationName: string,
   ) => {
+    // Persist to Supabase (non-blocking); local state is the source of truth for the UI.
+    startSession({
+      station_id: stationId,
+      billing_mode: "time",
+      rate_label: billingLabel,
+      rate_price: rateCards.find((r) => r.label === billingLabel)?.pricePerUnit,
+      customer_name: customer,
+    })
+      .then((row: any) => {
+        if (row?.id) sessionIds.current[stationId] = String(row.id);
+      })
+      .catch((err) => {
+        console.warn("[Supabase] Session start failed, continuing with local state:", err?.message);
+      });
+
     setStations((prev) =>
       prev.map((s) =>
         s.id === stationId
@@ -694,6 +709,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       description: `${stationName} · ${customer} · ${billingLabel}`,
     });
   };
+
 
   const clearStation = (stationId: string) => {
     setStations((prev) =>
