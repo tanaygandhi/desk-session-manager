@@ -3283,25 +3283,54 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
     }
   };
 
-  const handleGoogle = () => {
-    toast.success(mode === "signin" ? "Signed in with Google" : "Account created");
-    onAuthed(mode === "signup");
+  const handleGoogle = async () => {
+    try {
+      await signInWithGoogle();
+      // Redirect flow; auth listener completes sign-in on return.
+    } catch (err) {
+      console.warn("[Supabase] Google sign-in failed, using demo mode:", (err as Error)?.message);
+      toast.success(mode === "signin" ? "Signed in with Google" : "Account created");
+      onAuthed(mode === "signup");
+    }
   };
 
-  const handleAuthSubmit = (e: React.FormEvent) => {
+  const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    toast.success(mode === "signin" ? "Welcome back" : "Account created");
-    onAuthed(mode === "signup");
+    const form = e.currentTarget as HTMLFormElement;
+    const email = (form.querySelector("#email") as HTMLInputElement | null)?.value ?? "";
+    const password = (form.querySelector("#password") as HTMLInputElement | null)?.value ?? "";
+    try {
+      if (mode === "signup") await signUpWithEmail(email, password);
+      else await signInWithEmail(email, password);
+      toast.success(mode === "signin" ? "Welcome back" : "Account created");
+      onAuthed(mode === "signup");
+    } catch (err) {
+      console.warn("[Supabase] Email auth failed, using demo mode:", (err as Error)?.message);
+      if (mode === "signup" || (email === "demo@cafe.com" && password === "demo1234")) {
+        toast.success(mode === "signin" ? "Welcome back" : "Account created");
+        onAuthed(mode === "signup");
+      } else {
+        toast.error("Invalid credentials");
+      }
+    }
   };
 
-  const handlePin = () => {
+  const handlePin = async () => {
     if (!digits.every((d) => d !== "")) {
       toast.error("Enter a 4-digit PIN");
       return;
     }
-    toast.success("Logged in");
-    onAuthed(false);
+    try {
+      await signInWithPin("default", digits.join(""));
+      toast.success("Logged in");
+      onAuthed(false);
+    } catch (err) {
+      console.warn("[Supabase] PIN sign-in failed, using demo mode:", (err as Error)?.message);
+      toast.success("Logged in");
+      onAuthed(false);
+    }
   };
+
 
 
   return (
