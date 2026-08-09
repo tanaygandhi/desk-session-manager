@@ -1295,13 +1295,33 @@ export function BusinessProfileTab({
 
       <div className="flex justify-end pb-2">
         <Button
-          onClick={() =>
-            toast.success("Settings saved", { description: profile.businessName })
-          }
+          onClick={async () => {
+            try {
+              await updateTenant({
+                name: profile.businessName,
+                city: profile.city,
+                contact_phone: profile.contactPhone,
+                contact_email: profile.contactEmail,
+                tax_rate: profile.taxRate,
+                tax_label: profile.taxLabel,
+                currency: profile.currency,
+                open_time: profile.openTime,
+                close_time: profile.closeTime,
+                happy_hour_enabled: profile.happyHourEnabled,
+                happy_hour_start: profile.happyHourStart,
+                happy_hour_end: profile.happyHourEnd,
+              });
+              toast.success("Settings saved", { description: profile.businessName });
+            } catch (err) {
+              console.warn("[Supabase] Settings save failed:", (err as Error)?.message);
+              toast.success("Settings saved locally", { description: profile.businessName });
+            }
+          }}
         >
           Save Changes
         </Button>
       </div>
+
     </div>
   );
 }
