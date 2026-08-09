@@ -736,7 +736,22 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   };
 
 
+  const remoteStop = (
+    stationId: string,
+    method: "cash" | "upi" | "card" | "free" | "other",
+  ) => {
+    const sessionId = sessionIds.current[stationId] ?? stationId;
+    stopSession({ session_id: sessionId, payment_method: method, discount_amount: 0 })
+      .then(() => {
+        delete sessionIds.current[stationId];
+      })
+      .catch((err) => {
+        console.warn("[Supabase] Session stop failed, continuing with local state:", err?.message);
+      });
+  };
+
   const handleEnd = (stationId: string, stationName: string) => {
+    remoteStop(stationId, "other");
     clearStation(stationId);
     toast.success("Session ended", { description: `${stationName} is now available.` });
   };
@@ -747,11 +762,17 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     amount: number,
     method: string,
   ) => {
+    const m = method.toLowerCase();
+    remoteStop(
+      stationId,
+      m === "cash" || m === "upi" || m === "card" || m === "free" ? (m as any) : "other",
+    );
     clearStation(stationId);
     toast.success(`Session ended. ₹${amount} collected via ${method}`, {
       description: `${stationName} is now available.`,
     });
   };
+
 
 
 
