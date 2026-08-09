@@ -576,6 +576,66 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [rateCards, setRateCards] = useState<RateCard[]>(DEFAULT_RATE_CARDS);
   const [staff, setStaff] = useState<StaffMember[]>(DEFAULT_STAFF);
   const [cafeProfile, setCafeProfile] = useState<CafeProfile>(DEFAULT_CAFE_PROFILE);
+  const sessionIds = useRef<Record<string, string>>({});
+
+  // Load stations from Supabase; fall back to mock data on any failure.
+  useEffect(() => {
+    let cancelled = false;
+    listStations()
+      .then((dbStations) => {
+        if (cancelled || !dbStations || dbStations.length === 0) return;
+        const mapped: Station[] = (dbStations as any[]).map((s, i) => {
+          const rawType: string = s.device_type?.name ?? s.type ?? "PC";
+          const type: DeviceType =
+            /ps5|console|playstation/i.test(rawType)
+              ? "PS5"
+              : /rig|racing|sim/i.test(rawType)
+                ? "Racing Rig"
+                : "PC";
+          return {
+            id: String(s.id ?? i),
+            name: String(s.name ?? `Station ${i + 1}`),
+            type,
+            status: String(s.status).toLowerCase() === "occupied" ? "Occupied" : "Available",
+          };
+        });
+        setStations(mapped);
+      })
+      .catch((err) => {
+        console.warn("[Supabase] Station fetch failed, using mock data:", err?.message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Load rate cards from Supabase; keep defaults on failure.
+  useEffect(() => {
+    let cancelled = false;
+    listRateCards()
+      .then((cards) => {
+        if (cancelled || !cards || cards.length === 0) return;
+        setRateCards(
+          (cards as any[]).map((c) => ({
+            id: String(c.id),
+            label: String(c.label ?? ""),
+            description: c.description ?? "",
+            pricePerUnit: Number(c.price_per_unit ?? 0),
+            unit: String(c.unit ?? "per hour"),
+            applicableTo: c.applicable_device_types ?? [],
+            isHappyHour: Boolean(c.is_happy_hour),
+          })),
+        );
+      })
+      .catch((err) => {
+        console.warn("[Supabase] Rate card fetch failed, using mock data:", err?.message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+
 
   const navItems = useMemo<NavItem[]>(() => {
     return modules
