@@ -1,0 +1,57 @@
+import posthog from "posthog-js";
+
+const POSTHOG_KEY = "phc_BP8ieBpjzCLfXdrPruH8qKXEmibRnP9rFDybNHTk9sYv";
+const POSTHOG_HOST = "https://us.i.posthog.com";
+
+let started = false;
+
+export function initPostHog() {
+  // Browser-only: the app is server-rendered, PostHog must never run on the server.
+  if (typeof window === "undefined" || started) return;
+  started = true;
+  try {
+    posthog.init(POSTHOG_KEY, {
+      api_host: POSTHOG_HOST,
+      capture_pageview: false,
+      capture_pageleave: true,
+      persistence: "memory",
+      loaded: (ph) => {
+        if (import.meta.env.DEV) {
+          ph.opt_out_capturing();
+        }
+      },
+    });
+  } catch {
+    // Analytics must never break the app.
+  }
+}
+
+/** Fire-and-forget wrappers — safe during SSR and if PostHog failed to load. */
+export const track = (event: string, props?: Record<string, unknown>) => {
+  if (typeof window === "undefined") return;
+  try {
+    posthog.capture(event, props);
+  } catch {
+    /* noop */
+  }
+};
+
+export const identify = (id: string, props?: Record<string, unknown>) => {
+  if (typeof window === "undefined") return;
+  try {
+    posthog.identify(id, props);
+  } catch {
+    /* noop */
+  }
+};
+
+export const resetAnalytics = () => {
+  if (typeof window === "undefined") return;
+  try {
+    posthog.reset();
+  } catch {
+    /* noop */
+  }
+};
+
+export { posthog };
