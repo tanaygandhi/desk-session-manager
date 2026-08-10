@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Pencil, Trash2, Plus, Eye, EyeOff, KeyRound } from "lucide-react";
 import { toast } from "sonner";
 import { updateTenant } from "@/services/tenant";
+import { track } from "@/lib/posthog";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -274,9 +275,11 @@ export function RateCardsTab({
       const card = { ...editing, id: `rc_${Date.now()}`, label: editing.label.trim() };
       setRateCards((prev) => [...prev, card]);
       toast.success("Rate card added", { description: card.label });
+      track("settings_saved", { tab: "rates" });
     } else {
       setRateCards((prev) => prev.map((r) => (r.id === editing.id ? editing : r)));
       toast.success("Rate card updated", { description: editing.label });
+      track("settings_saved", { tab: "rates" });
     }
     setEditing(null);
   };
@@ -596,6 +599,7 @@ export function StationsSettingsTab({
         { id, name: editing.name.trim(), type: editing.type, status: "Available" },
       ]);
       toast.success("Station added", { description: editing.name.trim() });
+      track("settings_saved", { tab: "stations" });
     } else {
       setStations((prev) =>
         prev.map((s) =>
@@ -603,6 +607,7 @@ export function StationsSettingsTab({
         ),
       );
       toast.success("Station updated", { description: editing.name.trim() });
+      track("settings_saved", { tab: "stations" });
     }
     setEditing(null);
   };
@@ -847,6 +852,7 @@ export function StaffTab({
     } else {
       setStaff((prev) => prev.map((s) => (s.id === editing.id ? editing : s)));
       toast.success("Staff updated", { description: editing.name.trim() });
+      track("settings_saved", { tab: "staff" });
     }
     setEditing(null);
   };
@@ -1313,9 +1319,11 @@ export function BusinessProfileTab({
                 happy_hour_end: profile.happyHourEnd,
               });
               toast.success("Settings saved", { description: profile.businessName });
+      track("settings_saved", { tab: "profile" });
             } catch (err) {
               console.warn("[Supabase] Settings save failed:", (err as Error)?.message);
               toast.success("Settings saved locally", { description: profile.businessName });
+      track("settings_saved", { tab: "profile" });
             }
           }}
         >
