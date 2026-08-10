@@ -2424,7 +2424,6 @@ function SettingsPage({
 }) {
   const [dragKey, setDragKey] = useState<ModuleKey | null>(null);
   const [overKey, setOverKey] = useState<ModuleKey | null>(null);
-  const [activeSettingsTab, setActiveSettingsTab] = useState("modules");
 
   return (
     <div>
@@ -2437,7 +2436,7 @@ function SettingsPage({
 
       <Tabs
         defaultValue="modules"
-        onValueChange={setActiveSettingsTab}
+        onValueChange={(v) => track("settings_tab_viewed", { tab: v })}
         className="w-full"
       >
         <TabsList className="mb-6 flex-wrap">
