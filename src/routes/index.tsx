@@ -126,6 +126,9 @@ import {
 import { listStations } from "@/services/stations";
 import { startSession, stopSession } from "@/services/sessions";
 import { listRateCards } from "@/services/rate-cards";
+import { initPostHog, track, identify, resetAnalytics } from "../lib/posthog";
+
+initPostHog();
 
 const pageVariants = {
   initial: { opacity: 0, y: 12 },
@@ -370,6 +373,8 @@ function RouteRoot() {
     <Dashboard
       onLogout={() => {
         signOut().catch(() => {});
+        resetAnalytics();
+        track("user_logged_out");
         setAuthed(false);
       }}
     />
@@ -705,6 +710,13 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       ),
     );
     setSelected(null);
+    track("session_started", {
+      station_id: stationId,
+      station_name: stationName,
+      device_type: stations.find((s) => s.id === stationId)?.type,
+      billing_type: billingLabel,
+      customer_name: customer,
+    });
     toast.success("Session started", {
       description: `${stationName} · ${customer} · ${billingLabel}`,
     });
@@ -763,6 +775,17 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     method: string,
   ) => {
     const m = method.toLowerCase();
+    const billed = stations.find((s) => s.id === stationId);
+    track("session_billed", {
+      station_id: stationId,
+      device_type: billed?.type,
+      billing_type: billed?.billing,
+      duration_minutes: billed?.startedAt
+        ? Math.round((Date.now() - billed.startedAt) / 60000)
+        : 0,
+      amount,
+      payment_method: method,
+    });
     remoteStop(
       stationId,
       m === "cash" || m === "upi" || m === "card" || m === "free" ? (m as any) : "other",
@@ -775,6 +798,13 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 
 
 
+
+  useEffect(() => {
+    track("$pageview", {
+      view: activeNav,
+      $current_url: typeof window !== "undefined" ? window.location.href : undefined,
+    });
+  }, [activeNav]);
 
   useEffect(() => {
     const t = setTimeout(() => setBooted(true), 300);
@@ -905,7 +935,12 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               <Button
                 variant="ghost"
                 size="icon"
-                onClick={() => setDark((d) => !d)}
+                onClick={() =>
+                  setDark((d) => {
+                    track("theme_toggled", { theme: !d ? "dark" : "light" });
+                    return !d;
+                  })
+                }
                 aria-label="Toggle dark mode"
               >
                 {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
@@ -1392,6 +1427,13 @@ function FnbQuickSalePanel({
       setReceipt({ total: cartTotal, method });
       toast.success(`Sale complete — ₹${cartTotal} (${method})`);
     }
+    track("fnb_checkout", {
+      item_count: cartLines.length,
+      total: cartTotal,
+      payment_method: attachedStation ? null : method,
+      attached_to_session: !!attachedStation,
+      items: cartLines.map((l) => ({ name: l.name, qty: l.qty, price: l.total })),
+    });
     setCart({});
     setView("done");
   };
@@ -2382,6 +2424,7 @@ function SettingsPage({
 }) {
   const [dragKey, setDragKey] = useState<ModuleKey | null>(null);
   const [overKey, setOverKey] = useState<ModuleKey | null>(null);
+  const [activeSettingsTab, setActiveSettingsTab] = useState("modules");
 
   return (
     <div>
@@ -2392,7 +2435,11 @@ function SettingsPage({
         </p>
       </div>
 
-      <Tabs defaultValue="modules" className="w-full">
+      <Tabs
+        defaultValue="modules"
+        onValueChange={setActiveSettingsTab}
+        className="w-full"
+      >
         <TabsList className="mb-6 flex-wrap">
           <TabsTrigger value="modules">Modules</TabsTrigger>
           <TabsTrigger value="rates">Rate Cards</TabsTrigger>
@@ -3290,6 +3337,8 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
     } catch (err) {
       console.warn("[Supabase] Google sign-in failed, using demo mode:", (err as Error)?.message);
       toast.success(mode === "signin" ? "Signed in with Google" : "Account created");
+      identify("owner@wagmi", { name: "WAGMI Gaming", role: "owner" });
+      track("user_logged_in", { method: "google" });
       onAuthed(mode === "signup");
     }
   };
@@ -3303,11 +3352,15 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
       if (mode === "signup") await signUpWithEmail(email, password);
       else await signInWithEmail(email, password);
       toast.success(mode === "signin" ? "Welcome back" : "Account created");
+      identify("owner@wagmi", { name: "WAGMI Gaming", role: "owner" });
+      track("user_logged_in", { method: "email" });
       onAuthed(mode === "signup");
     } catch (err) {
       console.warn("[Supabase] Email auth failed, using demo mode:", (err as Error)?.message);
       if (mode === "signup" || (email === "demo@cafe.com" && password === "demo1234")) {
         toast.success(mode === "signin" ? "Welcome back" : "Account created");
+        identify("owner@wagmi", { name: "WAGMI Gaming", role: "owner" });
+        track("user_logged_in", { method: "email" });
         onAuthed(mode === "signup");
       } else {
         toast.error("Invalid credentials");
@@ -3323,10 +3376,14 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
     try {
       await signInWithPin("default", digits.join(""));
       toast.success("Logged in");
+      identify(`staff-${digits.join("")}`, { role: "staff" });
+      track("user_logged_in", { method: "pin" });
       onAuthed(false);
     } catch (err) {
       console.warn("[Supabase] PIN sign-in failed, using demo mode:", (err as Error)?.message);
       toast.success("Logged in");
+      identify(`staff-${digits.join("")}`, { role: "staff" });
+      track("user_logged_in", { method: "pin" });
       onAuthed(false);
     }
   };
