@@ -52,6 +52,10 @@ import {
   Flag,
   Construction,
   ShoppingBag,
+  Pause,
+  Play,
+  UtensilsCrossed,
+  UserPlus,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
@@ -400,6 +404,15 @@ interface Station {
   startedAt?: number; // ms timestamp
   billing?: string;
   fnb?: FnbItem[];
+  isPaused?: boolean;
+  pausedAt?: Date | null;
+  totalPausedSeconds?: number;
+}
+
+interface Player {
+  name: string;
+  phone?: string;
+  isPrimary: boolean;
 }
 
 const RIG_PRICE: Record<string, number> = {
@@ -529,6 +542,23 @@ function formatElapsed(startedAt: number, now: number): string {
   return `${m}m ${s.toString().padStart(2, "0")}s`;
 }
 
+/**
+ * Start timestamp shifted forward by all paused time, so elapsed/charge
+ * calculations ignore pauses. formatElapsed/calcCharge stay untouched.
+ */
+function effectiveStart(station: Station, now: number): number {
+  if (!station.startedAt) return 0;
+  const currentPauseSecs =
+    station.isPaused && station.pausedAt ? (now - station.pausedAt.getTime()) / 1000 : 0;
+  const pausedSecs = (station.totalPausedSeconds ?? 0) + Math.max(0, currentPauseSecs);
+  return Math.min(now, station.startedAt + pausedSecs * 1000);
+}
+
+/** F&B tab total for a single session. */
+function sessionFnbTotal(station: Station): number {
+  return fnbTotal(station.fnb);
+}
+
 function typeAccent(type: DeviceType) {
   switch (type) {
     case "PS5":
@@ -582,6 +612,9 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [staff, setStaff] = useState<StaffMember[]>(DEFAULT_STAFF);
   const [cafeProfile, setCafeProfile] = useState<CafeProfile>(DEFAULT_CAFE_PROFILE);
   const sessionIds = useRef<Record<string, string>>({});
+  const [sessionPlayers, setSessionPlayers] = useState<Record<string, Player[]>>({});
+  const [addItemsFor, setAddItemsFor] = useState<string | null>(null);
+  const [playersFor, setPlayersFor] = useState<string | null>(null);
 
   // Load stations from Supabase; fall back to mock data on any failure.
   useEffect(() => {
@@ -735,10 +768,83 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               startedAt: undefined,
               billing: undefined,
               fnb: undefined,
+              isPaused: false,
+              pausedAt: null,
+              totalPausedSeconds: 0,
             }
           : s,
       ),
     );
+  };
+
+  const handlePause = (stationId: string) => {
+    const sessionId = sessionIds.current[stationId] ?? stationId;
+    try {
+      supabase
+        .rpc("pause_session", { p_session_id: sessionId })
+        .then(({ error }: { error: unknown }) => {
+          if (error) console.warn("[Supabase] pause_session failed, using local state:", error);
+        });
+    } catch (err) {
+      console.warn("[Supabase] pause_session failed, using local state:", err);
+    }
+    setStations((prev) =>
+      prev.map((s) => (s.id === stationId ? { ...s, isPaused: true, pausedAt: new Date() } : s)),
+    );
+    setSelected((prev) =>
+      prev && prev.id === stationId ? { ...prev, isPaused: true, pausedAt: new Date() } : prev,
+    );
+    toast.success("Session paused");
+  };
+
+  const handleResume = (stationId: string) => {
+    const sessionId = sessionIds.current[stationId] ?? stationId;
+    try {
+      supabase
+        .rpc("resume_session", { p_session_id: sessionId })
+        .then(({ error }: { error: unknown }) => {
+          if (error) console.warn("[Supabase] resume_session failed, using local state:", error);
+        });
+    } catch (err) {
+      console.warn("[Supabase] resume_session failed, using local state:", err);
+    }
+    const resume = (s: Station): Station => {
+      const pausedFor = s.pausedAt ? (Date.now() - s.pausedAt.getTime()) / 1000 : 0;
+      return {
+        ...s,
+        isPaused: false,
+        pausedAt: null,
+        totalPausedSeconds: (s.totalPausedSeconds ?? 0) + Math.max(0, pausedFor),
+      };
+    };
+    setStations((prev) => prev.map((s) => (s.id === stationId ? resume(s) : s)));
+    setSelected((prev) => (prev && prev.id === stationId ? resume(prev) : prev));
+    toast.success("Session resumed");
+  };
+
+  const handleAddPlayer = (stationId: string, player: Player) => {
+    const sessionId = sessionIds.current[stationId] ?? stationId;
+    try {
+      supabase
+        .rpc("add_session_player", {
+          p_session_id: sessionId,
+          p_name: player.name,
+          p_phone: player.phone ?? null,
+        })
+        .then(({ error }: { error: unknown }) => {
+          if (error) console.warn("[Supabase] add_session_player failed, using local state:", error);
+        });
+    } catch (err) {
+      console.warn("[Supabase] add_session_player failed, using local state:", err);
+    }
+    setSessionPlayers((prev) => ({ ...prev, [stationId]: [...(prev[stationId] ?? []), player] }));
+  };
+
+  const handleRemovePlayer = (stationId: string, index: number) => {
+    setSessionPlayers((prev) => ({
+      ...prev,
+      [stationId]: (prev[stationId] ?? []).filter((_, i) => i !== index),
+    }));
   };
 
   const handleUpdateFnb = (stationId: string, items: FnbItem[]) => {
@@ -764,6 +870,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 
   const handleEnd = (stationId: string, stationName: string) => {
     remoteStop(stationId, "other");
+    setSessionPlayers((prev) => ({ ...prev, [stationId]: [] }));
     clearStation(stationId);
     toast.success("Session ended", { description: `${stationName} is now available.` });
   };
@@ -790,6 +897,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       stationId,
       m === "cash" || m === "upi" || m === "card" || m === "free" ? (m as any) : "other",
     );
+    setSessionPlayers((prev) => ({ ...prev, [stationId]: [] }));
     clearStation(stationId);
     toast.success(`Session ended. ₹${amount} collected via ${method}`, {
       description: `${stationName} is now available.`,
@@ -888,8 +996,13 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                 <StationCard
                   station={s}
                   now={now}
+                  playerCount={1 + (sessionPlayers[s.id]?.length ?? 0)}
                   onClick={() => setSelected(s)}
                   onEnd={() => handleEnd(s.id, s.name)}
+                  onPause={() => handlePause(s.id)}
+                  onResume={() => handleResume(s.id)}
+                  onAddItem={() => setAddItemsFor(s.id)}
+                  onAddPlayers={() => setPlayersFor(s.id)}
                 />
               </motion.div>
             ))}
@@ -1056,6 +1169,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               key={selected.id}
               station={selected}
               now={now}
+              players={sessionPlayers[selected.id] ?? []}
+              onResume={() => handleResume(selected.id)}
               onClose={() => setSelected(null)}
               onUpdateFnb={(items) => handleUpdateFnb(selected.id, items)}
               fnbUsed={usedStock(stations)}
@@ -1071,6 +1186,42 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
           ) : null}
         </DialogContent>
         </Dialog>
+
+      <Dialog open={!!addItemsFor} onOpenChange={(o) => !o && setAddItemsFor(null)}>
+        <DialogContent className="sm:max-w-lg">
+          {(() => {
+            const st = stations.find((s) => s.id === addItemsFor);
+            if (!st) return null;
+            return (
+              <AddItemsModal
+                station={st}
+                fnbUsed={usedStock(stations)}
+                onUpdateFnb={(items) => handleUpdateFnb(st.id, items)}
+                onDone={() => setAddItemsFor(null)}
+                sessionId={sessionIds.current[st.id] ?? st.id}
+              />
+            );
+          })()}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!playersFor} onOpenChange={(o) => !o && setPlayersFor(null)}>
+        <DialogContent className="sm:max-w-md">
+          {(() => {
+            const st = stations.find((s) => s.id === playersFor);
+            if (!st) return null;
+            return (
+              <PlayersModal
+                station={st}
+                players={sessionPlayers[st.id] ?? []}
+                onAdd={(p) => handleAddPlayer(st.id, p)}
+                onRemove={(i) => handleRemovePlayer(st.id, i)}
+                onDone={() => setPlayersFor(null)}
+              />
+            );
+          })()}
+        </DialogContent>
+      </Dialog>
       </div>
     </TooltipProvider>
   );
