@@ -52,6 +52,10 @@ import {
   Flag,
   Construction,
   ShoppingBag,
+  Pause,
+  Play,
+  UtensilsCrossed,
+  UserPlus,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
@@ -400,6 +404,15 @@ interface Station {
   startedAt?: number; // ms timestamp
   billing?: string;
   fnb?: FnbItem[];
+  isPaused?: boolean;
+  pausedAt?: Date | null;
+  totalPausedSeconds?: number;
+}
+
+interface Player {
+  name: string;
+  phone?: string;
+  isPrimary: boolean;
 }
 
 const RIG_PRICE: Record<string, number> = {
@@ -529,6 +542,23 @@ function formatElapsed(startedAt: number, now: number): string {
   return `${m}m ${s.toString().padStart(2, "0")}s`;
 }
 
+/**
+ * Start timestamp shifted forward by all paused time, so elapsed/charge
+ * calculations ignore pauses. formatElapsed/calcCharge stay untouched.
+ */
+function effectiveStart(station: Station, now: number): number {
+  if (!station.startedAt) return 0;
+  const currentPauseSecs =
+    station.isPaused && station.pausedAt ? (now - station.pausedAt.getTime()) / 1000 : 0;
+  const pausedSecs = (station.totalPausedSeconds ?? 0) + Math.max(0, currentPauseSecs);
+  return Math.min(now, station.startedAt + pausedSecs * 1000);
+}
+
+/** F&B tab total for a single session. */
+function sessionFnbTotal(station: Station): number {
+  return fnbTotal(station.fnb);
+}
+
 function typeAccent(type: DeviceType) {
   switch (type) {
     case "PS5":
@@ -582,6 +612,9 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [staff, setStaff] = useState<StaffMember[]>(DEFAULT_STAFF);
   const [cafeProfile, setCafeProfile] = useState<CafeProfile>(DEFAULT_CAFE_PROFILE);
   const sessionIds = useRef<Record<string, string>>({});
+  const [sessionPlayers, setSessionPlayers] = useState<Record<string, Player[]>>({});
+  const [addItemsFor, setAddItemsFor] = useState<string | null>(null);
+  const [playersFor, setPlayersFor] = useState<string | null>(null);
 
   // Load stations from Supabase; fall back to mock data on any failure.
   useEffect(() => {
@@ -735,10 +768,83 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               startedAt: undefined,
               billing: undefined,
               fnb: undefined,
+              isPaused: false,
+              pausedAt: null,
+              totalPausedSeconds: 0,
             }
           : s,
       ),
     );
+  };
+
+  const handlePause = (stationId: string) => {
+    const sessionId = sessionIds.current[stationId] ?? stationId;
+    try {
+      supabase
+        .rpc("pause_session", { p_session_id: sessionId })
+        .then(({ error }: { error: unknown }) => {
+          if (error) console.warn("[Supabase] pause_session failed, using local state:", error);
+        });
+    } catch (err) {
+      console.warn("[Supabase] pause_session failed, using local state:", err);
+    }
+    setStations((prev) =>
+      prev.map((s) => (s.id === stationId ? { ...s, isPaused: true, pausedAt: new Date() } : s)),
+    );
+    setSelected((prev) =>
+      prev && prev.id === stationId ? { ...prev, isPaused: true, pausedAt: new Date() } : prev,
+    );
+    toast.success("Session paused");
+  };
+
+  const handleResume = (stationId: string) => {
+    const sessionId = sessionIds.current[stationId] ?? stationId;
+    try {
+      supabase
+        .rpc("resume_session", { p_session_id: sessionId })
+        .then(({ error }: { error: unknown }) => {
+          if (error) console.warn("[Supabase] resume_session failed, using local state:", error);
+        });
+    } catch (err) {
+      console.warn("[Supabase] resume_session failed, using local state:", err);
+    }
+    const resume = (s: Station): Station => {
+      const pausedFor = s.pausedAt ? (Date.now() - s.pausedAt.getTime()) / 1000 : 0;
+      return {
+        ...s,
+        isPaused: false,
+        pausedAt: null,
+        totalPausedSeconds: (s.totalPausedSeconds ?? 0) + Math.max(0, pausedFor),
+      };
+    };
+    setStations((prev) => prev.map((s) => (s.id === stationId ? resume(s) : s)));
+    setSelected((prev) => (prev && prev.id === stationId ? resume(prev) : prev));
+    toast.success("Session resumed");
+  };
+
+  const handleAddPlayer = (stationId: string, player: Player) => {
+    const sessionId = sessionIds.current[stationId] ?? stationId;
+    try {
+      supabase
+        .rpc("add_session_player", {
+          p_session_id: sessionId,
+          p_name: player.name,
+          p_phone: player.phone ?? null,
+        })
+        .then(({ error }: { error: unknown }) => {
+          if (error) console.warn("[Supabase] add_session_player failed, using local state:", error);
+        });
+    } catch (err) {
+      console.warn("[Supabase] add_session_player failed, using local state:", err);
+    }
+    setSessionPlayers((prev) => ({ ...prev, [stationId]: [...(prev[stationId] ?? []), player] }));
+  };
+
+  const handleRemovePlayer = (stationId: string, index: number) => {
+    setSessionPlayers((prev) => ({
+      ...prev,
+      [stationId]: (prev[stationId] ?? []).filter((_, i) => i !== index),
+    }));
   };
 
   const handleUpdateFnb = (stationId: string, items: FnbItem[]) => {
@@ -764,6 +870,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 
   const handleEnd = (stationId: string, stationName: string) => {
     remoteStop(stationId, "other");
+    setSessionPlayers((prev) => ({ ...prev, [stationId]: [] }));
     clearStation(stationId);
     toast.success("Session ended", { description: `${stationName} is now available.` });
   };
@@ -790,6 +897,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       stationId,
       m === "cash" || m === "upi" || m === "card" || m === "free" ? (m as any) : "other",
     );
+    setSessionPlayers((prev) => ({ ...prev, [stationId]: [] }));
     clearStation(stationId);
     toast.success(`Session ended. ₹${amount} collected via ${method}`, {
       description: `${stationName} is now available.`,
@@ -888,8 +996,13 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                 <StationCard
                   station={s}
                   now={now}
+                  playerCount={1 + (sessionPlayers[s.id]?.length ?? 0)}
                   onClick={() => setSelected(s)}
                   onEnd={() => handleEnd(s.id, s.name)}
+                  onPause={() => handlePause(s.id)}
+                  onResume={() => handleResume(s.id)}
+                  onAddItem={() => setAddItemsFor(s.id)}
+                  onAddPlayers={() => setPlayersFor(s.id)}
                 />
               </motion.div>
             ))}
@@ -1056,6 +1169,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               key={selected.id}
               station={selected}
               now={now}
+              players={sessionPlayers[selected.id] ?? []}
+              onResume={() => handleResume(selected.id)}
               onClose={() => setSelected(null)}
               onUpdateFnb={(items) => handleUpdateFnb(selected.id, items)}
               fnbUsed={usedStock(stations)}
@@ -1071,6 +1186,42 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
           ) : null}
         </DialogContent>
         </Dialog>
+
+      <Dialog open={!!addItemsFor} onOpenChange={(o) => !o && setAddItemsFor(null)}>
+        <DialogContent className="sm:max-w-lg">
+          {(() => {
+            const st = stations.find((s) => s.id === addItemsFor);
+            if (!st) return null;
+            return (
+              <AddItemsModal
+                station={st}
+                fnbUsed={usedStock(stations)}
+                onUpdateFnb={(items) => handleUpdateFnb(st.id, items)}
+                onDone={() => setAddItemsFor(null)}
+                sessionId={sessionIds.current[st.id] ?? st.id}
+              />
+            );
+          })()}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!playersFor} onOpenChange={(o) => !o && setPlayersFor(null)}>
+        <DialogContent className="sm:max-w-md">
+          {(() => {
+            const st = stations.find((s) => s.id === playersFor);
+            if (!st) return null;
+            return (
+              <PlayersModal
+                station={st}
+                players={sessionPlayers[st.id] ?? []}
+                onAdd={(p) => handleAddPlayer(st.id, p)}
+                onRemove={(i) => handleRemovePlayer(st.id, i)}
+                onDone={() => setPlayersFor(null)}
+              />
+            );
+          })()}
+        </DialogContent>
+      </Dialog>
       </div>
     </TooltipProvider>
   );
@@ -2741,6 +2892,8 @@ type PayMethod = "Cash" | "UPI" | "Free";
 function SessionDetails({
   station,
   now,
+  players = [],
+  onResume,
   onClose,
   onUpdateFnb,
   fnbUsed,
@@ -2749,6 +2902,8 @@ function SessionDetails({
 }: {
   station: Station;
   now: number;
+  players?: Player[];
+  onResume?: () => void;
   onClose: () => void;
   onUpdateFnb: (items: FnbItem[]) => void;
   fnbUsed: Record<string, number>;
@@ -2811,8 +2966,12 @@ function SessionDetails({
   const accent = typeAccent(station.type);
   const DeviceIcon = accent.icon;
   const isRig = !!station.billing?.startsWith("Rig ");
-  const sessionCharge = calcCharge(station.billing, station.startedAt, now);
-  const fnbCharge = fnbTotal(station.fnb);
+  const adjustedStart = station.startedAt ? effectiveStart(station, now) : undefined;
+  const sessionCharge = calcCharge(station.billing, adjustedStart, now);
+  const fnbCharge = sessionFnbTotal(station);
+  const pausedMinutes = station.pausedAt
+    ? Math.max(0, Math.round((now - station.pausedAt.getTime()) / 60000))
+    : 0;
   const total = sessionCharge + fnbCharge;
 
   const discountValue = Math.max(0, Math.min(total, Number(discount) || 0));
@@ -2849,7 +3008,7 @@ function SessionDetails({
             />
             <InfoField
               label="Duration"
-              value={station.startedAt ? formatElapsed(station.startedAt, now) : "—"}
+              value={adjustedStart ? formatElapsed(adjustedStart, now) : "—"}
               mono
             />
             <div className="min-w-0">
@@ -2871,6 +3030,38 @@ function SessionDetails({
                   : `₹${sessionCharge}`
               }
             />
+          </div>
+
+          {station.isPaused && (
+            <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
+              <span className="font-medium text-amber-700 dark:text-amber-300">
+                Paused for {pausedMinutes} min
+              </span>
+              <Button type="button" size="sm" variant="outline" onClick={() => onResume?.()}>
+                <Play className="mr-1.5 h-3.5 w-3.5" />
+                Resume
+              </Button>
+            </div>
+          )}
+
+          <div className="border-t border-border pt-4">
+            <div className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              Players ({1 + players.length})
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              <Badge variant="secondary" className="rounded-full px-2.5 py-0.5 text-xs">
+                {station.customer ?? "Player 1"} · primary
+              </Badge>
+              {players.map((p, i) => (
+                <Badge
+                  key={`${p.name}-${i}`}
+                  variant="outline"
+                  className="rounded-full px-2.5 py-0.5 text-xs"
+                >
+                  {p.name}
+                </Badge>
+              ))}
+            </div>
           </div>
 
           <div className="border-t border-border pt-4">
@@ -3156,20 +3347,320 @@ function InfoField({
 
 
 
+function AddItemsModal({
+  station,
+  fnbUsed,
+  onUpdateFnb,
+  onDone,
+  sessionId,
+}: {
+  station: Station;
+  fnbUsed: Record<string, number>;
+  onUpdateFnb: (items: FnbItem[]) => void;
+  onDone: () => void;
+  sessionId: string;
+}) {
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState<"All" | MenuCategory>("All");
+  const items = station.fnb ?? [];
+
+  const availableFor = (name: string) => {
+    const mine = items.find((i) => i.name === name)?.qty ?? 0;
+    const elsewhere = (fnbUsed[name] ?? 0) - mine;
+    return Math.max(0, menuStock(name) - elsewhere);
+  };
+
+  const persist = (name: string, qty: number) => {
+    try {
+      supabase
+        .rpc("add_session_order", { p_session_id: sessionId, p_item_id: name, p_quantity: qty })
+        .then(({ error }: { error: unknown }) => {
+          if (error) console.warn("[Supabase] add_session_order failed, using local state:", error);
+        });
+    } catch (err) {
+      console.warn("[Supabase] add_session_order failed, using local state:", err);
+    }
+  };
+
+  const setQty = (name: string, qty: number) => {
+    if (qty <= 0) {
+      onUpdateFnb(items.filter((i) => i.name !== name));
+      return;
+    }
+    const capped = Math.min(qty, availableFor(name));
+    if (capped <= 0) {
+      toast.error(`${name} is out of stock`);
+      return;
+    }
+    const existing = items.find((i) => i.name === name);
+    if (existing) {
+      onUpdateFnb(
+        items.map((i) => (i.name === name ? { ...i, qty: capped, price: unitPrice(i) * capped } : i)),
+      );
+    } else {
+      const unit = FNB_MENU.find((m) => m.name === name)?.unit ?? 0;
+      onUpdateFnb([...items, { name, qty: capped, price: unit * capped }]);
+    }
+    if (capped > (existing?.qty ?? 0)) persist(name, 1);
+  };
+
+  const visible = FNB_MENU.filter(
+    (m) =>
+      (category === "All" || m.category === category) &&
+      m.name.toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  const tabTotal = sessionFnbTotal(station);
+
+  return (
+    <div>
+      <DialogHeader>
+        <DialogTitle>Add Items — {station.name}</DialogTitle>
+      </DialogHeader>
+
+      <div className="mt-4 space-y-3">
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search items…"
+            className="pl-9"
+          />
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {(["All", "Beverages", "Snacks", "Combos"] as const).map((c) => (
+            <button
+              key={c}
+              type="button"
+              onClick={() => setCategory(c)}
+              className={cn(
+                "min-h-8 rounded-full px-3 py-1 text-xs font-medium transition-colors",
+                category === c
+                  ? "bg-foreground text-background"
+                  : "bg-muted text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {c}
+            </button>
+          ))}
+        </div>
+
+        <div className="max-h-56 space-y-1 overflow-y-auto pr-1">
+          {visible.map((m) => {
+            const inTab = items.find((i) => i.name === m.name)?.qty ?? 0;
+            const left = availableFor(m.name) - inTab;
+            return (
+              <div
+                key={m.name}
+                className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 text-sm"
+              >
+                <div className="min-w-0">
+                  <div className="truncate font-medium">{m.name}</div>
+                  <div className="text-xs text-muted-foreground">
+                    ₹{m.unit} · {left <= 0 ? "out of stock" : `${left} left`}
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  {inTab > 0 && (
+                    <>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        className="h-7 w-7"
+                        aria-label={`Decrease ${m.name}`}
+                        onClick={() => setQty(m.name, inTab - 1)}
+                      >
+                        <Minus className="h-3.5 w-3.5" />
+                      </Button>
+                      <span className="w-5 text-center tabular-nums">{inTab}</span>
+                    </>
+                  )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="h-7 w-7"
+                    disabled={left <= 0}
+                    aria-label={`Add ${m.name}`}
+                    onClick={() => setQty(m.name, inTab + 1)}
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
+            );
+          })}
+          {visible.length === 0 && (
+            <div className="rounded-lg border border-dashed border-border py-6 text-center text-sm text-muted-foreground">
+              No items match your search.
+            </div>
+          )}
+        </div>
+
+        <div className="border-t border-border pt-3">
+          <div className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            Session tab
+          </div>
+          {items.length > 0 ? (
+            <div className="space-y-1 text-sm">
+              {items.map((i) => (
+                <div key={i.name} className="flex items-center justify-between gap-3">
+                  <span className="truncate">
+                    {i.name} <span className="text-muted-foreground">x{i.qty}</span>
+                  </span>
+                  <span className="flex items-center gap-2 tabular-nums">
+                    ₹{i.price}
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-6 w-6 text-muted-foreground hover:text-destructive"
+                      aria-label={`Remove ${i.name}`}
+                      onClick={() => setQty(i.name, 0)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </span>
+                </div>
+              ))}
+              <div className="flex items-center justify-between border-t border-border pt-2 font-medium">
+                <span>Tab total</span>
+                <span className="tabular-nums">₹{tabTotal}</span>
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-lg border border-dashed border-border py-4 text-center text-sm text-muted-foreground">
+              Nothing on this tab yet.
+            </div>
+          )}
+        </div>
+
+        <Button type="button" className="w-full" onClick={onDone}>
+          Done
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function PlayersModal({
+  station,
+  players,
+  onAdd,
+  onRemove,
+  onDone,
+}: {
+  station: Station;
+  players: Player[];
+  onAdd: (p: Player) => void;
+  onRemove: (index: number) => void;
+  onDone: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+
+  const add = () => {
+    const trimmed = name.trim();
+    if (!trimmed) {
+      toast.error("Enter a player name");
+      return;
+    }
+    onAdd({ name: trimmed, phone: phone.trim() || undefined, isPrimary: false });
+    setName("");
+    setPhone("");
+  };
+
+  return (
+    <div>
+      <DialogHeader>
+        <DialogTitle>Players — {station.name}</DialogTitle>
+      </DialogHeader>
+
+      <div className="mt-4 space-y-3">
+        <div className="space-y-1.5 text-sm">
+          <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
+            <span>
+              1. {station.customer ?? "Player 1"}{" "}
+              <span className="text-xs text-muted-foreground">(primary)</span>
+            </span>
+          </div>
+          {players.map((p, i) => (
+            <div
+              key={`${p.name}-${i}`}
+              className="flex items-center justify-between rounded-lg border border-border px-3 py-2"
+            >
+              <span className="min-w-0 truncate">
+                {i + 2}. {p.name}
+                {p.phone ? (
+                  <span className="ml-1 text-xs text-muted-foreground">{p.phone}</span>
+                ) : null}
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                aria-label={`Remove ${p.name}`}
+                onClick={() => onRemove(i)}
+              >
+                <X className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Player name"
+            className="flex-1"
+          />
+          <Button type="button" onClick={add}>
+            Add
+          </Button>
+        </div>
+        <Input
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+          placeholder="Phone (optional)"
+        />
+
+        <Button type="button" variant="outline" className="w-full" onClick={onDone}>
+          Done
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function StationCard({
   station,
   now,
+  playerCount = 1,
   onClick,
   onEnd,
+  onPause,
+  onResume,
+  onAddItem,
+  onAddPlayers,
 }: {
   station: Station;
   now: number;
+  playerCount?: number;
   onClick: () => void;
   onEnd: () => void;
+  onPause?: () => void;
+  onResume?: () => void;
+  onAddItem?: () => void;
+  onAddPlayers?: () => void;
 }) {
   const accent = typeAccent(station.type);
   const Icon = accent.icon;
   const occupied = station.status === "Occupied";
+  const paused = occupied && !!station.isPaused;
 
   return (
     <Card
@@ -3177,7 +3668,8 @@ function StationCard({
       className={cn(
         "group relative h-full cursor-pointer overflow-hidden rounded-xl border border-border p-5 shadow-sm transition-all",
         "hover:shadow-lg hover:border-foreground/20",
-        occupied && "ring-1 ring-amber-500/20",
+        occupied && !paused && "ring-1 ring-amber-500/20",
+        paused && "ring-1 ring-amber-500/50 shadow-amber-500/10",
         accent.bgClass,
         accent.borderClass,
       )}
@@ -3206,7 +3698,9 @@ function StationCard({
         <div className="flex shrink-0 items-center gap-1.5">
           {occupied && (
             <span className="relative flex h-2.5 w-2.5">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75" />
+              {!paused && (
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75" />
+              )}
               <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-amber-500" />
             </span>
           )}
@@ -3238,14 +3732,87 @@ function StationCard({
           </div>
           <div className="flex items-center gap-2 text-sm tabular-nums">
             <Clock className="h-3.5 w-3.5 text-muted-foreground" />
-            <span className="font-mono text-sm tabular-nums tracking-tight text-foreground">
-              {formatElapsed(station.startedAt, now)}
+            <span
+              className={cn(
+                "font-mono text-sm tabular-nums tracking-tight",
+                paused ? "text-amber-600 dark:text-amber-400" : "text-foreground",
+              )}
+            >
+              {formatElapsed(effectiveStart(station, now), now)}
             </span>
+            {paused && (
+              <span className="animate-pulse text-xs font-medium text-amber-600 dark:text-amber-400">
+                (Paused)
+              </span>
+            )}
           </div>
+          {playerCount > 1 && (
+            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Users className="h-3.5 w-3.5" />
+              <span>Players: {playerCount}</span>
+            </div>
+          )}
           <div className="pt-1">
             <span className="inline-flex rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
               {station.billing}
             </span>
+          </div>
+
+          <div className="flex items-center gap-1.5 pt-1">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.95 }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (paused) onResume?.();
+                    else onPause?.();
+                  }}
+                  className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-background/60 px-2.5 py-1 text-xs font-medium text-foreground/80 ring-1 ring-border transition-colors hover:bg-background"
+                >
+                  {paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+                  {paused ? "Resume" : "Pause"}
+                </motion.button>
+              </TooltipTrigger>
+              <TooltipContent>{paused ? "Resume session" : "Pause session"}</TooltipContent>
+            </Tooltip>
+
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.95 }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onAddItem?.();
+                  }}
+                  className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-background/60 px-2.5 py-1 text-xs font-medium text-foreground/80 ring-1 ring-border transition-colors hover:bg-background"
+                >
+                  <UtensilsCrossed className="h-3.5 w-3.5" />
+                  Add
+                </motion.button>
+              </TooltipTrigger>
+              <TooltipContent>Add F&B items to this tab</TooltipContent>
+            </Tooltip>
+
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <motion.button
+                  type="button"
+                  aria-label="Add players"
+                  whileTap={{ scale: 0.95 }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onAddPlayers?.();
+                  }}
+                  className="inline-flex min-h-8 items-center justify-center rounded-full bg-background/60 px-2.5 py-1 text-foreground/80 ring-1 ring-border transition-colors hover:bg-background"
+                >
+                  <UserPlus className="h-3.5 w-3.5" />
+                </motion.button>
+              </TooltipTrigger>
+              <TooltipContent>Add players</TooltipContent>
+            </Tooltip>
           </div>
           <Button
             variant="outline"
