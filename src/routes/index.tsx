@@ -1465,6 +1465,15 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
           })()}
         </DialogContent>
       </Dialog>
+
+      <Dialog open={!!activeInvoice} onOpenChange={(o) => !o && setActiveInvoice(null)}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto p-0 sm:max-w-md">
+          {activeInvoice && (
+            <InvoiceReceipt invoice={activeInvoice} onClose={() => setActiveInvoice(null)} />
+          )}
+        </DialogContent>
+      </Dialog>
+
       </div>
     </TooltipProvider>
   );
