@@ -832,6 +832,10 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [sessionPlayers, setSessionPlayers] = useState<Record<string, Player[]>>({});
   const [addItemsFor, setAddItemsFor] = useState<string | null>(null);
   const [playersFor, setPlayersFor] = useState<string | null>(null);
+  const [activeInvoice, setActiveInvoice] = useState<InvoiceRecord | null>(null);
+  const invoiceSeq = useRef(42);
+  const nextInvoiceNumber = () =>
+    `INV-${String(invoiceSeq.current++).padStart(4, "0")}`;
 
   // Load stations from Supabase; fall back to mock data on any failure.
   useEffect(() => {
@@ -1119,7 +1123,24 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     toast.success(`Session ended. ₹${amount} collected via ${method}`, {
       description: `${stationName} is now available.`,
     });
+
+    // Invoice generation is additive: billing already completed above.
+    const sessionId = sessionIds.current[stationId] ?? stationId;
+    const local = buildLocalInvoice(
+      billed,
+      amount,
+      method,
+      cafeProfile,
+      nextInvoiceNumber(),
+    );
+    generateInvoice(sessionId)
+      .then((result) => setActiveInvoice(normalizeInvoice(result, local)))
+      .catch((err) => {
+        console.warn("[Supabase] Invoice generation failed:", err?.message);
+        setActiveInvoice(local);
+      });
   };
+
 
 
 
