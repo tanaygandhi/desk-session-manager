@@ -4980,3 +4980,330 @@ function OnboardingWizard({ onDone }: { onDone: () => void }) {
     </div>
   );
 }
+
+/* ── Invoice generation, receipt, and history ─────────────────────────── */
+
+/** Build a receipt locally when the backend is unreachable. */
+function buildLocalInvoice(
+  station: Station | undefined,
+  amount: number,
+  method: string,
+  profile: CafeProfile,
+  invoiceNumber: string,
+): InvoiceRecord {
+  const now = Date.now();
+  const adjustedStart = station?.startedAt ? effectiveStart(station, now) : undefined;
+  const minutes = adjustedStart ? Math.max(0, Math.round((now - adjustedStart) / 60000)) : 0;
+  const timeCharge = station ? calcCharge(station.billing, adjustedStart, now) : 0;
+  const lines: InvoiceLine[] = [];
+  if (station?.billing) {
+    lines.push({
+      label: station.billing,
+      detail: `${station.name} · ${minutes} min`,
+      amount: timeCharge,
+    });
+  }
+  for (const item of station?.fnb ?? []) {
+    lines.push({ label: item.name, qty: item.qty, amount: item.price });
+  }
+  const subtotal = lines.reduce((sum, l) => sum + l.amount, 0);
+  const total = Math.max(0, amount);
+  const discount = Math.max(0, subtotal - total);
+  const rate = Number(profile.taxRate) || 0;
+  const tax = rate > 0 ? total - total / (1 + rate / 100) : 0;
+  return {
+    id: `local-${now}`,
+    invoice_number: invoiceNumber,
+    business_name: profile.businessName || "Demo Cafe",
+    business_address: profile.address,
+    business_phone: profile.contactPhone,
+    gstin: undefined,
+    customer_name: station?.customer || "Walk-in",
+    issued_at: new Date(now).toISOString(),
+    station_label: station ? `${station.name} — ${minutes} min` : undefined,
+    lines,
+    subtotal,
+    discount,
+    tax,
+    tax_label: `${profile.taxLabel || "Tax"} (${rate}%)`,
+    total,
+    payment_method: method,
+    status: total === 0 ? "issued" : "paid",
+  };
+}
+
+function InvoiceReceipt({
+  invoice,
+  onClose,
+}: {
+  invoice: InvoiceRecord;
+  onClose: () => void;
+}) {
+  const issued = new Date(invoice.issued_at);
+
+  const handleShare = async () => {
+    const text = invoiceToText(invoice);
+    try {
+      if (typeof navigator !== "undefined" && navigator.share) {
+        await navigator.share({ title: invoice.invoice_number, text });
+        return;
+      }
+      await navigator.clipboard.writeText(text);
+      toast.success("Invoice copied to clipboard");
+    } catch {
+      toast.error("Could not share invoice");
+    }
+  };
+
+  return (
+    <motion.div
+      initial={{ y: 40, opacity: 0 }}
+      animate={{ y: 0, opacity: 1 }}
+      transition={{ type: "spring", stiffness: 320, damping: 28 }}
+    >
+      <DialogHeader className="sr-only">
+        <DialogTitle>Invoice {invoice.invoice_number}</DialogTitle>
+      </DialogHeader>
+
+      <div className="byob-receipt m-4 rounded-xl bg-white p-5 text-neutral-900 shadow-sm">
+        <div className="text-center">
+          <div className="text-lg font-semibold tracking-tight">{invoice.business_name}</div>
+          {invoice.business_address && (
+            <div className="mt-0.5 text-[11px] text-neutral-500">{invoice.business_address}</div>
+          )}
+          {invoice.gstin && (
+            <div className="text-[11px] text-neutral-500">GSTIN: {invoice.gstin}</div>
+          )}
+          {invoice.business_phone && (
+            <div className="text-[11px] text-neutral-500">Phone: {invoice.business_phone}</div>
+          )}
+        </div>
+
+        <div className="my-3 border-t border-dashed border-neutral-300" />
+
+        <div className="space-y-0.5 text-xs">
+          <div className="font-semibold">INVOICE: {invoice.invoice_number}</div>
+          <div className="text-neutral-600">
+            Date: {issued.toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })},{" "}
+            {issued.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+          </div>
+          <div className="text-neutral-600">Customer: {invoice.customer_name}</div>
+        </div>
+
+        <div className="my-3 border-t border-dashed border-neutral-300" />
+
+        <div className="space-y-2">
+          {invoice.lines.length === 0 && (
+            <div className="text-xs text-neutral-500">No line items.</div>
+          )}
+          {invoice.lines.map((line, i) => (
+            <div key={i} className="flex items-start justify-between gap-3 text-xs">
+              <div className="min-w-0">
+                <div className="truncate font-medium">
+                  {line.label}
+                  {line.qty && line.qty > 1 ? ` x${line.qty}` : ""}
+                </div>
+                {line.detail && <div className="text-[11px] text-neutral-500">{line.detail}</div>}
+              </div>
+              <div className="shrink-0 font-mono tabular-nums">{money(line.amount)}</div>
+            </div>
+          ))}
+        </div>
+
+        <div className="my-3 border-t border-dashed border-neutral-300" />
+
+        <div className="space-y-1 text-xs">
+          <div className="flex justify-between">
+            <span className="text-neutral-600">Subtotal</span>
+            <span className="font-mono tabular-nums">{money(invoice.subtotal)}</span>
+          </div>
+          {invoice.discount > 0 && (
+            <div className="flex justify-between">
+              <span className="text-neutral-600">Discount</span>
+              <span className="font-mono tabular-nums">-{money(invoice.discount)}</span>
+            </div>
+          )}
+          <div className="flex justify-between">
+            <span className="text-neutral-600">{invoice.tax_label}</span>
+            <span className="font-mono tabular-nums">{money(invoice.tax)}</span>
+          </div>
+        </div>
+
+        <div className="my-3 border-t border-dashed border-neutral-300" />
+
+        <div className="flex items-center justify-between">
+          <span className="text-sm font-bold">TOTAL</span>
+          <span className="font-mono text-lg font-bold tabular-nums">{money(invoice.total)}</span>
+        </div>
+
+        <div className="my-3 border-t border-dashed border-neutral-300" />
+
+        <div className="flex items-center justify-between text-xs">
+          <span className="text-neutral-600">Paid via: {invoice.payment_method}</span>
+          <span
+            className={cn(
+              "rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase",
+              invoice.status === "paid"
+                ? "bg-emerald-100 text-emerald-800"
+                : invoice.status === "issued"
+                  ? "bg-amber-100 text-amber-900"
+                  : "bg-red-100 text-red-800",
+            )}
+          >
+            {invoice.status}
+          </span>
+        </div>
+      </div>
+
+      <div className="byob-no-print flex gap-2 px-4 pb-4">
+        <Button
+          variant="outline"
+          className="flex-1"
+          onClick={() => typeof window !== "undefined" && window.print()}
+        >
+          <Printer className="mr-2 h-4 w-4" /> Print
+        </Button>
+        <Button variant="outline" className="flex-1" onClick={handleShare}>
+          <Share2 className="mr-2 h-4 w-4" /> Share
+        </Button>
+        <Button className="flex-1" onClick={onClose}>
+          Close
+        </Button>
+      </div>
+    </motion.div>
+  );
+}
+
+function invoiceDayLabel(iso: string): string {
+  const d = new Date(iso);
+  const today = new Date();
+  const yesterday = new Date(today.getTime() - 24 * 60 * 60 * 1000);
+  const same = (a: Date, b: Date) => a.toDateString() === b.toDateString();
+  if (same(d, today)) return "Today";
+  if (same(d, yesterday)) return "Yesterday";
+  return d.toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
+}
+
+function InvoicesView({ onOpen }: { onOpen: (invoice: InvoiceRecord) => void }) {
+  const [invoiceList, setInvoiceList] = useState<InvoiceRecord[]>(MOCK_INVOICES);
+  const [query, setQuery] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    listInvoices(100)
+      .then((rows) => {
+        if (cancelled || !rows || (rows as any[]).length === 0) return;
+        setInvoiceList(
+          (rows as any[]).map((r, i) => normalizeInvoice(r, { ...MOCK_INVOICES[0], id: `remote-${i}` })),
+        );
+      })
+      .catch((err) => {
+        console.warn("[Supabase] Invoice fetch failed, using mock data:", err?.message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return invoiceList;
+    return invoiceList.filter(
+      (inv) =>
+        inv.invoice_number.toLowerCase().includes(q) ||
+        inv.customer_name.toLowerCase().includes(q),
+    );
+  }, [invoiceList, query]);
+
+  const groups = useMemo(() => {
+    const map = new Map<string, InvoiceRecord[]>();
+    for (const inv of filtered) {
+      const key = invoiceDayLabel(inv.issued_at);
+      map.set(key, [...(map.get(key) ?? []), inv]);
+    }
+    return Array.from(map.entries());
+  }, [filtered]);
+
+  const revenue = filtered
+    .filter((i) => i.status !== "void")
+    .reduce((sum, i) => sum + i.total, 0);
+  const avg = filtered.length > 0 ? revenue / filtered.length : 0;
+
+  return (
+    <>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Invoices</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Billing history and receipts from completed sessions
+          </p>
+        </div>
+        <div className="relative w-full sm:w-64">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search invoice or customer"
+            className="pl-9"
+          />
+        </div>
+      </div>
+
+      <Card className="overflow-hidden">
+        <CardContent className="p-0">
+          {groups.length === 0 ? (
+            <div className="py-12 text-center text-sm text-muted-foreground">
+              No invoices match this search.
+            </div>
+          ) : (
+            groups.map(([label, rows]) => (
+              <div key={label}>
+                <div className="border-b border-border/60 bg-muted/40 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  {label}
+                </div>
+                {rows.map((inv) => (
+                  <button
+                    key={inv.id}
+                    type="button"
+                    onClick={() => onOpen(inv)}
+                    className="flex w-full items-center gap-3 border-b border-border/40 px-4 py-3 text-left text-sm transition-colors hover:bg-accent/40"
+                  >
+                    <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    <span className="w-20 shrink-0 font-mono text-xs">{inv.invoice_number}</span>
+                    <span className="min-w-0 flex-1 truncate">{inv.customer_name}</span>
+                    <span className="hidden w-16 shrink-0 text-xs text-muted-foreground sm:block">
+                      {inv.payment_method}
+                    </span>
+                    <span
+                      className={cn(
+                        "hidden shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium capitalize sm:block",
+                        invoiceStatusClass(inv.status),
+                      )}
+                    >
+                      {inv.status}
+                    </span>
+                    <span className="w-20 shrink-0 text-right font-mono tabular-nums">
+                      {money(inv.total)}
+                    </span>
+                    <span className="hidden w-16 shrink-0 text-right text-xs text-muted-foreground sm:block">
+                      {new Date(inv.issued_at).toLocaleTimeString([], {
+                        hour: "numeric",
+                        minute: "2-digit",
+                      })}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ))
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs text-muted-foreground">
+            <span>{filtered.length} invoices</span>
+            <span>
+              {money(revenue)} total · {money(avg)} avg
+            </span>
+          </div>
+        </CardContent>
+      </Card>
+    </>
+  );
+}
