@@ -56,6 +56,9 @@ import {
   Play,
   UtensilsCrossed,
   UserPlus,
+  Printer,
+  Share2,
+  FileText,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
