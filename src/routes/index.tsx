@@ -257,6 +257,219 @@ const PLACEHOLDER_TITLES: Record<Exclude<NavKey, "stations" | "settings" | "rewa
   staff: "Staff",
 };
 
+/* ── Invoices ─────────────────────────────────────────────────────────── */
+
+type InvoiceStatus = "paid" | "issued" | "void";
+
+interface InvoiceLine {
+  label: string;
+  detail?: string;
+  qty?: number;
+  amount: number;
+}
+
+interface InvoiceRecord {
+  id: string;
+  invoice_number: string;
+  business_name: string;
+  business_address?: string;
+  business_phone?: string;
+  gstin?: string;
+  customer_name: string;
+  issued_at: string; // ISO
+  station_label?: string;
+  lines: InvoiceLine[];
+  subtotal: number;
+  discount: number;
+  tax: number;
+  tax_label: string;
+  total: number;
+  payment_method: string;
+  status: InvoiceStatus;
+}
+
+const MOCK_INVOICES: InvoiceRecord[] = [
+  {
+    id: "inv-42",
+    invoice_number: "INV-0042",
+    business_name: "WAGMI Gaming Lounge",
+    business_address: "Unit 4, Linking Road, Bandra West, Mumbai 400050",
+    business_phone: "+91 98200 00000",
+    gstin: "27AABCT1234A1Z5",
+    customer_name: "Rahul M",
+    issued_at: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+    station_label: "PS5-1 — 90 min",
+    lines: [
+      { label: "Regular 60", detail: "PS5-1 · 90 min", amount: 120 },
+      { label: "Cold Coffee", qty: 1, amount: 80 },
+      { label: "Popcorn", qty: 2, amount: 120 },
+    ],
+    subtotal: 320,
+    discount: 20,
+    tax: 45.76,
+    tax_label: "GST (18%)",
+    total: 300,
+    payment_method: "UPI",
+    status: "paid",
+  },
+  {
+    id: "inv-41",
+    invoice_number: "INV-0041",
+    business_name: "WAGMI Gaming Lounge",
+    customer_name: "Walk-in",
+    issued_at: new Date(Date.now() - 5 * 60 * 60 * 1000).toISOString(),
+    station_label: "PC-2 — 60 min",
+    lines: [{ label: "Regular 60", detail: "PC-2 · 60 min", amount: 120 }],
+    subtotal: 120,
+    discount: 0,
+    tax: 18.31,
+    tax_label: "GST (18%)",
+    total: 120,
+    payment_method: "Cash",
+    status: "paid",
+  },
+  {
+    id: "inv-40",
+    invoice_number: "INV-0040",
+    business_name: "WAGMI Gaming Lounge",
+    customer_name: "Priya S",
+    issued_at: new Date(Date.now() - 9 * 60 * 60 * 1000).toISOString(),
+    station_label: "PS5-3 — 180 min",
+    lines: [
+      { label: "Regular 60", detail: "PS5-3 · 180 min", amount: 240 },
+      { label: "Maggi", qty: 2, amount: 100 },
+    ],
+    subtotal: 340,
+    discount: 0,
+    tax: 51.86,
+    tax_label: "GST (18%)",
+    total: 340,
+    payment_method: "Card",
+    status: "paid",
+  },
+  {
+    id: "inv-39",
+    invoice_number: "INV-0039",
+    business_name: "WAGMI Gaming Lounge",
+    customer_name: "Amit T",
+    issued_at: new Date(Date.now() - 28 * 60 * 60 * 1000).toISOString(),
+    station_label: "RIG-1 — 60 min",
+    lines: [{ label: "Rig 1 hr", detail: "RIG-1 · 60 min", amount: 200 }],
+    subtotal: 200,
+    discount: 0,
+    tax: 30.51,
+    tax_label: "GST (18%)",
+    total: 200,
+    payment_method: "UPI",
+    status: "paid",
+  },
+  {
+    id: "inv-38",
+    invoice_number: "INV-0038",
+    business_name: "WAGMI Gaming Lounge",
+    customer_name: "Walk-in",
+    issued_at: new Date(Date.now() - 31 * 60 * 60 * 1000).toISOString(),
+    station_label: "PC-5 — 30 min",
+    lines: [{ label: "Regular 30", detail: "PC-5 · 30 min", amount: 50 }],
+    subtotal: 50,
+    discount: 50,
+    tax: 0,
+    tax_label: "GST (18%)",
+    total: 0,
+    payment_method: "Free",
+    status: "void",
+  },
+  {
+    id: "inv-37",
+    invoice_number: "INV-0037",
+    business_name: "WAGMI Gaming Lounge",
+    customer_name: "Sneha D",
+    issued_at: new Date(Date.now() - 52 * 60 * 60 * 1000).toISOString(),
+    station_label: "PC-4 — 120 min",
+    lines: [
+      { label: "Regular 60", detail: "PC-4 · 120 min", amount: 120 },
+      { label: "Veg Sandwich", qty: 2, amount: 180 },
+    ],
+    subtotal: 300,
+    discount: 0,
+    tax: 45.76,
+    tax_label: "GST (18%)",
+    total: 300,
+    payment_method: "Cash",
+    status: "issued",
+  },
+];
+
+function money(n: number): string {
+  return `₹${n.toFixed(2)}`;
+}
+
+function invoiceStatusClass(status: InvoiceStatus): string {
+  if (status === "paid")
+    return "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300";
+  if (status === "issued")
+    return "bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-300";
+  return "bg-red-100 text-red-800 dark:bg-red-500/15 dark:text-red-300";
+}
+
+/** Map a Supabase invoice row/RPC payload onto the local receipt shape. */
+function normalizeInvoice(raw: any, fallback: InvoiceRecord): InvoiceRecord {
+  if (!raw) return fallback;
+  const row = Array.isArray(raw) ? raw[0] : raw;
+  if (!row || typeof row !== "object") return fallback;
+  const lines = Array.isArray(row.lines ?? row.line_items)
+    ? (row.lines ?? row.line_items).map((l: any) => ({
+        label: String(l.label ?? l.item_name ?? l.description ?? "Item"),
+        detail: l.detail ?? undefined,
+        qty: l.qty ?? l.quantity ?? undefined,
+        amount: Number(l.amount ?? l.line_total ?? 0),
+      }))
+    : fallback.lines;
+  return {
+    id: String(row.id ?? fallback.id),
+    invoice_number: String(row.invoice_number ?? fallback.invoice_number),
+    business_name: String(row.business_name ?? fallback.business_name),
+    business_address: row.business_address ?? fallback.business_address,
+    business_phone: row.business_phone ?? fallback.business_phone,
+    gstin: row.gstin ?? fallback.gstin,
+    customer_name: String(row.customer_name ?? fallback.customer_name),
+    issued_at: String(row.issued_at ?? fallback.issued_at),
+    station_label: row.station_label ?? fallback.station_label,
+    lines,
+    subtotal: Number(row.subtotal ?? fallback.subtotal),
+    discount: Number(row.discount ?? row.discount_amount ?? fallback.discount),
+    tax: Number(row.tax ?? row.tax_amount ?? fallback.tax),
+    tax_label: String(row.tax_label ?? fallback.tax_label),
+    total: Number(row.total ?? row.total_amount ?? fallback.total),
+    payment_method: String(row.payment_method ?? fallback.payment_method),
+    status: (String(row.status ?? fallback.status).toLowerCase() as InvoiceStatus) ?? "paid",
+  };
+}
+
+function invoiceToText(inv: InvoiceRecord): string {
+  const lines = inv.lines
+    .map((l) => `${l.label}${l.qty && l.qty > 1 ? ` x${l.qty}` : ""}  ${money(l.amount)}`)
+    .join("\n");
+  return [
+    inv.business_name,
+    `Invoice: ${inv.invoice_number}`,
+    `Date: ${new Date(inv.issued_at).toLocaleString()}`,
+    `Customer: ${inv.customer_name}`,
+    "",
+    lines,
+    "",
+    `Subtotal: ${money(inv.subtotal)}`,
+    inv.discount > 0 ? `Discount: -${money(inv.discount)}` : "",
+    `${inv.tax_label}: ${money(inv.tax)}`,
+    `TOTAL: ${money(inv.total)}`,
+    `Paid via: ${inv.payment_method}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+
+
 
 type BillingKey = "reg60" | "reg30" | "happy";
 type RigSlotKey = "30" | "60" | "90" | "120";
