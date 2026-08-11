@@ -197,3 +197,30 @@
   .byob-blob-b { animation: byob-blob-pulse-alt 10s ease-in-out infinite; }
 }
 
+
+/* Invoice receipt printing: show only the receipt, always on white paper. */
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+  .byob-receipt,
+  .byob-receipt * {
+    visibility: visible !important;
+  }
+  .byob-receipt {
+    position: absolute !important;
+    inset: 0 auto auto 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 16px !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #fff !important;
+    color: #111 !important;
+  }
+  .byob-no-print {
+    display: none !important;
+  }
+}
