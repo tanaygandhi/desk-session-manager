@@ -1376,10 +1376,15 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                   <MotionWrapper id="fnb">
                     <FnbQuickSalePanel stations={stations} onUpdateFnb={handleUpdateFnb} />
                   </MotionWrapper>
+                ) : activeNav === "sessions" ? (
+                  <MotionWrapper id="sessions">
+                    <InvoicesView onOpen={(inv) => setActiveInvoice(inv)} />
+                  </MotionWrapper>
                 ) : activeNav === "rewards" ? (
                   <MotionWrapper id="rewards">
                     <RewardsView />
                   </MotionWrapper>
+
                 ) : (
                   <MotionWrapper id={activeNav}>
                     <PlaceholderView title={PLACEHOLDER_TITLES[activeNav]} />
