@@ -3635,6 +3635,53 @@ function SessionDetails({
               />
             </div>
 
+            {customer && loyalty.enabled && (
+              <div className="space-y-2 rounded-lg border border-indigo-200 bg-indigo-50/60 p-3 text-sm dark:border-indigo-500/25 dark:bg-indigo-500/10">
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-1.5 font-medium">
+                    <Star className="h-3.5 w-3.5 text-indigo-500" />
+                    {customer.customer_name_enc}
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    {pointsBalance} pts available
+                  </span>
+                </div>
+                <div className="flex justify-between text-xs text-muted-foreground">
+                  <span>Points earned this visit</span>
+                  <span className="font-medium text-indigo-600 dark:text-indigo-300">
+                    +{pointsEarned} pts
+                    {plan && plan.points_multiplier !== 1
+                      ? ` (${plan.points_multiplier}x ${plan.name} bonus)`
+                      : ""}
+                  </span>
+                </div>
+                {pointsBalance >= loyalty.minRedeem && (
+                  <div className="space-y-2 border-t border-indigo-200/70 pt-2 dark:border-indigo-500/25">
+                    <label className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium">Redeem points</span>
+                      <Switch checked={redeemOn} onCheckedChange={setRedeemOn} />
+                    </label>
+                    {redeemOn && (
+                      <div className="flex items-center gap-2">
+                        <Input
+                          type="number"
+                          min={0}
+                          max={pointsBalance}
+                          inputMode="numeric"
+                          value={redeemPts}
+                          onChange={(e) => setRedeemPts(e.target.value)}
+                          className="h-8 w-28"
+                        />
+                        <span className="text-xs text-muted-foreground">
+                          = ₹{redeemValue} off
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="rounded-lg border border-border bg-muted/40 p-4">
               <div className="space-y-1.5 text-sm">
                 <div className="flex justify-between">
@@ -3645,6 +3692,22 @@ function SessionDetails({
                   <span className="text-muted-foreground">F&B charge</span>
                   <span className="tabular-nums">₹{fnbCharge}</span>
                 </div>
+                {memberDiscount > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">
+                      Member discount ({plan?.discount_percent}%)
+                    </span>
+                    <span className="tabular-nums">−₹{memberDiscount}</span>
+                  </div>
+                )}
+                {redeemValue > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">
+                      Points redeemed ({redeemPoints} pts)
+                    </span>
+                    <span className="tabular-nums">−₹{redeemValue}</span>
+                  </div>
+                )}
                 {discountValue > 0 && (
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Discount</span>
@@ -3668,12 +3731,18 @@ function SessionDetails({
             </Button>
             <Button
               size="lg"
-              onClick={() => onBill(finalAmount, method)}
+              onClick={() =>
+                onBill(finalAmount, method, {
+                  pointsEarned,
+                  pointsRedeemed: redeemPoints,
+                })
+              }
               className="bg-emerald-600 text-white hover:bg-emerald-700"
             >
               Confirm Payment — ₹{finalAmount}
             </Button>
           </DialogFooter>
+
         </div>
       )}
     </div>
