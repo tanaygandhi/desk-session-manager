@@ -605,6 +605,116 @@ function RouteRoot() {
 type DeviceType = "PS5" | "PC" | "Racing Rig";
 type Status = "Available" | "Occupied";
 
+/* ---------- Membership, loyalty & customers (additive) ---------- */
+
+interface CustomerRecord {
+  id: string;
+  customer_name_enc: string;
+  customer_phone_enc?: string | null;
+  total_sessions?: number;
+  total_spent?: number;
+  loyalty_points?: number;
+  last_visit?: string | null;
+  active_membership_id?: string | null;
+  plan_name?: string | null;
+}
+
+interface MembershipPlan {
+  id: string;
+  name: string;
+  price: number;
+  duration_days: number;
+  discount_percent: number;
+  points_multiplier: number;
+  free_hours_per_month: number;
+  fnb_discount_percent: number;
+}
+
+interface LoyaltySettings {
+  enabled: boolean;
+  pointsPerRupee: number;
+  pointValue: number;
+  minRedeem: number;
+}
+
+const DEFAULT_LOYALTY: LoyaltySettings = {
+  enabled: true,
+  pointsPerRupee: 1,
+  pointValue: 0.5,
+  minRedeem: 100,
+};
+
+const MOCK_CUSTOMERS: CustomerRecord[] = [
+  {
+    id: "c1",
+    customer_name_enc: "Rahul Sharma",
+    customer_phone_enc: "+91 98765 43210",
+    total_sessions: 12,
+    total_spent: 4500,
+    loyalty_points: 450,
+    last_visit: "2026-08-07",
+    active_membership_id: "p1",
+  },
+  {
+    id: "c2",
+    customer_name_enc: "Priya Patel",
+    customer_phone_enc: "+91 91234 56789",
+    total_sessions: 3,
+    total_spent: 900,
+    loyalty_points: 0,
+    last_visit: "2026-08-05",
+    active_membership_id: null,
+  },
+  {
+    id: "c3",
+    customer_name_enc: "Amit Kumar",
+    customer_phone_enc: "+91 99876 54321",
+    total_sessions: 8,
+    total_spent: 2100,
+    loyalty_points: 210,
+    last_visit: "2026-08-06",
+    active_membership_id: "p2",
+  },
+];
+
+const MOCK_PLANS: MembershipPlan[] = [
+  { id: "p1", name: "Gold", price: 999, duration_days: 30, discount_percent: 10, points_multiplier: 2, free_hours_per_month: 2, fnb_discount_percent: 5 },
+  { id: "p2", name: "Silver", price: 499, duration_days: 30, discount_percent: 5, points_multiplier: 1.5, free_hours_per_month: 0, fnb_discount_percent: 0 },
+  { id: "p3", name: "Basic", price: 199, duration_days: 30, discount_percent: 0, points_multiplier: 1, free_hours_per_month: 0, fnb_discount_percent: 0 },
+];
+
+/** Mask middle digits: "+91 98765 43210" -> "+91 987xx xx210". */
+function maskPhone(phone?: string | null) {
+  if (!phone) return "—";
+  const digits = phone.replace(/\D/g, "");
+  if (digits.length < 6) return phone;
+  const last = digits.slice(-3);
+  const head = digits.slice(0, digits.length - 3);
+  const shown = head.slice(0, Math.max(0, head.length - 4));
+  const pretty = shown.replace(/(\d{2})(\d+)/, "+$1 $2");
+  return `${pretty}xx xx${last}`.trim();
+}
+
+function planBadgeClass(planName?: string | null) {
+  const n = (planName ?? "").toLowerCase();
+  if (n.includes("platinum"))
+    return "bg-purple-100 text-purple-700 dark:bg-purple-500/15 dark:text-purple-300";
+  if (n.includes("gold"))
+    return "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300";
+  if (n.includes("silver"))
+    return "bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300";
+  if (n) return "bg-muted text-muted-foreground";
+  return "";
+}
+
+function planForCustomer(c: CustomerRecord | null, plans: MembershipPlan[]) {
+  if (!c) return null;
+  if (c.plan_name) return plans.find((p) => p.name === c.plan_name) ?? null;
+  if (!c.active_membership_id) return null;
+  return plans.find((p) => p.id === c.active_membership_id) ?? null;
+}
+
+
 interface FnbItem {
   name: string;
   qty: number;
