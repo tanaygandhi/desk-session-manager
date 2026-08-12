@@ -1796,7 +1796,63 @@ const REWARD_FEATURES = [
   { icon: Users, title: "Customer Details", desc: "Customer profiles, visit history, and preferences" },
 ];
 
-function RewardsView() {
+function RewardsView({
+  customers,
+  plans,
+  loyalty,
+  onSaveLoyalty,
+  onSavePlans,
+  onAssignPlan,
+}: {
+  customers: CustomerRecord[];
+  plans: MembershipPlan[];
+  loyalty: LoyaltySettings;
+  onSaveLoyalty: (next: LoyaltySettings) => void;
+  onSavePlans: (next: MembershipPlan[]) => void;
+  onAssignPlan: (customerId: string, planId: string | null) => void;
+}) {
+  const [tab, setTab] = useState("customers");
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<CustomerRecord | null>(null);
+  const [editing, setEditing] = useState<MembershipPlan | null>(null);
+  const [draft, setDraft] = useState<LoyaltySettings>(loyalty);
+
+  useEffect(() => setDraft(loyalty), [loyalty]);
+
+  const filtered = customers.filter((c) => {
+    const q = query.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      c.customer_name_enc.toLowerCase().includes(q) ||
+      (c.customer_phone_enc ?? "").replace(/\D/g, "").includes(q.replace(/\D/g, "") || "\u0000")
+    );
+  });
+
+  const blankPlan = (): MembershipPlan => ({
+    id: `plan-${Date.now()}`,
+    name: "",
+    price: 0,
+    duration_days: 30,
+    discount_percent: 0,
+    points_multiplier: 1,
+    free_hours_per_month: 0,
+    fnb_discount_percent: 0,
+  });
+
+  const savePlan = () => {
+    if (!editing) return;
+    if (!editing.name.trim()) {
+      toast.error("Plan name is required");
+      return;
+    }
+    const exists = plans.some((p) => p.id === editing.id);
+    onSavePlans(
+      exists ? plans.map((p) => (p.id === editing.id ? editing : p)) : [...plans, editing],
+    );
+    toast.success(`${editing.name} saved`);
+    setEditing(null);
+  };
+
   return (
     <div className="space-y-6">
       <div>
@@ -1804,57 +1860,336 @@ function RewardsView() {
           <span className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-100 dark:bg-indigo-500/15">
             <Star className="h-5 w-5 text-indigo-600 dark:text-indigo-300" />
           </span>
-          <h1 className="text-2xl font-semibold tracking-tight">Rewards Setup</h1>
-          <Badge className="rounded-full border-transparent bg-indigo-100 px-2.5 py-0.5 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300">
-            Coming Soon
-          </Badge>
+          <h1 className="text-2xl font-semibold tracking-tight">Rewards</h1>
         </div>
         <p className="mt-2 text-sm text-muted-foreground">
           Memberships, loyalty points, and customer management
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {REWARD_FEATURES.map((f) => {
-          const Icon = f.icon;
-          return (
-            <Card key={f.title} className="border-dashed opacity-75 shadow-none">
-              <CardContent className="flex items-start gap-3 p-5">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted">
-                  <Icon className="h-4 w-4 text-muted-foreground" />
-                </span>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-medium">{f.title}</h3>
-                    <Badge variant="secondary" className="rounded-full px-2 py-0 text-[10px]">
-                      Soon
-                    </Badge>
-                  </div>
-                  <p className="mt-1 text-sm text-muted-foreground">{f.desc}</p>
-                </div>
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList className="w-full justify-start overflow-x-auto sm:w-auto">
+          <TabsTrigger value="customers">Customers</TabsTrigger>
+          <TabsTrigger value="plans">Membership Plans</TabsTrigger>
+          <TabsTrigger value="loyalty">Loyalty</TabsTrigger>
+        </TabsList>
+
+        {/* ---- Customers ---- */}
+        <TabsContent value="customers" className="mt-5 space-y-4">
+          <div className="relative max-w-sm">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search by name or phone"
+              className="pl-9"
+            />
+          </div>
+
+          {filtered.length === 0 ? (
+            <Card className="border-dashed">
+              <CardContent className="p-8 text-center text-sm text-muted-foreground">
+                No customers found.
               </CardContent>
             </Card>
-          );
-        })}
-      </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {filtered.map((c) => {
+                const plan = planForCustomer(c, plans);
+                return (
+                  <Card
+                    key={c.id}
+                    onClick={() => setSelected(c)}
+                    className="cursor-pointer transition-all hover:-translate-y-0.5 hover:shadow-md"
+                  >
+                    <CardContent className="space-y-2 p-4">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="truncate text-sm font-semibold">
+                            {c.customer_name_enc}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            {maskPhone(c.customer_phone_enc)}
+                          </div>
+                        </div>
+                        {plan && (
+                          <Badge
+                            className={cn(
+                              "rounded-full border-transparent px-2 py-0.5 text-[11px] font-medium",
+                              planBadgeClass(plan.name),
+                            )}
+                          >
+                            {plan.name}
+                          </Badge>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                        <span>{c.total_sessions ?? 0} visits</span>
+                        <span>₹{c.total_spent ?? 0} spent</span>
+                        <span className="font-medium text-indigo-600 dark:text-indigo-300">
+                          {c.loyalty_points ?? 0} pts
+                        </span>
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
 
-      <Card className="border-dashed">
-        <CardContent className="flex flex-col items-center p-8 text-center">
-          <Star className="h-6 w-6 text-indigo-500" />
-          <h3 className="mt-3 text-base font-semibold">Reward your regulars</h3>
-          <p className="mt-1 max-w-md text-sm text-muted-foreground">
-            Turn one-time visitors into loyal members with points, tiers, and perks — all managed
-            from one place.
-          </p>
-          <Button
-            variant="outline"
-            className="mt-4"
-            onClick={() => toast.success("We'll notify you when Rewards launches")}
-          >
-            Notify me
-          </Button>
-        </CardContent>
-      </Card>
+          <Dialog open={!!selected} onOpenChange={(o) => !o && setSelected(null)}>
+            <DialogContent className="sm:max-w-lg">
+              {selected && (
+                <>
+                  <DialogHeader>
+                    <DialogTitle>{selected.customer_name_enc}</DialogTitle>
+                  </DialogHeader>
+                  <div className="space-y-4 py-1">
+                    <div className="grid grid-cols-2 gap-3 text-sm">
+                      {[
+                        ["Phone", maskPhone(selected.customer_phone_enc)],
+                        ["Last visit", selected.last_visit ?? "—"],
+                        ["Total visits", String(selected.total_sessions ?? 0)],
+                        ["Total spent", `₹${selected.total_spent ?? 0}`],
+                        ["Loyalty points", `${selected.loyalty_points ?? 0} pts`],
+                        [
+                          "Points value",
+                          `₹${Math.round((selected.loyalty_points ?? 0) * loyalty.pointValue)}`,
+                        ],
+                      ].map(([k, v]) => (
+                        <div key={k} className="rounded-lg border border-border bg-muted/40 p-3">
+                          <div className="text-xs uppercase tracking-wider text-muted-foreground">
+                            {k}
+                          </div>
+                          <div className="mt-0.5 font-medium tabular-nums">{v}</div>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label>Membership plan</Label>
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          size="sm"
+                          variant={selected.active_membership_id ? "outline" : "default"}
+                          onClick={() => {
+                            onAssignPlan(selected.id, null);
+                            setSelected({
+                              ...selected,
+                              active_membership_id: null,
+                              plan_name: null,
+                            });
+                          }}
+                        >
+                          None
+                        </Button>
+                        {plans.map((p) => (
+                          <Button
+                            key={p.id}
+                            size="sm"
+                            variant={selected.plan_name === p.name ? "default" : "outline"}
+                            onClick={() => {
+                              onAssignPlan(selected.id, p.id);
+                              setSelected({
+                                ...selected,
+                                active_membership_id: p.id,
+                                plan_name: p.name,
+                              });
+                              toast.success(`${p.name} assigned to ${selected.customer_name_enc}`);
+                            }}
+                          >
+                            {p.name}
+                          </Button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                  <DialogFooter>
+                    <Button variant="outline" onClick={() => setSelected(null)}>
+                      Close
+                    </Button>
+                  </DialogFooter>
+                </>
+              )}
+            </DialogContent>
+          </Dialog>
+        </TabsContent>
+
+        {/* ---- Membership plans ---- */}
+        <TabsContent value="plans" className="mt-5 space-y-4">
+          <div className="flex justify-end">
+            <Button size="sm" onClick={() => setEditing(blankPlan())}>
+              <Plus className="mr-1 h-4 w-4" />
+              New plan
+            </Button>
+          </div>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {plans.map((p) => (
+              <Card key={p.id}>
+                <CardContent className="space-y-3 p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge
+                      className={cn(
+                        "rounded-full border-transparent px-2.5 py-0.5 text-[11px] font-medium",
+                        planBadgeClass(p.name),
+                      )}
+                    >
+                      {p.name}
+                    </Badge>
+                    <span className="text-lg font-semibold tabular-nums">₹{p.price}</span>
+                  </div>
+                  <ul className="space-y-1 text-xs text-muted-foreground">
+                    <li>{p.duration_days} days validity</li>
+                    <li>{p.discount_percent}% session discount</li>
+                    <li>{p.points_multiplier}x loyalty points</li>
+                    <li>{p.free_hours_per_month}h free per month</li>
+                    <li>{p.fnb_discount_percent}% F&B discount</li>
+                  </ul>
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="flex-1"
+                      onClick={() => setEditing(p)}
+                    >
+                      Edit
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-destructive"
+                      onClick={() => {
+                        onSavePlans(plans.filter((x) => x.id !== p.id));
+                        toast.success(`${p.name} removed`);
+                      }}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+
+          <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
+            <DialogContent className="sm:max-w-md">
+              {editing && (
+                <>
+                  <DialogHeader>
+                    <DialogTitle>
+                      {plans.some((p) => p.id === editing.id) ? "Edit plan" : "New plan"}
+                    </DialogTitle>
+                  </DialogHeader>
+                  <div className="grid grid-cols-2 gap-3 py-1">
+                    <div className="col-span-2 space-y-1.5">
+                      <Label>Plan name</Label>
+                      <Input
+                        value={editing.name}
+                        onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+                        placeholder="e.g. Gold"
+                      />
+                    </div>
+                    {(
+                      [
+                        ["price", "Price ₹"],
+                        ["duration_days", "Duration (days)"],
+                        ["discount_percent", "Session discount %"],
+                        ["points_multiplier", "Points multiplier"],
+                        ["free_hours_per_month", "Free hours / month"],
+                        ["fnb_discount_percent", "F&B discount %"],
+                      ] as const
+                    ).map(([key, label]) => (
+                      <div key={key} className="space-y-1.5">
+                        <Label>{label}</Label>
+                        <Input
+                          type="number"
+                          min={0}
+                          step={key === "points_multiplier" ? 0.5 : 1}
+                          value={editing[key]}
+                          onChange={(e) =>
+                            setEditing({ ...editing, [key]: Number(e.target.value) || 0 })
+                          }
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  <DialogFooter className="gap-2">
+                    <Button variant="outline" onClick={() => setEditing(null)}>
+                      Cancel
+                    </Button>
+                    <Button onClick={savePlan}>Save plan</Button>
+                  </DialogFooter>
+                </>
+              )}
+            </DialogContent>
+          </Dialog>
+        </TabsContent>
+
+        {/* ---- Loyalty settings ---- */}
+        <TabsContent value="loyalty" className="mt-5">
+          <Card>
+            <CardContent className="space-y-5 p-5">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-sm font-medium">Loyalty program</div>
+                  <p className="text-xs text-muted-foreground">
+                    Customers earn points on every paid session
+                  </p>
+                </div>
+                <Switch
+                  checked={draft.enabled}
+                  onCheckedChange={(v) => setDraft({ ...draft, enabled: v })}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                {(
+                  [
+                    ["pointsPerRupee", "Points per ₹1 spent", 0.1],
+                    ["pointValue", "₹ value per point", 0.1],
+                    ["minRedeem", "Min points to redeem", 10],
+                  ] as const
+                ).map(([key, label, step]) => (
+                  <div key={key} className="space-y-1.5">
+                    <Label>{label}</Label>
+                    <Input
+                      type="number"
+                      min={0}
+                      step={step}
+                      value={draft[key]}
+                      onChange={(e) => setDraft({ ...draft, [key]: Number(e.target.value) || 0 })}
+                    />
+                  </div>
+                ))}
+              </div>
+
+              <div className="rounded-lg border border-border bg-muted/40 p-4 text-sm">
+                <div className="text-xs uppercase tracking-wider text-muted-foreground">
+                  Example
+                </div>
+                <p className="mt-1 text-muted-foreground">
+                  A ₹500 bill earns{" "}
+                  <span className="font-medium text-foreground">
+                    {Math.floor(500 * draft.pointsPerRupee)} pts
+                  </span>{" "}
+                  (worth ₹
+                  {Math.round(500 * draft.pointsPerRupee * draft.pointValue)}). Gold members earn 2x.
+                </p>
+              </div>
+
+              <div className="flex justify-end">
+                <Button
+                  onClick={() => {
+                    onSaveLoyalty(draft);
+                    toast.success("Loyalty settings saved");
+                  }}
+                >
+                  Save settings
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
