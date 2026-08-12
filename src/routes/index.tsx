@@ -1523,6 +1523,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               station={selected}
               onCancel={() => setSelected(null)}
               onStart={handleStart}
+              plans={plans}
             />
           ) : selected ? (
             <SessionDetails
@@ -1534,15 +1535,19 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               onClose={() => setSelected(null)}
               onUpdateFnb={(items) => handleUpdateFnb(selected.id, items)}
               fnbUsed={usedStock(stations)}
+              customer={sessionCustomers[selected.id] ?? null}
+              plan={planForCustomer(sessionCustomers[selected.id] ?? null, plans)}
+              loyalty={loyalty}
               onCancelSession={() => {
                 handleEnd(selected.id, selected.name);
                 setSelected(null);
               }}
-              onBill={(amount, method) => {
-                handleBill(selected.id, selected.name, amount, method);
+              onBill={(amount, method, meta) => {
+                handleBill(selected.id, selected.name, amount, method, meta);
                 setSelected(null);
               }}
             />
+
           ) : null}
         </DialogContent>
         </Dialog>
