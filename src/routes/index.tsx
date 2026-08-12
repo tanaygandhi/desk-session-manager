@@ -3261,6 +3261,9 @@ function SessionDetails({
   fnbUsed,
   onCancelSession,
   onBill,
+  customer = null,
+  plan = null,
+  loyalty = DEFAULT_LOYALTY,
 }: {
   station: Station;
   now: number;
@@ -3270,12 +3273,22 @@ function SessionDetails({
   onUpdateFnb: (items: FnbItem[]) => void;
   fnbUsed: Record<string, number>;
   onCancelSession: () => void;
-  onBill: (amount: number, method: PayMethod) => void;
+  onBill: (
+    amount: number,
+    method: PayMethod,
+    meta?: { pointsEarned: number; pointsRedeemed: number },
+  ) => void;
+  customer?: CustomerRecord | null;
+  plan?: MembershipPlan | null;
+  loyalty?: LoyaltySettings;
 }) {
   const [view, setView] = useState<"details" | "bill">("details");
   const [method, setMethod] = useState<PayMethod>("Cash");
   const [discount, setDiscount] = useState("0");
   const [addItem, setAddItem] = useState("");
+  const [redeemOn, setRedeemOn] = useState(false);
+  const [redeemPts, setRedeemPts] = useState("100");
+
 
   const items = station.fnb ?? [];
 
