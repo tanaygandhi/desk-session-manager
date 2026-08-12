@@ -134,6 +134,13 @@ import { listStations } from "@/services/stations";
 import { startSession, stopSession } from "@/services/sessions";
 import { listRateCards } from "@/services/rate-cards";
 import { generateInvoice, listInvoices } from "@/services/invoices";
+import { searchCustomerByPhone, listCustomers, createCustomer } from "@/services/customers";
+import {
+  listMembershipPlans,
+  assignMembership,
+  awardPoints,
+  redeemPoints as redeemPointsApi,
+} from "@/services/membership";
 import { initPostHog, track, identify, resetAnalytics } from "../lib/posthog";
 
 initPostHog();
@@ -605,6 +612,116 @@ function RouteRoot() {
 type DeviceType = "PS5" | "PC" | "Racing Rig";
 type Status = "Available" | "Occupied";
 
+/* ---------- Membership, loyalty & customers (additive) ---------- */
+
+interface CustomerRecord {
+  id: string;
+  customer_name_enc: string;
+  customer_phone_enc?: string | null;
+  total_sessions?: number;
+  total_spent?: number;
+  loyalty_points?: number;
+  last_visit?: string | null;
+  active_membership_id?: string | null;
+  plan_name?: string | null;
+}
+
+interface MembershipPlan {
+  id: string;
+  name: string;
+  price: number;
+  duration_days: number;
+  discount_percent: number;
+  points_multiplier: number;
+  free_hours_per_month: number;
+  fnb_discount_percent: number;
+}
+
+interface LoyaltySettings {
+  enabled: boolean;
+  pointsPerRupee: number;
+  pointValue: number;
+  minRedeem: number;
+}
+
+const DEFAULT_LOYALTY: LoyaltySettings = {
+  enabled: true,
+  pointsPerRupee: 1,
+  pointValue: 0.5,
+  minRedeem: 100,
+};
+
+const MOCK_CUSTOMERS: CustomerRecord[] = [
+  {
+    id: "c1",
+    customer_name_enc: "Rahul Sharma",
+    customer_phone_enc: "+91 98765 43210",
+    total_sessions: 12,
+    total_spent: 4500,
+    loyalty_points: 450,
+    last_visit: "2026-08-07",
+    active_membership_id: "p1",
+  },
+  {
+    id: "c2",
+    customer_name_enc: "Priya Patel",
+    customer_phone_enc: "+91 91234 56789",
+    total_sessions: 3,
+    total_spent: 900,
+    loyalty_points: 0,
+    last_visit: "2026-08-05",
+    active_membership_id: null,
+  },
+  {
+    id: "c3",
+    customer_name_enc: "Amit Kumar",
+    customer_phone_enc: "+91 99876 54321",
+    total_sessions: 8,
+    total_spent: 2100,
+    loyalty_points: 210,
+    last_visit: "2026-08-06",
+    active_membership_id: "p2",
+  },
+];
+
+const MOCK_PLANS: MembershipPlan[] = [
+  { id: "p1", name: "Gold", price: 999, duration_days: 30, discount_percent: 10, points_multiplier: 2, free_hours_per_month: 2, fnb_discount_percent: 5 },
+  { id: "p2", name: "Silver", price: 499, duration_days: 30, discount_percent: 5, points_multiplier: 1.5, free_hours_per_month: 0, fnb_discount_percent: 0 },
+  { id: "p3", name: "Basic", price: 199, duration_days: 30, discount_percent: 0, points_multiplier: 1, free_hours_per_month: 0, fnb_discount_percent: 0 },
+];
+
+/** Mask middle digits: "+91 98765 43210" -> "+91 987xx xx210". */
+function maskPhone(phone?: string | null) {
+  if (!phone) return "—";
+  const digits = phone.replace(/\D/g, "");
+  if (digits.length < 6) return phone;
+  const last = digits.slice(-3);
+  const head = digits.slice(0, digits.length - 3);
+  const shown = head.slice(0, Math.max(0, head.length - 4));
+  const pretty = shown.replace(/(\d{2})(\d+)/, "+$1 $2");
+  return `${pretty}xx xx${last}`.trim();
+}
+
+function planBadgeClass(planName?: string | null) {
+  const n = (planName ?? "").toLowerCase();
+  if (n.includes("platinum"))
+    return "bg-purple-100 text-purple-700 dark:bg-purple-500/15 dark:text-purple-300";
+  if (n.includes("gold"))
+    return "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300";
+  if (n.includes("silver"))
+    return "bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300";
+  if (n) return "bg-muted text-muted-foreground";
+  return "";
+}
+
+function planForCustomer(c: CustomerRecord | null, plans: MembershipPlan[]) {
+  if (!c) return null;
+  if (c.plan_name) return plans.find((p) => p.name === c.plan_name) ?? null;
+  if (!c.active_membership_id) return null;
+  return plans.find((p) => p.id === c.active_membership_id) ?? null;
+}
+
+
 interface FnbItem {
   name: string;
   qty: number;
@@ -894,6 +1011,28 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     };
   }, []);
 
+  /* ---- Customers, membership & loyalty ---- */
+  const [customers, setCustomers] = useState<CustomerRecord[]>(MOCK_CUSTOMERS);
+  const [plans, setPlans] = useState<MembershipPlan[]>(MOCK_PLANS);
+  const [loyalty, setLoyalty] = useState<LoyaltySettings>(DEFAULT_LOYALTY);
+  const [sessionCustomers, setSessionCustomers] = useState<Record<string, CustomerRecord>>({});
+
+  useEffect(() => {
+    listCustomers()
+      .then((rows: any) => {
+        if (Array.isArray(rows) && rows.length > 0) setCustomers(rows as CustomerRecord[]);
+      })
+      .catch((err) =>
+        console.warn("[Supabase] Customer fetch failed, using mock data:", err?.message),
+      );
+    listMembershipPlans()
+      .then((rows: any) => {
+        if (Array.isArray(rows) && rows.length > 0) setPlans(rows as MembershipPlan[]);
+      })
+      .catch((err) =>
+        console.warn("[Supabase] Plan fetch failed, using mock data:", err?.message),
+      );
+  }, []);
 
 
   const navItems = useMemo<NavItem[]>(() => {
@@ -933,6 +1072,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     phone: string,
     billingLabel: string,
     stationName: string,
+    found?: CustomerRecord | null,
   ) => {
     // Persist to Supabase (non-blocking); local state is the source of truth for the UI.
     startSession({
@@ -948,6 +1088,30 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       .catch((err) => {
         console.warn("[Supabase] Session start failed, continuing with local state:", err?.message);
       });
+
+    // Link the session to a known customer, or create a lightweight local profile.
+    let linked: CustomerRecord | null = found ?? null;
+    if (!linked && phone.replace(/\D/g, "").length >= 10) {
+      linked = {
+        id: `cust-${Date.now()}`,
+        customer_name_enc: customer,
+        customer_phone_enc: phone,
+        total_sessions: 0,
+        total_spent: 0,
+        loyalty_points: 0,
+        last_visit: "Just now",
+        active_membership_id: null,
+        plan_name: null,
+      };
+      setCustomers((prev) => [linked as CustomerRecord, ...prev]);
+      createCustomer(customer, phone).catch((err) =>
+        console.warn("[Supabase] Customer create failed:", err?.message),
+      );
+    }
+    if (linked) {
+      const l = linked;
+      setSessionCustomers((prev) => ({ ...prev, [stationId]: l }));
+    }
 
     setStations((prev) =>
       prev.map((s) =>
@@ -970,11 +1134,16 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       device_type: stations.find((s) => s.id === stationId)?.type,
       billing_type: billingLabel,
       customer_name: customer,
+      member_plan: planForCustomer(linked, plans)?.name ?? null,
     });
+    const memberPlan = planForCustomer(linked, plans);
     toast.success("Session started", {
-      description: `${stationName} · ${customer} · ${billingLabel}`,
+      description: `${stationName} · ${customer} · ${billingLabel}${
+        memberPlan ? ` · ${memberPlan.name} member` : ""
+      }`,
     });
   };
+
 
 
   const clearStation = (stationId: string) => {
@@ -1101,6 +1270,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     stationName: string,
     amount: number,
     method: string,
+    meta?: { pointsEarned: number; pointsRedeemed: number },
   ) => {
     const m = method.toLowerCase();
     const billed = stations.find((s) => s.id === stationId);
@@ -1113,16 +1283,58 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         : 0,
       amount,
       payment_method: method,
+      points_earned: meta?.pointsEarned ?? 0,
+      points_redeemed: meta?.pointsRedeemed ?? 0,
     });
     remoteStop(
       stationId,
       m === "cash" || m === "upi" || m === "card" || m === "free" ? (m as any) : "other",
     );
+
+    // Loyalty: redeem first, then award earned points for this visit.
+    const cust = sessionCustomers[stationId];
+    if (cust) {
+      const earned = meta?.pointsEarned ?? 0;
+      const redeemed = meta?.pointsRedeemed ?? 0;
+      setCustomers((prev) =>
+        prev.map((c) =>
+          c.id === cust.id
+            ? {
+                ...c,
+                loyalty_points: Math.max(0, (c.loyalty_points ?? 0) - redeemed + earned),
+                total_sessions: (c.total_sessions ?? 0) + 1,
+                total_spent: (c.total_spent ?? 0) + amount,
+                last_visit: "Just now",
+              }
+            : c,
+        ),
+      );
+      if (redeemed > 0) {
+        redeemPointsApi(cust.id, redeemed).catch((err) =>
+          console.warn("[Supabase] Redeem points failed:", err?.message),
+        );
+      }
+      if (earned > 0) {
+        awardPoints(cust.id, earned, "session", sessionIds.current[stationId]).catch((err) =>
+          console.warn("[Supabase] Award points failed:", err?.message),
+        );
+      }
+      setSessionCustomers((prev) => {
+        const next = { ...prev };
+        delete next[stationId];
+        return next;
+      });
+    }
+
     setSessionPlayers((prev) => ({ ...prev, [stationId]: [] }));
     clearStation(stationId);
     toast.success(`Session ended. ₹${amount} collected via ${method}`, {
-      description: `${stationName} is now available.`,
+      description:
+        meta && meta.pointsEarned > 0
+          ? `${stationName} is now available · +${meta.pointsEarned} loyalty points`
+          : `${stationName} is now available.`,
     });
+
 
     // Invoice generation is additive: billing already completed above.
     const sessionId = sessionIds.current[stationId] ?? stationId;
@@ -1382,7 +1594,32 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                   </MotionWrapper>
                 ) : activeNav === "rewards" ? (
                   <MotionWrapper id="rewards">
-                    <RewardsView />
+                    <RewardsView
+                      customers={customers}
+                      plans={plans}
+                      loyalty={loyalty}
+                      onSaveLoyalty={setLoyalty}
+                      onSavePlans={setPlans}
+                      onAssignPlan={(customerId, planId) => {
+                        const plan = plans.find((p) => p.id === planId) ?? null;
+                        setCustomers((prev) =>
+                          prev.map((c) =>
+                            c.id === customerId
+                              ? {
+                                  ...c,
+                                  active_membership_id: planId,
+                                  plan_name: plan?.name ?? null,
+                                }
+                              : c,
+                          ),
+                        );
+                        if (planId) {
+                          assignMembership(customerId, planId).catch((err) =>
+                            console.warn("[Supabase] Membership assign failed:", err?.message),
+                          );
+                        }
+                      }}
+                    />
                   </MotionWrapper>
 
                 ) : (
@@ -1406,6 +1643,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               station={selected}
               onCancel={() => setSelected(null)}
               onStart={handleStart}
+              plans={plans}
             />
           ) : selected ? (
             <SessionDetails
@@ -1417,15 +1655,19 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               onClose={() => setSelected(null)}
               onUpdateFnb={(items) => handleUpdateFnb(selected.id, items)}
               fnbUsed={usedStock(stations)}
+              customer={sessionCustomers[selected.id] ?? null}
+              plan={planForCustomer(sessionCustomers[selected.id] ?? null, plans)}
+              loyalty={loyalty}
               onCancelSession={() => {
                 handleEnd(selected.id, selected.name);
                 setSelected(null);
               }}
-              onBill={(amount, method) => {
-                handleBill(selected.id, selected.name, amount, method);
+              onBill={(amount, method, meta) => {
+                handleBill(selected.id, selected.name, amount, method, meta);
                 setSelected(null);
               }}
             />
+
           ) : null}
         </DialogContent>
         </Dialog>
@@ -1679,7 +1921,63 @@ const REWARD_FEATURES = [
   { icon: Users, title: "Customer Details", desc: "Customer profiles, visit history, and preferences" },
 ];
 
-function RewardsView() {
+function RewardsView({
+  customers,
+  plans,
+  loyalty,
+  onSaveLoyalty,
+  onSavePlans,
+  onAssignPlan,
+}: {
+  customers: CustomerRecord[];
+  plans: MembershipPlan[];
+  loyalty: LoyaltySettings;
+  onSaveLoyalty: (next: LoyaltySettings) => void;
+  onSavePlans: (next: MembershipPlan[]) => void;
+  onAssignPlan: (customerId: string, planId: string | null) => void;
+}) {
+  const [tab, setTab] = useState("customers");
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<CustomerRecord | null>(null);
+  const [editing, setEditing] = useState<MembershipPlan | null>(null);
+  const [draft, setDraft] = useState<LoyaltySettings>(loyalty);
+
+  useEffect(() => setDraft(loyalty), [loyalty]);
+
+  const filtered = customers.filter((c) => {
+    const q = query.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      c.customer_name_enc.toLowerCase().includes(q) ||
+      (c.customer_phone_enc ?? "").replace(/\D/g, "").includes(q.replace(/\D/g, "") || "\u0000")
+    );
+  });
+
+  const blankPlan = (): MembershipPlan => ({
+    id: `plan-${Date.now()}`,
+    name: "",
+    price: 0,
+    duration_days: 30,
+    discount_percent: 0,
+    points_multiplier: 1,
+    free_hours_per_month: 0,
+    fnb_discount_percent: 0,
+  });
+
+  const savePlan = () => {
+    if (!editing) return;
+    if (!editing.name.trim()) {
+      toast.error("Plan name is required");
+      return;
+    }
+    const exists = plans.some((p) => p.id === editing.id);
+    onSavePlans(
+      exists ? plans.map((p) => (p.id === editing.id ? editing : p)) : [...plans, editing],
+    );
+    toast.success(`${editing.name} saved`);
+    setEditing(null);
+  };
+
   return (
     <div className="space-y-6">
       <div>
@@ -1687,57 +1985,336 @@ function RewardsView() {
           <span className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-100 dark:bg-indigo-500/15">
             <Star className="h-5 w-5 text-indigo-600 dark:text-indigo-300" />
           </span>
-          <h1 className="text-2xl font-semibold tracking-tight">Rewards Setup</h1>
-          <Badge className="rounded-full border-transparent bg-indigo-100 px-2.5 py-0.5 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300">
-            Coming Soon
-          </Badge>
+          <h1 className="text-2xl font-semibold tracking-tight">Rewards</h1>
         </div>
         <p className="mt-2 text-sm text-muted-foreground">
           Memberships, loyalty points, and customer management
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {REWARD_FEATURES.map((f) => {
-          const Icon = f.icon;
-          return (
-            <Card key={f.title} className="border-dashed opacity-75 shadow-none">
-              <CardContent className="flex items-start gap-3 p-5">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted">
-                  <Icon className="h-4 w-4 text-muted-foreground" />
-                </span>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-medium">{f.title}</h3>
-                    <Badge variant="secondary" className="rounded-full px-2 py-0 text-[10px]">
-                      Soon
-                    </Badge>
-                  </div>
-                  <p className="mt-1 text-sm text-muted-foreground">{f.desc}</p>
-                </div>
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList className="w-full justify-start overflow-x-auto sm:w-auto">
+          <TabsTrigger value="customers">Customers</TabsTrigger>
+          <TabsTrigger value="plans">Membership Plans</TabsTrigger>
+          <TabsTrigger value="loyalty">Loyalty</TabsTrigger>
+        </TabsList>
+
+        {/* ---- Customers ---- */}
+        <TabsContent value="customers" className="mt-5 space-y-4">
+          <div className="relative max-w-sm">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search by name or phone"
+              className="pl-9"
+            />
+          </div>
+
+          {filtered.length === 0 ? (
+            <Card className="border-dashed">
+              <CardContent className="p-8 text-center text-sm text-muted-foreground">
+                No customers found.
               </CardContent>
             </Card>
-          );
-        })}
-      </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {filtered.map((c) => {
+                const plan = planForCustomer(c, plans);
+                return (
+                  <Card
+                    key={c.id}
+                    onClick={() => setSelected(c)}
+                    className="cursor-pointer transition-all hover:-translate-y-0.5 hover:shadow-md"
+                  >
+                    <CardContent className="space-y-2 p-4">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="truncate text-sm font-semibold">
+                            {c.customer_name_enc}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            {maskPhone(c.customer_phone_enc)}
+                          </div>
+                        </div>
+                        {plan && (
+                          <Badge
+                            className={cn(
+                              "rounded-full border-transparent px-2 py-0.5 text-[11px] font-medium",
+                              planBadgeClass(plan.name),
+                            )}
+                          >
+                            {plan.name}
+                          </Badge>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                        <span>{c.total_sessions ?? 0} visits</span>
+                        <span>₹{c.total_spent ?? 0} spent</span>
+                        <span className="font-medium text-indigo-600 dark:text-indigo-300">
+                          {c.loyalty_points ?? 0} pts
+                        </span>
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
 
-      <Card className="border-dashed">
-        <CardContent className="flex flex-col items-center p-8 text-center">
-          <Star className="h-6 w-6 text-indigo-500" />
-          <h3 className="mt-3 text-base font-semibold">Reward your regulars</h3>
-          <p className="mt-1 max-w-md text-sm text-muted-foreground">
-            Turn one-time visitors into loyal members with points, tiers, and perks — all managed
-            from one place.
-          </p>
-          <Button
-            variant="outline"
-            className="mt-4"
-            onClick={() => toast.success("We'll notify you when Rewards launches")}
-          >
-            Notify me
-          </Button>
-        </CardContent>
-      </Card>
+          <Dialog open={!!selected} onOpenChange={(o) => !o && setSelected(null)}>
+            <DialogContent className="sm:max-w-lg">
+              {selected && (
+                <>
+                  <DialogHeader>
+                    <DialogTitle>{selected.customer_name_enc}</DialogTitle>
+                  </DialogHeader>
+                  <div className="space-y-4 py-1">
+                    <div className="grid grid-cols-2 gap-3 text-sm">
+                      {[
+                        ["Phone", maskPhone(selected.customer_phone_enc)],
+                        ["Last visit", selected.last_visit ?? "—"],
+                        ["Total visits", String(selected.total_sessions ?? 0)],
+                        ["Total spent", `₹${selected.total_spent ?? 0}`],
+                        ["Loyalty points", `${selected.loyalty_points ?? 0} pts`],
+                        [
+                          "Points value",
+                          `₹${Math.round((selected.loyalty_points ?? 0) * loyalty.pointValue)}`,
+                        ],
+                      ].map(([k, v]) => (
+                        <div key={k} className="rounded-lg border border-border bg-muted/40 p-3">
+                          <div className="text-xs uppercase tracking-wider text-muted-foreground">
+                            {k}
+                          </div>
+                          <div className="mt-0.5 font-medium tabular-nums">{v}</div>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label>Membership plan</Label>
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          size="sm"
+                          variant={selected.active_membership_id ? "outline" : "default"}
+                          onClick={() => {
+                            onAssignPlan(selected.id, null);
+                            setSelected({
+                              ...selected,
+                              active_membership_id: null,
+                              plan_name: null,
+                            });
+                          }}
+                        >
+                          None
+                        </Button>
+                        {plans.map((p) => (
+                          <Button
+                            key={p.id}
+                            size="sm"
+                            variant={selected.plan_name === p.name ? "default" : "outline"}
+                            onClick={() => {
+                              onAssignPlan(selected.id, p.id);
+                              setSelected({
+                                ...selected,
+                                active_membership_id: p.id,
+                                plan_name: p.name,
+                              });
+                              toast.success(`${p.name} assigned to ${selected.customer_name_enc}`);
+                            }}
+                          >
+                            {p.name}
+                          </Button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                  <DialogFooter>
+                    <Button variant="outline" onClick={() => setSelected(null)}>
+                      Close
+                    </Button>
+                  </DialogFooter>
+                </>
+              )}
+            </DialogContent>
+          </Dialog>
+        </TabsContent>
+
+        {/* ---- Membership plans ---- */}
+        <TabsContent value="plans" className="mt-5 space-y-4">
+          <div className="flex justify-end">
+            <Button size="sm" onClick={() => setEditing(blankPlan())}>
+              <Plus className="mr-1 h-4 w-4" />
+              New plan
+            </Button>
+          </div>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {plans.map((p) => (
+              <Card key={p.id}>
+                <CardContent className="space-y-3 p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge
+                      className={cn(
+                        "rounded-full border-transparent px-2.5 py-0.5 text-[11px] font-medium",
+                        planBadgeClass(p.name),
+                      )}
+                    >
+                      {p.name}
+                    </Badge>
+                    <span className="text-lg font-semibold tabular-nums">₹{p.price}</span>
+                  </div>
+                  <ul className="space-y-1 text-xs text-muted-foreground">
+                    <li>{p.duration_days} days validity</li>
+                    <li>{p.discount_percent}% session discount</li>
+                    <li>{p.points_multiplier}x loyalty points</li>
+                    <li>{p.free_hours_per_month}h free per month</li>
+                    <li>{p.fnb_discount_percent}% F&B discount</li>
+                  </ul>
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="flex-1"
+                      onClick={() => setEditing(p)}
+                    >
+                      Edit
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-destructive"
+                      onClick={() => {
+                        onSavePlans(plans.filter((x) => x.id !== p.id));
+                        toast.success(`${p.name} removed`);
+                      }}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+
+          <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
+            <DialogContent className="sm:max-w-md">
+              {editing && (
+                <>
+                  <DialogHeader>
+                    <DialogTitle>
+                      {plans.some((p) => p.id === editing.id) ? "Edit plan" : "New plan"}
+                    </DialogTitle>
+                  </DialogHeader>
+                  <div className="grid grid-cols-2 gap-3 py-1">
+                    <div className="col-span-2 space-y-1.5">
+                      <Label>Plan name</Label>
+                      <Input
+                        value={editing.name}
+                        onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+                        placeholder="e.g. Gold"
+                      />
+                    </div>
+                    {(
+                      [
+                        ["price", "Price ₹"],
+                        ["duration_days", "Duration (days)"],
+                        ["discount_percent", "Session discount %"],
+                        ["points_multiplier", "Points multiplier"],
+                        ["free_hours_per_month", "Free hours / month"],
+                        ["fnb_discount_percent", "F&B discount %"],
+                      ] as const
+                    ).map(([key, label]) => (
+                      <div key={key} className="space-y-1.5">
+                        <Label>{label}</Label>
+                        <Input
+                          type="number"
+                          min={0}
+                          step={key === "points_multiplier" ? 0.5 : 1}
+                          value={editing[key]}
+                          onChange={(e) =>
+                            setEditing({ ...editing, [key]: Number(e.target.value) || 0 })
+                          }
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  <DialogFooter className="gap-2">
+                    <Button variant="outline" onClick={() => setEditing(null)}>
+                      Cancel
+                    </Button>
+                    <Button onClick={savePlan}>Save plan</Button>
+                  </DialogFooter>
+                </>
+              )}
+            </DialogContent>
+          </Dialog>
+        </TabsContent>
+
+        {/* ---- Loyalty settings ---- */}
+        <TabsContent value="loyalty" className="mt-5">
+          <Card>
+            <CardContent className="space-y-5 p-5">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-sm font-medium">Loyalty program</div>
+                  <p className="text-xs text-muted-foreground">
+                    Customers earn points on every paid session
+                  </p>
+                </div>
+                <Switch
+                  checked={draft.enabled}
+                  onCheckedChange={(v) => setDraft({ ...draft, enabled: v })}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                {(
+                  [
+                    ["pointsPerRupee", "Points per ₹1 spent", 0.1],
+                    ["pointValue", "₹ value per point", 0.1],
+                    ["minRedeem", "Min points to redeem", 10],
+                  ] as const
+                ).map(([key, label, step]) => (
+                  <div key={key} className="space-y-1.5">
+                    <Label>{label}</Label>
+                    <Input
+                      type="number"
+                      min={0}
+                      step={step}
+                      value={draft[key]}
+                      onChange={(e) => setDraft({ ...draft, [key]: Number(e.target.value) || 0 })}
+                    />
+                  </div>
+                ))}
+              </div>
+
+              <div className="rounded-lg border border-border bg-muted/40 p-4 text-sm">
+                <div className="text-xs uppercase tracking-wider text-muted-foreground">
+                  Example
+                </div>
+                <p className="mt-1 text-muted-foreground">
+                  A ₹500 bill earns{" "}
+                  <span className="font-medium text-foreground">
+                    {Math.floor(500 * draft.pointsPerRupee)} pts
+                  </span>{" "}
+                  (worth ₹
+                  {Math.round(500 * draft.pointsPerRupee * draft.pointValue)}). Gold members earn 2x.
+                </p>
+              </div>
+
+              <div className="flex justify-end">
+                <Button
+                  onClick={() => {
+                    onSaveLoyalty(draft);
+                    toast.success("Loyalty settings saved");
+                  }}
+                >
+                  Save settings
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
@@ -2980,10 +3557,19 @@ function StartSessionForm({
   station,
   onCancel,
   onStart,
+  plans = MOCK_PLANS,
 }: {
   station: Station;
   onCancel: () => void;
-  onStart: (id: string, customer: string, phone: string, billingLabel: string, stationName: string) => void;
+  onStart: (
+    id: string,
+    customer: string,
+    phone: string,
+    billingLabel: string,
+    stationName: string,
+    found?: CustomerRecord | null,
+  ) => void;
+  plans?: MembershipPlan[];
 }) {
   const isRig = station.type === "Racing Rig";
   const [name, setName] = useState("");
@@ -2992,6 +3578,39 @@ function StartSessionForm({
   const [rigSlot, setRigSlot] = useState<RigSlotKey | null>(null);
   const [errors, setErrors] = useState<{ name?: string; slot?: string }>({});
   const happyActive = useMemo(() => isHappyHourActive(), []);
+  const [foundCustomer, setFoundCustomer] = useState<CustomerRecord | null>(null);
+  const [lookupDone, setLookupDone] = useState(false);
+  const [looking, setLooking] = useState(false);
+
+  const memberPlan = planForCustomer(foundCustomer, plans);
+
+  /** Non-blocking lookup: any failure silently falls back to manual entry. */
+  const runLookup = async (raw: string) => {
+    const digits = raw.replace(/\D/g, "");
+    if (digits.length < 10) return;
+    setLooking(true);
+    try {
+      const result: any = await searchCustomerByPhone(digits);
+      const row = Array.isArray(result) ? result[0] : result;
+      const cust = row?.customer ?? row;
+      if (cust?.id) {
+        const record: CustomerRecord = {
+          ...cust,
+          loyalty_points: row?.points_balance ?? cust.loyalty_points ?? 0,
+          plan_name: row?.membership?.plan_name ?? cust.plan_name ?? null,
+        };
+        setFoundCustomer(record);
+        if (record.customer_name_enc) setName(record.customer_name_enc);
+      } else {
+        setFoundCustomer(null);
+      }
+    } catch {
+      setFoundCustomer(null);
+    } finally {
+      setLookupDone(true);
+      setLooking(false);
+    }
+  };
 
   const submit = () => {
     const next: typeof errors = {};
@@ -3007,7 +3626,7 @@ function StartSessionForm({
     } else {
       label = BILLING_LABELS[billing];
     }
-    onStart(station.id, name.trim(), phone.trim(), label, station.name);
+    onStart(station.id, name.trim(), phone.trim(), label, station.name, foundCustomer);
   };
 
   return (
@@ -3017,6 +3636,62 @@ function StartSessionForm({
       </DialogHeader>
 
       <div className="space-y-5 py-2">
+        <div className="space-y-1.5">
+          <Label htmlFor="customer-lookup">
+            Customer lookup <span className="text-muted-foreground">(phone)</span>
+          </Label>
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              id="customer-lookup"
+              value={phone}
+              onChange={(e) => {
+                setPhone(e.target.value);
+                setLookupDone(false);
+                if (e.target.value.replace(/\D/g, "").length >= 10) runLookup(e.target.value);
+              }}
+              onBlur={(e) => runLookup(e.target.value)}
+              placeholder="10-digit phone"
+              inputMode="tel"
+              className="pl-9"
+            />
+          </div>
+          {looking && <p className="text-xs text-muted-foreground">Searching…</p>}
+          {foundCustomer && (
+            <div className="rounded-lg border border-border bg-muted/40 p-3 text-sm">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium">{foundCustomer.customer_name_enc}</span>
+                {memberPlan && (
+                  <Badge
+                    className={cn(
+                      "rounded-full border-transparent px-2 py-0.5 text-[11px] font-medium",
+                      planBadgeClass(memberPlan.name),
+                    )}
+                  >
+                    {memberPlan.name}
+                  </Badge>
+                )}
+              </div>
+              <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+                <span>{maskPhone(foundCustomer.customer_phone_enc)}</span>
+                <span>{foundCustomer.loyalty_points ?? 0} pts</span>
+                <span>{foundCustomer.total_sessions ?? 0} visits</span>
+                {foundCustomer.last_visit && <span>Last: {foundCustomer.last_visit}</span>}
+              </div>
+              {memberPlan && memberPlan.discount_percent > 0 && (
+                <p className="mt-1 text-xs text-emerald-600 dark:text-emerald-400">
+                  {memberPlan.discount_percent}% member discount will apply at billing
+                </p>
+              )}
+            </div>
+          )}
+          {!foundCustomer && lookupDone && phone.replace(/\D/g, "").length >= 10 && (
+            <p className="text-xs text-muted-foreground">
+              New customer — a profile will be created after the session starts.
+            </p>
+          )}
+        </div>
+
         <div className="space-y-1.5">
           <Label htmlFor="customer-name">
             Customer name <span className="text-destructive">*</span>
@@ -3036,18 +3711,6 @@ function StartSessionForm({
           )}
         </div>
 
-        <div className="space-y-1.5">
-          <Label htmlFor="customer-phone">
-            Phone <span className="text-muted-foreground">(optional)</span>
-          </Label>
-          <Input
-            id="customer-phone"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder="+91 …"
-            inputMode="tel"
-          />
-        </div>
 
         {isRig ? (
           <div className="space-y-2">
@@ -3151,6 +3814,9 @@ function SessionDetails({
   fnbUsed,
   onCancelSession,
   onBill,
+  customer = null,
+  plan = null,
+  loyalty = DEFAULT_LOYALTY,
 }: {
   station: Station;
   now: number;
@@ -3160,12 +3826,22 @@ function SessionDetails({
   onUpdateFnb: (items: FnbItem[]) => void;
   fnbUsed: Record<string, number>;
   onCancelSession: () => void;
-  onBill: (amount: number, method: PayMethod) => void;
+  onBill: (
+    amount: number,
+    method: PayMethod,
+    meta?: { pointsEarned: number; pointsRedeemed: number },
+  ) => void;
+  customer?: CustomerRecord | null;
+  plan?: MembershipPlan | null;
+  loyalty?: LoyaltySettings;
 }) {
   const [view, setView] = useState<"details" | "bill">("details");
   const [method, setMethod] = useState<PayMethod>("Cash");
   const [discount, setDiscount] = useState("0");
   const [addItem, setAddItem] = useState("");
+  const [redeemOn, setRedeemOn] = useState(false);
+  const [redeemPts, setRedeemPts] = useState("100");
+
 
   const items = station.fnb ?? [];
 
@@ -3227,7 +3903,26 @@ function SessionDetails({
   const total = sessionCharge + fnbCharge;
 
   const discountValue = Math.max(0, Math.min(total, Number(discount) || 0));
-  const finalAmount = method === "Free" ? 0 : Math.max(0, total - discountValue);
+
+  // Membership & loyalty are additive discount lines; base math above is unchanged.
+  const pointsBalance = customer?.loyalty_points ?? 0;
+  const memberDiscount = plan?.discount_percent
+    ? Math.round((total * plan.discount_percent) / 100)
+    : 0;
+  const redeemPoints =
+    redeemOn && customer
+      ? Math.max(0, Math.min(pointsBalance, Math.floor(Number(redeemPts) || 0)))
+      : 0;
+  const redeemValue = Math.round(redeemPoints * loyalty.pointValue);
+  const finalAmount =
+    method === "Free"
+      ? 0
+      : Math.max(0, total - discountValue - memberDiscount - redeemValue);
+  const pointsEarned =
+    customer && loyalty.enabled
+      ? Math.floor(finalAmount * loyalty.pointsPerRupee * (plan?.points_multiplier ?? 1))
+      : 0;
+
 
   return (
     <div className="relative overflow-hidden">
@@ -3525,6 +4220,53 @@ function SessionDetails({
               />
             </div>
 
+            {customer && loyalty.enabled && (
+              <div className="space-y-2 rounded-lg border border-indigo-200 bg-indigo-50/60 p-3 text-sm dark:border-indigo-500/25 dark:bg-indigo-500/10">
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-1.5 font-medium">
+                    <Star className="h-3.5 w-3.5 text-indigo-500" />
+                    {customer.customer_name_enc}
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    {pointsBalance} pts available
+                  </span>
+                </div>
+                <div className="flex justify-between text-xs text-muted-foreground">
+                  <span>Points earned this visit</span>
+                  <span className="font-medium text-indigo-600 dark:text-indigo-300">
+                    +{pointsEarned} pts
+                    {plan && plan.points_multiplier !== 1
+                      ? ` (${plan.points_multiplier}x ${plan.name} bonus)`
+                      : ""}
+                  </span>
+                </div>
+                {pointsBalance >= loyalty.minRedeem && (
+                  <div className="space-y-2 border-t border-indigo-200/70 pt-2 dark:border-indigo-500/25">
+                    <label className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium">Redeem points</span>
+                      <Switch checked={redeemOn} onCheckedChange={setRedeemOn} />
+                    </label>
+                    {redeemOn && (
+                      <div className="flex items-center gap-2">
+                        <Input
+                          type="number"
+                          min={0}
+                          max={pointsBalance}
+                          inputMode="numeric"
+                          value={redeemPts}
+                          onChange={(e) => setRedeemPts(e.target.value)}
+                          className="h-8 w-28"
+                        />
+                        <span className="text-xs text-muted-foreground">
+                          = ₹{redeemValue} off
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="rounded-lg border border-border bg-muted/40 p-4">
               <div className="space-y-1.5 text-sm">
                 <div className="flex justify-between">
@@ -3535,6 +4277,22 @@ function SessionDetails({
                   <span className="text-muted-foreground">F&B charge</span>
                   <span className="tabular-nums">₹{fnbCharge}</span>
                 </div>
+                {memberDiscount > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">
+                      Member discount ({plan?.discount_percent}%)
+                    </span>
+                    <span className="tabular-nums">−₹{memberDiscount}</span>
+                  </div>
+                )}
+                {redeemValue > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">
+                      Points redeemed ({redeemPoints} pts)
+                    </span>
+                    <span className="tabular-nums">−₹{redeemValue}</span>
+                  </div>
+                )}
                 {discountValue > 0 && (
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Discount</span>
@@ -3558,12 +4316,18 @@ function SessionDetails({
             </Button>
             <Button
               size="lg"
-              onClick={() => onBill(finalAmount, method)}
+              onClick={() =>
+                onBill(finalAmount, method, {
+                  pointsEarned,
+                  pointsRedeemed: redeemPoints,
+                })
+              }
               className="bg-emerald-600 text-white hover:bg-emerald-700"
             >
               Confirm Payment — ₹{finalAmount}
             </Button>
           </DialogFooter>
+
         </div>
       )}
     </div>
