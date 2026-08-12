@@ -1011,6 +1011,28 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     };
   }, []);
 
+  /* ---- Customers, membership & loyalty ---- */
+  const [customers, setCustomers] = useState<CustomerRecord[]>(MOCK_CUSTOMERS);
+  const [plans, setPlans] = useState<MembershipPlan[]>(MOCK_PLANS);
+  const [loyalty, setLoyalty] = useState<LoyaltySettings>(DEFAULT_LOYALTY);
+  const [sessionCustomers, setSessionCustomers] = useState<Record<string, CustomerRecord>>({});
+
+  useEffect(() => {
+    listCustomers()
+      .then((rows: any) => {
+        if (Array.isArray(rows) && rows.length > 0) setCustomers(rows as CustomerRecord[]);
+      })
+      .catch((err) =>
+        console.warn("[Supabase] Customer fetch failed, using mock data:", err?.message),
+      );
+    listMembershipPlans()
+      .then((rows: any) => {
+        if (Array.isArray(rows) && rows.length > 0) setPlans(rows as MembershipPlan[]);
+      })
+      .catch((err) =>
+        console.warn("[Supabase] Plan fetch failed, using mock data:", err?.message),
+      );
+  }, []);
 
 
   const navItems = useMemo<NavItem[]>(() => {
