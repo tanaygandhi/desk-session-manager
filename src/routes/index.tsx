@@ -1218,6 +1218,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     stationName: string,
     amount: number,
     method: string,
+    meta?: { pointsEarned: number; pointsRedeemed: number },
   ) => {
     const m = method.toLowerCase();
     const billed = stations.find((s) => s.id === stationId);
@@ -1230,16 +1231,58 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         : 0,
       amount,
       payment_method: method,
+      points_earned: meta?.pointsEarned ?? 0,
+      points_redeemed: meta?.pointsRedeemed ?? 0,
     });
     remoteStop(
       stationId,
       m === "cash" || m === "upi" || m === "card" || m === "free" ? (m as any) : "other",
     );
+
+    // Loyalty: redeem first, then award earned points for this visit.
+    const cust = sessionCustomers[stationId];
+    if (cust) {
+      const earned = meta?.pointsEarned ?? 0;
+      const redeemed = meta?.pointsRedeemed ?? 0;
+      setCustomers((prev) =>
+        prev.map((c) =>
+          c.id === cust.id
+            ? {
+                ...c,
+                loyalty_points: Math.max(0, (c.loyalty_points ?? 0) - redeemed + earned),
+                total_sessions: (c.total_sessions ?? 0) + 1,
+                total_spent: (c.total_spent ?? 0) + amount,
+                last_visit: "Just now",
+              }
+            : c,
+        ),
+      );
+      if (redeemed > 0) {
+        redeemPointsApi(cust.id, redeemed).catch((err) =>
+          console.warn("[Supabase] Redeem points failed:", err?.message),
+        );
+      }
+      if (earned > 0) {
+        awardPoints(cust.id, earned, "session", sessionIds.current[stationId]).catch((err) =>
+          console.warn("[Supabase] Award points failed:", err?.message),
+        );
+      }
+      setSessionCustomers((prev) => {
+        const next = { ...prev };
+        delete next[stationId];
+        return next;
+      });
+    }
+
     setSessionPlayers((prev) => ({ ...prev, [stationId]: [] }));
     clearStation(stationId);
     toast.success(`Session ended. ₹${amount} collected via ${method}`, {
-      description: `${stationName} is now available.`,
+      description:
+        meta && meta.pointsEarned > 0
+          ? `${stationName} is now available · +${meta.pointsEarned} loyalty points`
+          : `${stationName} is now available.`,
     });
+
 
     // Invoice generation is additive: billing already completed above.
     const sessionId = sessionIds.current[stationId] ?? stationId;
