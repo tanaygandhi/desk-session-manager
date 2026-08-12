@@ -3090,10 +3090,19 @@ function StartSessionForm({
   station,
   onCancel,
   onStart,
+  plans = MOCK_PLANS,
 }: {
   station: Station;
   onCancel: () => void;
-  onStart: (id: string, customer: string, phone: string, billingLabel: string, stationName: string) => void;
+  onStart: (
+    id: string,
+    customer: string,
+    phone: string,
+    billingLabel: string,
+    stationName: string,
+    found?: CustomerRecord | null,
+  ) => void;
+  plans?: MembershipPlan[];
 }) {
   const isRig = station.type === "Racing Rig";
   const [name, setName] = useState("");
@@ -3102,6 +3111,39 @@ function StartSessionForm({
   const [rigSlot, setRigSlot] = useState<RigSlotKey | null>(null);
   const [errors, setErrors] = useState<{ name?: string; slot?: string }>({});
   const happyActive = useMemo(() => isHappyHourActive(), []);
+  const [foundCustomer, setFoundCustomer] = useState<CustomerRecord | null>(null);
+  const [lookupDone, setLookupDone] = useState(false);
+  const [looking, setLooking] = useState(false);
+
+  const memberPlan = planForCustomer(foundCustomer, plans);
+
+  /** Non-blocking lookup: any failure silently falls back to manual entry. */
+  const runLookup = async (raw: string) => {
+    const digits = raw.replace(/\D/g, "");
+    if (digits.length < 10) return;
+    setLooking(true);
+    try {
+      const result: any = await searchCustomerByPhone(digits);
+      const row = Array.isArray(result) ? result[0] : result;
+      const cust = row?.customer ?? row;
+      if (cust?.id) {
+        const record: CustomerRecord = {
+          ...cust,
+          loyalty_points: row?.points_balance ?? cust.loyalty_points ?? 0,
+          plan_name: row?.membership?.plan_name ?? cust.plan_name ?? null,
+        };
+        setFoundCustomer(record);
+        if (record.customer_name_enc) setName(record.customer_name_enc);
+      } else {
+        setFoundCustomer(null);
+      }
+    } catch {
+      setFoundCustomer(null);
+    } finally {
+      setLookupDone(true);
+      setLooking(false);
+    }
+  };
 
   const submit = () => {
     const next: typeof errors = {};
@@ -3117,7 +3159,7 @@ function StartSessionForm({
     } else {
       label = BILLING_LABELS[billing];
     }
-    onStart(station.id, name.trim(), phone.trim(), label, station.name);
+    onStart(station.id, name.trim(), phone.trim(), label, station.name, foundCustomer);
   };
 
   return (
@@ -3127,6 +3169,62 @@ function StartSessionForm({
       </DialogHeader>
 
       <div className="space-y-5 py-2">
+        <div className="space-y-1.5">
+          <Label htmlFor="customer-lookup">
+            Customer lookup <span className="text-muted-foreground">(phone)</span>
+          </Label>
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              id="customer-lookup"
+              value={phone}
+              onChange={(e) => {
+                setPhone(e.target.value);
+                setLookupDone(false);
+                if (e.target.value.replace(/\D/g, "").length >= 10) runLookup(e.target.value);
+              }}
+              onBlur={(e) => runLookup(e.target.value)}
+              placeholder="10-digit phone"
+              inputMode="tel"
+              className="pl-9"
+            />
+          </div>
+          {looking && <p className="text-xs text-muted-foreground">Searching…</p>}
+          {foundCustomer && (
+            <div className="rounded-lg border border-border bg-muted/40 p-3 text-sm">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium">{foundCustomer.customer_name_enc}</span>
+                {memberPlan && (
+                  <Badge
+                    className={cn(
+                      "rounded-full border-transparent px-2 py-0.5 text-[11px] font-medium",
+                      planBadgeClass(memberPlan.name),
+                    )}
+                  >
+                    {memberPlan.name}
+                  </Badge>
+                )}
+              </div>
+              <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+                <span>{maskPhone(foundCustomer.customer_phone_enc)}</span>
+                <span>{foundCustomer.loyalty_points ?? 0} pts</span>
+                <span>{foundCustomer.total_sessions ?? 0} visits</span>
+                {foundCustomer.last_visit && <span>Last: {foundCustomer.last_visit}</span>}
+              </div>
+              {memberPlan && memberPlan.discount_percent > 0 && (
+                <p className="mt-1 text-xs text-emerald-600 dark:text-emerald-400">
+                  {memberPlan.discount_percent}% member discount will apply at billing
+                </p>
+              )}
+            </div>
+          )}
+          {!foundCustomer && lookupDone && phone.replace(/\D/g, "").length >= 10 && (
+            <p className="text-xs text-muted-foreground">
+              New customer — a profile will be created after the session starts.
+            </p>
+          )}
+        </div>
+
         <div className="space-y-1.5">
           <Label htmlFor="customer-name">
             Customer name <span className="text-destructive">*</span>
@@ -3146,18 +3244,6 @@ function StartSessionForm({
           )}
         </div>
 
-        <div className="space-y-1.5">
-          <Label htmlFor="customer-phone">
-            Phone <span className="text-muted-foreground">(optional)</span>
-          </Label>
-          <Input
-            id="customer-phone"
-            value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder="+91 …"
-            inputMode="tel"
-          />
-        </div>
 
         {isRig ? (
           <div className="space-y-2">
