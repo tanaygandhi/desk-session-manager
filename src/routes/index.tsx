@@ -1050,6 +1050,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     phone: string,
     billingLabel: string,
     stationName: string,
+    found?: CustomerRecord | null,
   ) => {
     // Persist to Supabase (non-blocking); local state is the source of truth for the UI.
     startSession({
@@ -1065,6 +1066,30 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       .catch((err) => {
         console.warn("[Supabase] Session start failed, continuing with local state:", err?.message);
       });
+
+    // Link the session to a known customer, or create a lightweight local profile.
+    let linked: CustomerRecord | null = found ?? null;
+    if (!linked && phone.replace(/\D/g, "").length >= 10) {
+      linked = {
+        id: `cust-${Date.now()}`,
+        customer_name_enc: customer,
+        customer_phone_enc: phone,
+        total_sessions: 0,
+        total_spent: 0,
+        loyalty_points: 0,
+        last_visit: "Just now",
+        active_membership_id: null,
+        plan_name: null,
+      };
+      setCustomers((prev) => [linked as CustomerRecord, ...prev]);
+      createCustomer(customer, phone).catch((err) =>
+        console.warn("[Supabase] Customer create failed:", err?.message),
+      );
+    }
+    if (linked) {
+      const l = linked;
+      setSessionCustomers((prev) => ({ ...prev, [stationId]: l }));
+    }
 
     setStations((prev) =>
       prev.map((s) =>
@@ -1087,11 +1112,16 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       device_type: stations.find((s) => s.id === stationId)?.type,
       billing_type: billingLabel,
       customer_name: customer,
+      member_plan: planForCustomer(linked, plans)?.name ?? null,
     });
+    const memberPlan = planForCustomer(linked, plans);
     toast.success("Session started", {
-      description: `${stationName} · ${customer} · ${billingLabel}`,
+      description: `${stationName} · ${customer} · ${billingLabel}${
+        memberPlan ? ` · ${memberPlan.name} member` : ""
+      }`,
     });
   };
+
 
 
   const clearStation = (stationId: string) => {
