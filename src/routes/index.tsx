@@ -134,6 +134,13 @@ import { listStations } from "@/services/stations";
 import { startSession, stopSession } from "@/services/sessions";
 import { listRateCards } from "@/services/rate-cards";
 import { generateInvoice, listInvoices } from "@/services/invoices";
+import { searchCustomerByPhone, listCustomers, createCustomer } from "@/services/customers";
+import {
+  listMembershipPlans,
+  assignMembership,
+  awardPoints,
+  redeemPoints as redeemPointsApi,
+} from "@/services/membership";
 import { initPostHog, track, identify, resetAnalytics } from "../lib/posthog";
 
 initPostHog();
