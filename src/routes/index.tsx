@@ -1499,7 +1499,32 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                   </MotionWrapper>
                 ) : activeNav === "rewards" ? (
                   <MotionWrapper id="rewards">
-                    <RewardsView />
+                    <RewardsView
+                      customers={customers}
+                      plans={plans}
+                      loyalty={loyalty}
+                      onSaveLoyalty={setLoyalty}
+                      onSavePlans={setPlans}
+                      onAssignPlan={(customerId, planId) => {
+                        const plan = plans.find((p) => p.id === planId) ?? null;
+                        setCustomers((prev) =>
+                          prev.map((c) =>
+                            c.id === customerId
+                              ? {
+                                  ...c,
+                                  active_membership_id: planId,
+                                  plan_name: plan?.name ?? null,
+                                }
+                              : c,
+                          ),
+                        );
+                        if (planId) {
+                          assignMembership(customerId, planId).catch((err) =>
+                            console.warn("[Supabase] Membership assign failed:", err?.message),
+                          );
+                        }
+                      }}
+                    />
                   </MotionWrapper>
 
                 ) : (
