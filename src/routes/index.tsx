@@ -3337,7 +3337,26 @@ function SessionDetails({
   const total = sessionCharge + fnbCharge;
 
   const discountValue = Math.max(0, Math.min(total, Number(discount) || 0));
-  const finalAmount = method === "Free" ? 0 : Math.max(0, total - discountValue);
+
+  // Membership & loyalty are additive discount lines; base math above is unchanged.
+  const pointsBalance = customer?.loyalty_points ?? 0;
+  const memberDiscount = plan?.discount_percent
+    ? Math.round((total * plan.discount_percent) / 100)
+    : 0;
+  const redeemPoints =
+    redeemOn && customer
+      ? Math.max(0, Math.min(pointsBalance, Math.floor(Number(redeemPts) || 0)))
+      : 0;
+  const redeemValue = Math.round(redeemPoints * loyalty.pointValue);
+  const finalAmount =
+    method === "Free"
+      ? 0
+      : Math.max(0, total - discountValue - memberDiscount - redeemValue);
+  const pointsEarned =
+    customer && loyalty.enabled
+      ? Math.floor(finalAmount * loyalty.pointsPerRupee * (plan?.points_multiplier ?? 1))
+      : 0;
+
 
   return (
     <div className="relative overflow-hidden">
