@@ -3906,7 +3906,12 @@ function SessionDetails({
     : 0;
   const total = sessionCharge + fnbCharge;
 
-  const discountValue = Math.max(0, Math.min(total, Number(discount) || 0));
+  const discountPercent =
+    discountMode === "percent" ? Math.max(0, Math.min(100, Number(discount) || 0)) : 0;
+  const discountValue =
+    discountMode === "percent"
+      ? Math.round(((sessionCharge * discountPercent) / 100) * 100) / 100
+      : Math.max(0, Math.min(total, Number(discount) || 0));
 
   // Membership & loyalty are additive discount lines; base math above is unchanged.
   const pointsBalance = customer?.loyalty_points ?? 0;
@@ -3918,10 +3923,50 @@ function SessionDetails({
       ? Math.max(0, Math.min(pointsBalance, Math.floor(Number(redeemPts) || 0)))
       : 0;
   const redeemValue = Math.round(redeemPoints * loyalty.pointValue);
-  const finalAmount =
-    method === "Free"
-      ? 0
-      : Math.max(0, total - discountValue - memberDiscount - redeemValue);
+  const finalAmount = Math.max(
+    0,
+    total - discountValue - memberDiscount - redeemValue,
+  );
+  const splitTotal = splitPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+  const splitRemaining = Math.round((finalAmount - splitTotal) * 100) / 100;
+  const splitValid = method !== "Split" || (splitPayments.length > 0 && splitRemaining === 0);
+  const selectSplit = () => {
+    setMethod("Split");
+    setSplitPayments((prev) =>
+      prev.length ? prev : [{ method: "cash", amount: finalAmount }],
+    );
+  };
+  const addSplit = () => {
+    setSplitPayments((prev) =>
+      prev.length >= 3
+        ? prev
+        : [
+            ...prev,
+            {
+              method: "cash",
+              amount: Math.max(
+                0,
+                Math.round(
+                  (finalAmount - prev.reduce((s, p) => s + (Number(p.amount) || 0), 0)) *
+                    100,
+                ) / 100,
+              ),
+            },
+          ],
+    );
+  };
+  const fillLastSplit = () => {
+    setSplitPayments((prev) => {
+      if (!prev.length) return prev;
+      const others = prev
+        .slice(0, -1)
+        .reduce((s, p) => s + (Number(p.amount) || 0), 0);
+      const last = prev[prev.length - 1];
+      const rest = Math.max(0, Math.round((finalAmount - others) * 100) / 100);
+      if (last.amount === rest) return prev;
+      return [...prev.slice(0, -1), { ...last, amount: rest }];
+    });
+  };
   const pointsEarned =
     customer && loyalty.enabled
       ? Math.floor(finalAmount * loyalty.pointsPerRupee * (plan?.points_multiplier ?? 1))
