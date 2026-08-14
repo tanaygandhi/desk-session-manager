@@ -3802,7 +3802,9 @@ function StartSessionForm({
   );
 }
 
-type PayMethod = "Cash" | "UPI" | "Free";
+type PayMethod = "Cash" | "UPI" | "Free" | "Split";
+
+type SplitPayment = { method: "cash" | "upi" | "card"; amount: number };
 
 function SessionDetails({
   station,
@@ -3838,6 +3840,8 @@ function SessionDetails({
   const [view, setView] = useState<"details" | "bill">("details");
   const [method, setMethod] = useState<PayMethod>("Cash");
   const [discount, setDiscount] = useState("0");
+  const [discountMode, setDiscountMode] = useState<"fixed" | "percent">("fixed");
+  const [splitPayments, setSplitPayments] = useState<SplitPayment[]>([]);
   const [addItem, setAddItem] = useState("");
   const [redeemOn, setRedeemOn] = useState(false);
   const [redeemPts, setRedeemPts] = useState("100");
@@ -3902,7 +3906,12 @@ function SessionDetails({
     : 0;
   const total = sessionCharge + fnbCharge;
 
-  const discountValue = Math.max(0, Math.min(total, Number(discount) || 0));
+  const discountPercent =
+    discountMode === "percent" ? Math.max(0, Math.min(100, Number(discount) || 0)) : 0;
+  const discountValue =
+    discountMode === "percent"
+      ? Math.round(((sessionCharge * discountPercent) / 100) * 100) / 100
+      : Math.max(0, Math.min(total, Number(discount) || 0));
 
   // Membership & loyalty are additive discount lines; base math above is unchanged.
   const pointsBalance = customer?.loyalty_points ?? 0;
@@ -3914,10 +3923,50 @@ function SessionDetails({
       ? Math.max(0, Math.min(pointsBalance, Math.floor(Number(redeemPts) || 0)))
       : 0;
   const redeemValue = Math.round(redeemPoints * loyalty.pointValue);
-  const finalAmount =
-    method === "Free"
-      ? 0
-      : Math.max(0, total - discountValue - memberDiscount - redeemValue);
+  const finalAmount = Math.max(
+    0,
+    total - discountValue - memberDiscount - redeemValue,
+  );
+  const splitTotal = splitPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+  const splitRemaining = Math.round((finalAmount - splitTotal) * 100) / 100;
+  const splitValid = method !== "Split" || (splitPayments.length > 0 && splitRemaining === 0);
+  const selectSplit = () => {
+    setMethod("Split");
+    setSplitPayments((prev) =>
+      prev.length ? prev : [{ method: "cash", amount: finalAmount }],
+    );
+  };
+  const addSplit = () => {
+    setSplitPayments((prev) =>
+      prev.length >= 3
+        ? prev
+        : [
+            ...prev,
+            {
+              method: "cash",
+              amount: Math.max(
+                0,
+                Math.round(
+                  (finalAmount - prev.reduce((s, p) => s + (Number(p.amount) || 0), 0)) *
+                    100,
+                ) / 100,
+              ),
+            },
+          ],
+    );
+  };
+  const fillLastSplit = () => {
+    setSplitPayments((prev) => {
+      if (!prev.length) return prev;
+      const others = prev
+        .slice(0, -1)
+        .reduce((s, p) => s + (Number(p.amount) || 0), 0);
+      const last = prev[prev.length - 1];
+      const rest = Math.max(0, Math.round((finalAmount - others) * 100) / 100);
+      if (last.amount === rest) return prev;
+      return [...prev.slice(0, -1), { ...last, amount: rest }];
+    });
+  };
   const pointsEarned =
     customer && loyalty.enabled
       ? Math.floor(finalAmount * loyalty.pointsPerRupee * (plan?.points_multiplier ?? 1))
@@ -4183,7 +4232,7 @@ function SessionDetails({
                   [
                     { key: "Cash", icon: Banknote },
                     { key: "UPI", icon: Smartphone },
-                    { key: "Free", icon: Gift },
+                    { key: "Split", icon: Scissors },
                   ] as const
                 ).map(({ key, icon: Icon }) => {
                   const active = method === key;
@@ -4191,7 +4240,7 @@ function SessionDetails({
                     <button
                       key={key}
                       type="button"
-                      onClick={() => setMethod(key)}
+                      onClick={() => (key === "Split" ? selectSplit() : setMethod(key))}
                       className={cn(
                         "flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-xl border text-sm font-medium transition-all",
                         active
@@ -4207,17 +4256,125 @@ function SessionDetails({
               </div>
             </div>
 
+            {method === "Split" && (
+              <div className="space-y-2 rounded-lg border border-border p-3">
+                <Label>Split payment</Label>
+                <div className="space-y-2">
+                  {splitPayments.map((sp, idx) => (
+                    <div key={idx} className="flex items-center gap-2">
+                      <Select
+                        value={sp.method}
+                        onValueChange={(v) =>
+                          setSplitPayments((prev) =>
+                            prev.map((p, i) =>
+                              i === idx ? { ...p, method: v as SplitPayment["method"] } : p,
+                            ),
+                          )
+                        }
+                      >
+                        <SelectTrigger className="h-9 w-28">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="cash">Cash</SelectItem>
+                          <SelectItem value="upi">UPI</SelectItem>
+                          <SelectItem value="card">Card</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <Input
+                        type="number"
+                        min={0}
+                        inputMode="numeric"
+                        value={String(sp.amount)}
+                        onChange={(e) =>
+                          setSplitPayments((prev) =>
+                            prev.map((p, i) =>
+                              i === idx ? { ...p, amount: Number(e.target.value) || 0 } : p,
+                            ),
+                          )
+                        }
+                        onBlur={() => {
+                          if (idx === splitPayments.length - 1) fillLastSplit();
+                        }}
+                        className="h-9 w-32"
+                      />
+                      {splitPayments.length > 1 && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-9 w-9"
+                          onClick={() =>
+                            setSplitPayments((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                <div className="flex items-center justify-between">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={splitPayments.length >= 3}
+                    onClick={addSplit}
+                  >
+                    <Plus className="mr-1 h-3.5 w-3.5" />
+                    Add split
+                  </Button>
+                  <span
+                    className={cn(
+                      "text-xs tabular-nums",
+                      splitRemaining !== 0
+                        ? "font-medium text-amber-600 dark:text-amber-400"
+                        : "text-muted-foreground",
+                    )}
+                  >
+                    Remaining: ₹{splitRemaining}
+                  </span>
+                </div>
+              </div>
+            )}
+
             <div className="space-y-2">
-              <Label htmlFor="discount">Discount ₹</Label>
+              <div className="flex items-center gap-2">
+                <Label htmlFor="discount">Discount</Label>
+                <div className="flex overflow-hidden rounded-full border border-border">
+                  {(["fixed", "percent"] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setDiscountMode(m)}
+                      className={cn(
+                        "px-2.5 py-0.5 text-xs font-medium transition-colors",
+                        discountMode === m
+                          ? "bg-foreground text-background"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      {m === "fixed" ? "₹" : "%"}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <Input
                 id="discount"
                 type="number"
                 min={0}
+                max={discountMode === "percent" ? 100 : undefined}
                 inputMode="numeric"
                 value={discount}
                 onChange={(e) => setDiscount(e.target.value)}
                 className="w-40"
               />
+              {discountMode === "percent" && (
+                <p className="text-xs text-muted-foreground">
+                  {discountPercent}% = ₹{discountValue.toFixed(2)}
+                </p>
+              )}
             </div>
 
             {customer && loyalty.enabled && (
@@ -4293,18 +4450,33 @@ function SessionDetails({
                     <span className="tabular-nums">−₹{redeemValue}</span>
                   </div>
                 )}
-                {discountValue > 0 && (
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Discount</span>
-                    <span className="tabular-nums">−₹{discountValue}</span>
-                  </div>
-                )}
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">
+                    Discount{discountMode === "percent" ? ` (${discountPercent}%)` : ""}
+                  </span>
+                  <span className="tabular-nums">−₹{discountValue}</span>
+                </div>
               </div>
               <div className="mt-3 border-t border-border pt-3">
                 <div className="text-xs uppercase tracking-wider text-muted-foreground">
                   Collect via {method}
                 </div>
-                <div className="mt-1 text-3xl font-bold tabular-nums">₹{finalAmount}</div>
+                {method === "Split" ? (
+                  <div className="mt-1 space-y-1 text-sm">
+                    {splitPayments.map((sp, i) => (
+                      <div key={i} className="flex justify-between">
+                        <span className="capitalize text-muted-foreground">{sp.method}</span>
+                        <span className="tabular-nums">₹{sp.amount}</span>
+                      </div>
+                    ))}
+                    <div className="flex justify-between border-t border-border pt-1 font-semibold">
+                      <span>Total</span>
+                      <span className="tabular-nums">₹{finalAmount}</span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mt-1 text-3xl font-bold tabular-nums">₹{finalAmount}</div>
+                )}
               </div>
             </div>
           </div>
@@ -4316,6 +4488,7 @@ function SessionDetails({
             </Button>
             <Button
               size="lg"
+              disabled={!splitValid}
               onClick={() =>
                 onBill(finalAmount, method, {
                   pointsEarned,
