@@ -3802,7 +3802,9 @@ function StartSessionForm({
   );
 }
 
-type PayMethod = "Cash" | "UPI" | "Free";
+type PayMethod = "Cash" | "UPI" | "Free" | "Split";
+
+type SplitPayment = { method: "cash" | "upi" | "card"; amount: number };
 
 function SessionDetails({
   station,
