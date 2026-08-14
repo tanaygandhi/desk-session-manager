@@ -4232,7 +4232,7 @@ function SessionDetails({
                   [
                     { key: "Cash", icon: Banknote },
                     { key: "UPI", icon: Smartphone },
-                    { key: "Free", icon: Gift },
+                    { key: "Split", icon: Scissors },
                   ] as const
                 ).map(({ key, icon: Icon }) => {
                   const active = method === key;
@@ -4240,7 +4240,7 @@ function SessionDetails({
                     <button
                       key={key}
                       type="button"
-                      onClick={() => setMethod(key)}
+                      onClick={() => (key === "Split" ? selectSplit() : setMethod(key))}
                       className={cn(
                         "flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-xl border text-sm font-medium transition-all",
                         active
@@ -4256,17 +4256,125 @@ function SessionDetails({
               </div>
             </div>
 
+            {method === "Split" && (
+              <div className="space-y-2 rounded-lg border border-border p-3">
+                <Label>Split payment</Label>
+                <div className="space-y-2">
+                  {splitPayments.map((sp, idx) => (
+                    <div key={idx} className="flex items-center gap-2">
+                      <Select
+                        value={sp.method}
+                        onValueChange={(v) =>
+                          setSplitPayments((prev) =>
+                            prev.map((p, i) =>
+                              i === idx ? { ...p, method: v as SplitPayment["method"] } : p,
+                            ),
+                          )
+                        }
+                      >
+                        <SelectTrigger className="h-9 w-28">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="cash">Cash</SelectItem>
+                          <SelectItem value="upi">UPI</SelectItem>
+                          <SelectItem value="card">Card</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <Input
+                        type="number"
+                        min={0}
+                        inputMode="numeric"
+                        value={String(sp.amount)}
+                        onChange={(e) =>
+                          setSplitPayments((prev) =>
+                            prev.map((p, i) =>
+                              i === idx ? { ...p, amount: Number(e.target.value) || 0 } : p,
+                            ),
+                          )
+                        }
+                        onBlur={() => {
+                          if (idx === splitPayments.length - 1) fillLastSplit();
+                        }}
+                        className="h-9 w-32"
+                      />
+                      {splitPayments.length > 1 && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-9 w-9"
+                          onClick={() =>
+                            setSplitPayments((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                <div className="flex items-center justify-between">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={splitPayments.length >= 3}
+                    onClick={addSplit}
+                  >
+                    <Plus className="mr-1 h-3.5 w-3.5" />
+                    Add split
+                  </Button>
+                  <span
+                    className={cn(
+                      "text-xs tabular-nums",
+                      splitRemaining !== 0
+                        ? "font-medium text-amber-600 dark:text-amber-400"
+                        : "text-muted-foreground",
+                    )}
+                  >
+                    Remaining: ₹{splitRemaining}
+                  </span>
+                </div>
+              </div>
+            )}
+
             <div className="space-y-2">
-              <Label htmlFor="discount">Discount ₹</Label>
+              <div className="flex items-center gap-2">
+                <Label htmlFor="discount">Discount</Label>
+                <div className="flex overflow-hidden rounded-full border border-border">
+                  {(["fixed", "percent"] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setDiscountMode(m)}
+                      className={cn(
+                        "px-2.5 py-0.5 text-xs font-medium transition-colors",
+                        discountMode === m
+                          ? "bg-foreground text-background"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      {m === "fixed" ? "₹" : "%"}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <Input
                 id="discount"
                 type="number"
                 min={0}
+                max={discountMode === "percent" ? 100 : undefined}
                 inputMode="numeric"
                 value={discount}
                 onChange={(e) => setDiscount(e.target.value)}
                 className="w-40"
               />
+              {discountMode === "percent" && (
+                <p className="text-xs text-muted-foreground">
+                  {discountPercent}% = ₹{discountValue.toFixed(2)}
+                </p>
+              )}
             </div>
 
             {customer && loyalty.enabled && (
