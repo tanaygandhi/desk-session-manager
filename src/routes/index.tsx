@@ -4450,18 +4450,33 @@ function SessionDetails({
                     <span className="tabular-nums">−₹{redeemValue}</span>
                   </div>
                 )}
-                {discountValue > 0 && (
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Discount</span>
-                    <span className="tabular-nums">−₹{discountValue}</span>
-                  </div>
-                )}
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">
+                    Discount{discountMode === "percent" ? ` (${discountPercent}%)` : ""}
+                  </span>
+                  <span className="tabular-nums">−₹{discountValue}</span>
+                </div>
               </div>
               <div className="mt-3 border-t border-border pt-3">
                 <div className="text-xs uppercase tracking-wider text-muted-foreground">
                   Collect via {method}
                 </div>
-                <div className="mt-1 text-3xl font-bold tabular-nums">₹{finalAmount}</div>
+                {method === "Split" ? (
+                  <div className="mt-1 space-y-1 text-sm">
+                    {splitPayments.map((sp, i) => (
+                      <div key={i} className="flex justify-between">
+                        <span className="capitalize text-muted-foreground">{sp.method}</span>
+                        <span className="tabular-nums">₹{sp.amount}</span>
+                      </div>
+                    ))}
+                    <div className="flex justify-between border-t border-border pt-1 font-semibold">
+                      <span>Total</span>
+                      <span className="tabular-nums">₹{finalAmount}</span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mt-1 text-3xl font-bold tabular-nums">₹{finalAmount}</div>
+                )}
               </div>
             </div>
           </div>
@@ -4473,6 +4488,7 @@ function SessionDetails({
             </Button>
             <Button
               size="lg"
+              disabled={!splitValid}
               onClick={() =>
                 onBill(finalAmount, method, {
                   pointsEarned,
