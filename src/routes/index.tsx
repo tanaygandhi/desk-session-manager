@@ -3840,6 +3840,8 @@ function SessionDetails({
   const [view, setView] = useState<"details" | "bill">("details");
   const [method, setMethod] = useState<PayMethod>("Cash");
   const [discount, setDiscount] = useState("0");
+  const [discountMode, setDiscountMode] = useState<"fixed" | "percent">("fixed");
+  const [splitPayments, setSplitPayments] = useState<SplitPayment[]>([]);
   const [addItem, setAddItem] = useState("");
   const [redeemOn, setRedeemOn] = useState(false);
   const [redeemPts, setRedeemPts] = useState("100");
