@@ -1393,6 +1393,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       stationId,
       m === "cash" || m === "upi" || m === "card" || m === "free" ? (m as any) : "other",
     );
+    logSession(billed, amount, method);
 
     // Loyalty: redeem first, then award earned points for this visit.
     const cust = sessionCustomers[stationId];
