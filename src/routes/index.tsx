@@ -94,7 +94,7 @@ import {
   CartesianGrid,
   Tooltip as RechartsTooltip,
 } from "recharts";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Dialog,
   DialogContent,
@@ -5693,81 +5693,154 @@ const BIZ_TYPES: BizType[] = [
   },
 ];
 
-interface WizStation {
-  id: string;
-  name: string;
-  type: string;
+const WIZ_COUNTRIES = [
+  { code: "IN", label: "India", currency: "INR", language: "English", taxRate: "18", taxLabel: "GST" },
+  { code: "US", label: "United States", currency: "USD", language: "English", taxRate: "0", taxLabel: "Sales Tax" },
+  { code: "UK", label: "United Kingdom", currency: "GBP", language: "English", taxRate: "20", taxLabel: "VAT" },
+  { code: "AE", label: "UAE", currency: "AED", language: "Arabic", taxRate: "5", taxLabel: "VAT" },
+  { code: "SG", label: "Singapore", currency: "SGD", language: "English", taxRate: "9", taxLabel: "GST" },
+  { code: "AU", label: "Australia", currency: "AUD", language: "English", taxRate: "10", taxLabel: "GST" },
+  { code: "CA", label: "Canada", currency: "CAD", language: "English", taxRate: "5", taxLabel: "GST" },
+  { code: "DE", label: "Germany", currency: "EUR", language: "German", taxRate: "19", taxLabel: "VAT" },
+  { code: "JP", label: "Japan", currency: "JPY", language: "Japanese", taxRate: "10", taxLabel: "Consumption Tax" },
+  { code: "BR", label: "Brazil", currency: "BRL", language: "Portuguese", taxRate: "17", taxLabel: "ICMS" },
+] as const;
+
+const WIZ_CURRENCIES = ["INR", "USD", "GBP", "AED", "SGD", "AUD", "CAD", "EUR", "JPY", "BRL"];
+const WIZ_LANGUAGES = ["English", "Hindi", "Arabic", "German", "Japanese", "Portuguese"];
+
+const WIZ_STEPS = [
+  { n: 1, label: "You" },
+  { n: 2, label: "Business" },
+  { n: 3, label: "Customize" },
+  { n: 4, label: "Done" },
+];
+
+function slugify(value: string): string {
+  return value
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40);
+}
+
+function initialsOf(value: string): string {
+  const parts = value.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "U";
+  return (parts[0][0] + (parts[1]?.[0] ?? "")).toUpperCase();
 }
 
 function OnboardingWizard({ onDone }: { onDone: () => void }) {
   const [step, setStep] = useState(1);
+
+  // Step 1 — owner
+  const [ownerName, setOwnerName] = useState("Tanay Gandhi");
+  const [email, setEmail] = useState("tanay@gmail.com");
+  const [avatarUrl, setAvatarUrl] = useState("");
+  const [phone, setPhone] = useState("");
+  const [ownerError, setOwnerError] = useState("");
+
+  // Step 2 — business
   const [bizKey, setBizKey] = useState<BizKey | null>(null);
   const [bizName, setBizName] = useState("");
-  const [city, setCity] = useState("");
-  const [stations, setStations] = useState<WizStation[]>([]);
   const [nameError, setNameError] = useState("");
 
+  // Step 3 — customization (defaults: India)
+  const [country, setCountry] = useState("IN");
+  const [currency, setCurrency] = useState("INR");
+  const [language, setLanguage] = useState("English");
+  const [taxRate, setTaxRate] = useState("18");
+  const [taxLabel, setTaxLabel] = useState("GST");
+  const [slug, setSlug] = useState("");
+  const [slugTouched, setSlugTouched] = useState(false);
+
   const biz = bizKey ? BIZ_TYPES.find((b) => b.key === bizKey)! : null;
-  const totalSteps = 4;
-  const pct = (step / totalSteps) * 100;
+  const countryInfo = WIZ_COUNTRIES.find((c) => c.code === country) ?? WIZ_COUNTRIES[0];
+  const pct = (step / WIZ_STEPS.length) * 100;
+  const firstName = ownerName.trim().split(/\s+/)[0] || "there";
+  const timezone =
+    typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "UTC";
+
+  // Prefill identity from the signed-in Google account when available.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data } = await supabase.auth.getUser();
+        const user = data?.user;
+        if (cancelled || !user) return;
+        const meta = (user.user_metadata ?? {}) as Record<string, string>;
+        if (meta.full_name || meta.name) setOwnerName(meta.full_name || meta.name);
+        if (user.email) setEmail(user.email);
+        if (meta.avatar_url || meta.picture) setAvatarUrl(meta.avatar_url || meta.picture);
+      } catch (err) {
+        console.warn("[Supabase] Onboarding profile prefill failed:", (err as Error)?.message);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const applyCountry = (code: string) => {
+    const info = WIZ_COUNTRIES.find((c) => c.code === code) ?? WIZ_COUNTRIES[0];
+    setCountry(info.code);
+    setCurrency(info.currency);
+    setLanguage(info.language);
+    setTaxRate(info.taxRate);
+    setTaxLabel(info.taxLabel);
+  };
 
   const goNext = () => {
     if (step === 1) {
-      if (!bizKey) return;
-      // Prefill stations for step 3
-      setStations(
-        (biz ?? BIZ_TYPES.find((b) => b.key === bizKey)!).stations.map((s, i) => ({
-          id: `s-${Date.now()}-${i}`,
-          name: s.name,
-          type: s.type,
-        })),
-      );
+      if (!ownerName.trim()) {
+        setOwnerError("Your name is required");
+        return;
+      }
+      if (!/^\d{10}$/.test(phone)) {
+        setOwnerError("Enter a valid 10-digit phone number");
+        return;
+      }
+      setOwnerError("");
       setStep(2);
       return;
     }
     if (step === 2) {
+      if (!bizKey) return;
       if (!bizName.trim()) {
         setNameError("Business name is required");
         return;
       }
       setNameError("");
+      if (!slugTouched) setSlug(slugify(bizName));
       setStep(3);
       return;
     }
     if (step === 3) {
       setStep(4);
-      return;
     }
   };
 
   const goBack = () => setStep((s) => Math.max(1, s - 1));
 
-  const addStation = () => {
-    setStations((prev) => [
-      ...prev,
-      {
-        id: `s-${Date.now()}-${prev.length}`,
-        name: `Station ${prev.length + 1}`,
-        type: biz?.types[0] ?? "Station",
-      },
-    ]);
+  const skipCustomize = () => {
+    applyCountry("IN");
+    if (!slugTouched) setSlug(slugify(bizName));
+    setStep(4);
   };
 
-  const removeStation = (id: string) =>
-    setStations((prev) => prev.filter((s) => s.id !== id));
-
-  const updateStation = (id: string, patch: Partial<WizStation>) =>
-    setStations((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)));
-
   const finish = () => {
-    toast.success(`Welcome to BYOB, ${bizName}!`);
+    toast.success(`Welcome to BYOB, ${bizName}!`, {
+      description: `${countryInfo.label} · ${currency} · ${timezone}`,
+    });
     onDone();
   };
 
   return (
     <div className="min-h-screen w-full bg-gradient-to-b from-muted/30 to-background px-4 py-8 sm:py-12">
       <div className="mx-auto w-full max-w-[720px]">
-        {/* Brand + progress */}
+        {/* Brand */}
         <div className="mb-8 flex items-center gap-2">
           <div className="grid h-8 w-8 place-items-center rounded-lg bg-primary text-primary-foreground">
             <Receipt className="h-4 w-4" />
@@ -5775,11 +5848,44 @@ function OnboardingWizard({ onDone }: { onDone: () => void }) {
           <div className="text-lg font-bold tracking-tight">BYOB</div>
         </div>
 
-        <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground">
-          <span>
-            Step {step} of {totalSteps}
-          </span>
-          <span>{Math.round(pct)}%</span>
+        {/* Numbered step indicator */}
+        <div className="mb-3 flex items-center justify-between">
+          {WIZ_STEPS.map((s, i) => {
+            const done = step > s.n;
+            const active = step === s.n;
+            return (
+              <div key={s.n} className="flex flex-1 items-center gap-2 last:flex-none">
+                <div className="flex items-center gap-2">
+                  <div
+                    className={cn(
+                      "grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-semibold transition-colors",
+                      done || active
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-muted text-muted-foreground",
+                    )}
+                  >
+                    {done ? <Check className="h-3.5 w-3.5" /> : s.n}
+                  </div>
+                  <span
+                    className={cn(
+                      "hidden text-xs font-medium sm:block",
+                      active ? "text-foreground" : "text-muted-foreground",
+                    )}
+                  >
+                    {s.label}
+                  </span>
+                </div>
+                {i < WIZ_STEPS.length - 1 && (
+                  <div
+                    className={cn(
+                      "mx-2 h-px flex-1",
+                      step > s.n ? "bg-primary" : "bg-border",
+                    )}
+                  />
+                )}
+              </div>
+            );
+          })}
         </div>
         <div className="mb-10 h-1.5 w-full overflow-hidden rounded-full bg-muted">
           <div
@@ -5789,10 +5895,72 @@ function OnboardingWizard({ onDone }: { onDone: () => void }) {
         </div>
 
         <div key={step} className="animate-fade-in">
+          {/* Step 1 — You */}
           {step === 1 && (
             <div>
               <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-                What kind of business do you run?
+                Let's start with you
+              </h1>
+              <p className="mt-2 text-sm text-muted-foreground">
+                We'll use this for your account, receipts, and notifications.
+              </p>
+
+              <div className="mt-8 space-y-4">
+                <div className="flex items-center gap-4 rounded-xl border border-border bg-card p-4 shadow-sm">
+                  <Avatar className="h-14 w-14">
+                    {avatarUrl && <AvatarImage src={avatarUrl} alt={ownerName} />}
+                    <AvatarFallback className="text-sm font-semibold">
+                      {initialsOf(ownerName)}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-semibold">{email}</div>
+                    <div className="mt-0.5 text-xs text-muted-foreground">
+                      Verified via Google — used for login and notifications
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="owner-name">Your name</Label>
+                  <Input
+                    id="owner-name"
+                    value={ownerName}
+                    onChange={(e) => setOwnerName(e.target.value)}
+                    maxLength={80}
+                    className="h-11"
+                    placeholder="Full name"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="owner-phone">Phone number</Label>
+                  <div className="flex items-center gap-2">
+                    <span className="grid h-11 w-14 shrink-0 place-items-center rounded-md border border-input bg-muted text-sm font-medium text-muted-foreground">
+                      +91
+                    </span>
+                    <Input
+                      id="owner-phone"
+                      value={phone}
+                      inputMode="numeric"
+                      maxLength={10}
+                      onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
+                      className="h-11"
+                      placeholder="9876543210"
+                    />
+                  </div>
+                </div>
+
+                {ownerError && <p className="text-xs text-destructive">{ownerError}</p>}
+              </div>
+            </div>
+          )}
+
+          {/* Step 2 — Business */}
+          {step === 2 && (
+            <div>
+              <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+                Tell us about your business
               </h1>
               <p className="mt-2 text-sm text-muted-foreground">
                 Pick one — we'll set up sensible defaults you can tweak later.
@@ -5833,167 +6001,220 @@ function OnboardingWizard({ onDone }: { onDone: () => void }) {
                   );
                 })}
               </div>
-            </div>
-          )}
 
-          {step === 2 && biz && (
-            <div>
-              <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-                Name your business
-              </h1>
-              <p className="mt-2 text-sm text-muted-foreground">{biz.tagline}</p>
-              <div className="mt-8 space-y-4">
-                <div className="space-y-1.5">
+              {biz && (
+                <div className="mt-6 animate-fade-in space-y-1.5">
                   <Label htmlFor="biz-name">Business name</Label>
                   <Input
                     id="biz-name"
                     value={bizName}
-                    onChange={(e) => setBizName(e.target.value)}
+                    maxLength={80}
+                    onChange={(e) => {
+                      setBizName(e.target.value);
+                      if (!slugTouched) setSlug(slugify(e.target.value));
+                    }}
                     placeholder={`e.g. ${biz.title === "Other" ? "My Business" : biz.title}`}
                     className="h-11"
-                    autoFocus
                   />
-                  {nameError && (
-                    <p className="text-xs text-destructive">{nameError}</p>
-                  )}
+                  <p className="text-xs text-muted-foreground">{biz.tagline}</p>
+                  {nameError && <p className="text-xs text-destructive">{nameError}</p>}
                 </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="biz-city">
-                    City / location{" "}
-                    <span className="text-muted-foreground">(optional)</span>
-                  </Label>
-                  <Input
-                    id="biz-city"
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    placeholder="e.g. Bengaluru"
-                    className="h-11"
-                  />
-                </div>
-              </div>
+              )}
             </div>
           )}
 
-          {step === 3 && biz && (
+          {/* Step 3 — Customize */}
+          {step === 3 && (
             <div>
-              <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-                Set up your stations
-              </h1>
-              <p className="mt-2 text-sm text-muted-foreground">
-                We pre-filled a few based on your business — edit, remove, or add more.
-              </p>
-              <div className="mt-8 space-y-2">
-                {stations.map((s) => (
-                  <div
-                    key={s.id}
-                    className="flex items-center gap-2 rounded-lg border border-border bg-card p-2.5 shadow-sm"
-                  >
-                    <Input
-                      value={s.name}
-                      onChange={(e) => updateStation(s.id, { name: e.target.value })}
-                      className="h-9 flex-1"
-                      placeholder="Station name"
-                    />
-                    {biz.types.length > 1 ? (
-                      <select
-                        value={s.type}
-                        onChange={(e) =>
-                          updateStation(s.id, { type: e.target.value })
-                        }
-                        className="h-9 rounded-md border border-input bg-background px-2 text-sm"
-                      >
-                        {biz.types.map((t) => (
-                          <option key={t} value={t}>
-                            {t}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <div className="hidden rounded-md bg-muted px-2.5 py-1 text-xs text-muted-foreground sm:block">
-                        {s.type}
-                      </div>
-                    )}
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-9 w-9 shrink-0 text-muted-foreground hover:text-destructive"
-                      onClick={() => removeStation(s.id)}
-                      aria-label="Remove station"
-                    >
-                      <X className="h-4 w-4" />
-                    </Button>
-                  </div>
-                ))}
-                {stations.length === 0 && (
-                  <div className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-                    No stations yet. Add one to get started.
-                  </div>
-                )}
-                <Button
-                  variant="outline"
-                  onClick={addStation}
-                  className="mt-2 w-full"
-                >
-                  <Plus className="mr-2 h-4 w-4" /> Add station
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+                    Customize your setup
+                  </h1>
+                  <p className="mt-2 text-sm text-muted-foreground">
+                    Optional — you can change any of this later in Settings.
+                  </p>
+                </div>
+                <Button variant="ghost" onClick={skipCustomize} className="text-muted-foreground">
+                  Skip for now
                 </Button>
               </div>
+
+              <div className="mt-8 space-y-4">
+                <div className="space-y-1.5">
+                  <Label>Country / region</Label>
+                  <Select value={country} onValueChange={applyCountry}>
+                    <SelectTrigger className="h-11">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {WIZ_COUNTRIES.map((c) => (
+                        <SelectItem key={c.code} value={c.code}>
+                          {c.label} ({c.currency})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label>Currency</Label>
+                    <Select value={currency} onValueChange={setCurrency}>
+                      <SelectTrigger className="h-11">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {WIZ_CURRENCIES.map((c) => (
+                          <SelectItem key={c} value={c}>
+                            {c}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Language</Label>
+                    <Select value={language} onValueChange={setLanguage}>
+                      <SelectTrigger className="h-11">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {WIZ_LANGUAGES.map((l) => (
+                          <SelectItem key={l} value={l}>
+                            {l}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="wiz-slug">Workspace URL</Label>
+                  <div className="flex items-center gap-2">
+                    <span className="grid h-11 shrink-0 place-items-center rounded-md border border-input bg-muted px-3 text-sm font-medium text-muted-foreground">
+                      getbyob.com/
+                    </span>
+                    <Input
+                      id="wiz-slug"
+                      value={slug}
+                      maxLength={40}
+                      onChange={(e) => {
+                        setSlugTouched(true);
+                        setSlug(slugify(e.target.value));
+                      }}
+                      className="h-11"
+                      placeholder="my-business"
+                    />
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Your public booking link will use this slug.
+                  </p>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="wiz-tax-rate">Tax rate (%)</Label>
+                    <Input
+                      id="wiz-tax-rate"
+                      value={taxRate}
+                      inputMode="numeric"
+                      onChange={(e) =>
+                        setTaxRate(e.target.value.replace(/[^\d.]/g, "").slice(0, 5))
+                      }
+                      className="h-11"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="wiz-tax-label">Tax label</Label>
+                    <Input
+                      id="wiz-tax-label"
+                      value={taxLabel}
+                      maxLength={24}
+                      onChange={(e) => setTaxLabel(e.target.value)}
+                      className="h-11"
+                    />
+                  </div>
+                </div>
+              </div>
             </div>
           )}
 
-          {step === 4 && biz && (
+          {/* Step 4 — Summary */}
+          {step === 4 && (
             <div className="text-center">
               <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-emerald-500/15 text-emerald-500 animate-scale-in">
                 <Check className="h-8 w-8" strokeWidth={3} />
               </div>
               <h1 className="mt-6 text-2xl font-semibold tracking-tight sm:text-3xl">
-                You're all set!
+                You're all set, {firstName}!
               </h1>
               <p className="mt-2 text-sm text-muted-foreground">
-                {biz.tagline}
+                {biz?.tagline ?? "Your workspace is ready."}
               </p>
+
               <div className="mx-auto mt-8 max-w-md rounded-xl border border-border bg-card p-5 text-left shadow-sm">
                 <div className="grid grid-cols-2 gap-4 text-sm">
+                  <div>
+                    <div className="text-xs uppercase tracking-wide text-muted-foreground">
+                      Owner
+                    </div>
+                    <div className="mt-0.5 font-semibold">{ownerName || "—"}</div>
+                    {phone && (
+                      <div className="text-xs text-muted-foreground">+91 {phone}</div>
+                    )}
+                  </div>
                   <div>
                     <div className="text-xs uppercase tracking-wide text-muted-foreground">
                       Business
                     </div>
                     <div className="mt-0.5 font-semibold">{bizName || "—"}</div>
-                    {city && (
-                      <div className="text-xs text-muted-foreground">{city}</div>
-                    )}
+                    <div className="text-xs text-muted-foreground">{biz?.title ?? "—"}</div>
                   </div>
                   <div>
                     <div className="text-xs uppercase tracking-wide text-muted-foreground">
-                      Type
+                      Region
                     </div>
-                    <div className="mt-0.5 font-semibold">{biz.title}</div>
+                    <div className="mt-0.5 font-semibold">{countryInfo.label}</div>
+                    <div className="text-xs text-muted-foreground">{currency}</div>
                   </div>
                   <div>
                     <div className="text-xs uppercase tracking-wide text-muted-foreground">
-                      Stations
+                      Tax
                     </div>
-                    <div className="mt-0.5 font-semibold">
-                      {stations.length} configured
-                    </div>
+                    <div className="mt-0.5 font-semibold">{taxRate || "0"}%</div>
+                    <div className="text-xs text-muted-foreground">{taxLabel}</div>
                   </div>
                   <div>
                     <div className="text-xs uppercase tracking-wide text-muted-foreground">
                       Billing mode
                     </div>
-                    <div className="mt-0.5 font-semibold capitalize">
-                      {biz.billingMode === "time"
+                    <div className="mt-0.5 font-semibold">
+                      {biz?.billingMode === "time"
                         ? "Time-based"
-                        : biz.billingMode === "service"
+                        : biz?.billingMode === "service"
                           ? "Service-based"
                           : "Custom"}
                     </div>
                   </div>
+                  <div>
+                    <div className="text-xs uppercase tracking-wide text-muted-foreground">
+                      URL
+                    </div>
+                    <div className="mt-0.5 break-all font-semibold text-primary">
+                      getbyob.com/{slug || slugify(bizName) || "workspace"}
+                    </div>
+                  </div>
                 </div>
               </div>
-              <Button
-                onClick={finish}
-                className="mt-8 h-11 w-full max-w-xs text-base"
-              >
+
+              <p className="mx-auto mt-4 max-w-md text-xs leading-relaxed text-muted-foreground">
+                Stations, rate cards, and modules have been pre-configured for your business
+                type. You can customize everything in Settings.
+              </p>
+
+              <Button onClick={finish} className="mt-8 h-11 w-full max-w-xs text-base">
                 Go to Dashboard
               </Button>
             </div>
@@ -6013,7 +6234,7 @@ function OnboardingWizard({ onDone }: { onDone: () => void }) {
             </Button>
             <Button
               onClick={goNext}
-              disabled={step === 1 && !bizKey}
+              disabled={step === 2 && !bizKey}
               className="min-w-28"
             >
               {step === 3 ? "Finish" : "Next"}
