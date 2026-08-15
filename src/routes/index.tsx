@@ -1009,6 +1009,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [now, setNow] = useState(() => Date.now());
   const [selected, setSelected] = useState<Station | null>(null);
   const [activeNav, setActiveNav] = useState<NavKey>("stations");
+  const [sessionLog, setSessionLog] = useState<SessionLogEntry[]>(MOCK_SESSION_LOG);
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [modules, setModules] = useState<ModuleState[]>(DEFAULT_MODULES);
