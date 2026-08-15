@@ -1329,8 +1329,40 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       });
   };
 
+  /** Appends an ended session to the local history log. */
+  const logSession = (station: Station | undefined, total: number, method: string) => {
+    if (!station) return;
+    const endedAt = Date.now();
+    const start = station.startedAt ? effectiveStart(station, endedAt) : endedAt;
+    const durationMinutes = Math.max(0, Math.round((endedAt - start) / 60000));
+    const fnbCharge = fnbTotal(station.fnb);
+    setSessionLog((prev) => [
+      {
+        id: `log-${endedAt}-${station.id}`,
+        stationName: station.name,
+        deviceType: station.type,
+        customer: station.customer ?? "Walk-in",
+        phone: station.phone,
+        billing: station.billing ?? "—",
+        startedAt: station.startedAt ?? start,
+        endedAt,
+        durationMinutes,
+        sessionCharge: Math.max(0, total - fnbCharge),
+        fnbCharge,
+        total,
+        paymentMethod: method,
+      },
+      ...prev,
+    ]);
+  };
+
   const handleEnd = (stationId: string, stationName: string) => {
     remoteStop(stationId, "other");
+    logSession(
+      stations.find((s) => s.id === stationId),
+      0,
+      "Unbilled",
+    );
     setSessionPlayers((prev) => ({ ...prev, [stationId]: [] }));
     clearStation(stationId);
     toast.success("Session ended", { description: `${stationName} is now available.` });
