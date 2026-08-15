@@ -1694,7 +1694,10 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                   </MotionWrapper>
                 ) : activeNav === "sessions" ? (
                   <MotionWrapper id="sessions">
-                    <InvoicesView onOpen={(inv) => setActiveInvoice(inv)} />
+                    <SessionHistoryView
+                      log={sessionLog}
+                      onOpenInvoice={(inv) => setActiveInvoice(inv)}
+                    />
                   </MotionWrapper>
                 ) : activeNav === "rewards" ? (
                   <MotionWrapper id="rewards">
