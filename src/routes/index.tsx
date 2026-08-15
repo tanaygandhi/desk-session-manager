@@ -264,6 +264,76 @@ const PLACEHOLDER_TITLES: Record<Exclude<NavKey, "stations" | "settings" | "rewa
   staff: "Staff",
 };
 
+/* ── Session history ──────────────────────────────────────────────────── */
+
+interface SessionLogEntry {
+  id: string;
+  stationName: string;
+  deviceType: DeviceType;
+  customer: string;
+  phone?: string;
+  billing: string;
+  startedAt: number;
+  endedAt: number;
+  durationMinutes: number;
+  sessionCharge: number;
+  fnbCharge: number;
+  total: number;
+  paymentMethod: string;
+}
+
+const MOCK_SESSION_LOG: SessionLogEntry[] = [
+  {
+    id: "log-1",
+    stationName: "PS5-2",
+    deviceType: "PS5",
+    customer: "Aditya N",
+    phone: "9876543210",
+    billing: "Regular 60",
+    startedAt: Date.now() - 5 * 3600_000,
+    endedAt: Date.now() - 4 * 3600_000,
+    durationMinutes: 60,
+    sessionCharge: 60,
+    fnbCharge: 160,
+    total: 220,
+    paymentMethod: "UPI",
+  },
+  {
+    id: "log-2",
+    stationName: "PC-2",
+    deviceType: "PC",
+    customer: "Meera J",
+    billing: "Regular 30",
+    startedAt: Date.now() - 26 * 3600_000,
+    endedAt: Date.now() - 25 * 3600_000 - 1800_000,
+    durationMinutes: 30,
+    sessionCharge: 30,
+    fnbCharge: 0,
+    total: 30,
+    paymentMethod: "Cash",
+  },
+  {
+    id: "log-3",
+    stationName: "RIG-1",
+    deviceType: "Racing Rig",
+    customer: "Karan T",
+    billing: "Rig 1 hr",
+    startedAt: Date.now() - 30 * 3600_000,
+    endedAt: Date.now() - 29 * 3600_000,
+    durationMinutes: 60,
+    sessionCharge: 120,
+    fnbCharge: 90,
+    total: 210,
+    paymentMethod: "Card",
+  },
+];
+
+function formatDurationMins(mins: number): string {
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return h > 0 ? `${h}h ${m.toString().padStart(2, "0")}m` : `${m}m`;
+}
+
 /* ── Invoices ─────────────────────────────────────────────────────────── */
 
 type InvoiceStatus = "paid" | "issued" | "void";
@@ -939,6 +1009,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [now, setNow] = useState(() => Date.now());
   const [selected, setSelected] = useState<Station | null>(null);
   const [activeNav, setActiveNav] = useState<NavKey>("stations");
+  const [sessionLog, setSessionLog] = useState<SessionLogEntry[]>(MOCK_SESSION_LOG);
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [modules, setModules] = useState<ModuleState[]>(DEFAULT_MODULES);
@@ -1258,8 +1329,40 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       });
   };
 
+  /** Appends an ended session to the local history log. */
+  const logSession = (station: Station | undefined, total: number, method: string) => {
+    if (!station) return;
+    const endedAt = Date.now();
+    const start = station.startedAt ? effectiveStart(station, endedAt) : endedAt;
+    const durationMinutes = Math.max(0, Math.round((endedAt - start) / 60000));
+    const fnbCharge = fnbTotal(station.fnb);
+    setSessionLog((prev) => [
+      {
+        id: `log-${endedAt}-${station.id}`,
+        stationName: station.name,
+        deviceType: station.type,
+        customer: station.customer ?? "Walk-in",
+        phone: station.phone,
+        billing: station.billing ?? "—",
+        startedAt: station.startedAt ?? start,
+        endedAt,
+        durationMinutes,
+        sessionCharge: Math.max(0, total - fnbCharge),
+        fnbCharge,
+        total,
+        paymentMethod: method,
+      },
+      ...prev,
+    ]);
+  };
+
   const handleEnd = (stationId: string, stationName: string) => {
     remoteStop(stationId, "other");
+    logSession(
+      stations.find((s) => s.id === stationId),
+      0,
+      "Unbilled",
+    );
     setSessionPlayers((prev) => ({ ...prev, [stationId]: [] }));
     clearStation(stationId);
     toast.success("Session ended", { description: `${stationName} is now available.` });
@@ -1290,6 +1393,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       stationId,
       m === "cash" || m === "upi" || m === "card" || m === "free" ? (m as any) : "other",
     );
+    logSession(billed, amount, method);
 
     // Loyalty: redeem first, then award earned points for this visit.
     const cust = sessionCustomers[stationId];
@@ -1590,7 +1694,10 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                   </MotionWrapper>
                 ) : activeNav === "sessions" ? (
                   <MotionWrapper id="sessions">
-                    <InvoicesView onOpen={(inv) => setActiveInvoice(inv)} />
+                    <SessionHistoryView
+                      log={sessionLog}
+                      onOpenInvoice={(inv) => setActiveInvoice(inv)}
+                    />
                   </MotionWrapper>
                 ) : activeNav === "rewards" ? (
                   <MotionWrapper id="rewards">
@@ -6241,6 +6348,153 @@ function InvoicesView({ onOpen }: { onOpen: (invoice: InvoiceRecord) => void }) 
           </div>
         </CardContent>
       </Card>
+    </>
+  );
+}
+
+/* ── Session history view ─────────────────────────────────────────────── */
+
+function SessionHistoryView({
+  log,
+  onOpenInvoice,
+}: {
+  log: SessionLogEntry[];
+  onOpenInvoice: (invoice: InvoiceRecord) => void;
+}) {
+  const [query, setQuery] = useState("");
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return log;
+    return log.filter(
+      (e) =>
+        e.customer.toLowerCase().includes(q) ||
+        e.stationName.toLowerCase().includes(q) ||
+        e.paymentMethod.toLowerCase().includes(q),
+    );
+  }, [log, query]);
+
+  const groups = useMemo(() => {
+    const map = new Map<string, SessionLogEntry[]>();
+    for (const e of filtered) {
+      const key = invoiceDayLabel(new Date(e.endedAt).toISOString());
+      map.set(key, [...(map.get(key) ?? []), e]);
+    }
+    return Array.from(map.entries());
+  }, [filtered]);
+
+  const revenue = filtered.reduce((s, e) => s + e.total, 0);
+  const minutes = filtered.reduce((s, e) => s + e.durationMinutes, 0);
+
+  return (
+    <>
+      <div className="mb-6">
+        <h1 className="text-2xl font-semibold tracking-tight">Session History</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Every ended session with customer, station, duration, charges, and payment
+        </p>
+      </div>
+
+      <Tabs defaultValue="history">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <TabsList>
+            <TabsTrigger value="history">Sessions</TabsTrigger>
+            <TabsTrigger value="invoices">Invoices</TabsTrigger>
+          </TabsList>
+        </div>
+
+        <TabsContent value="history" className="mt-0">
+          <div className="mb-4 grid gap-3 sm:grid-cols-3">
+            <Card>
+              <CardContent className="p-4">
+                <div className="text-xs uppercase tracking-wider text-muted-foreground">
+                  Sessions
+                </div>
+                <div className="mt-1 text-2xl font-semibold tabular-nums">{filtered.length}</div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="p-4">
+                <div className="text-xs uppercase tracking-wider text-muted-foreground">
+                  Collected
+                </div>
+                <div className="mt-1 text-2xl font-semibold tabular-nums">{money(revenue)}</div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="p-4">
+                <div className="text-xs uppercase tracking-wider text-muted-foreground">
+                  Play time
+                </div>
+                <div className="mt-1 text-2xl font-semibold tabular-nums">
+                  {formatDurationMins(minutes)}
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="relative mb-4 w-full sm:w-72">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search customer, station, payment"
+              className="pl-9"
+            />
+          </div>
+
+          <Card className="overflow-hidden">
+            <CardContent className="p-0">
+              {groups.length === 0 ? (
+                <div className="py-12 text-center text-sm text-muted-foreground">
+                  No sessions logged yet.
+                </div>
+              ) : (
+                groups.map(([label, rows]) => (
+                  <div key={label}>
+                    <div className="border-b border-border/60 bg-muted/40 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      {label}
+                    </div>
+                    {rows.map((e) => (
+                      <div
+                        key={e.id}
+                        className="border-b border-border/40 px-4 py-3 text-sm transition-colors hover:bg-accent/30"
+                      >
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                          <span className="w-20 shrink-0 font-medium">{e.stationName}</span>
+                          <span className="min-w-0 flex-1 truncate">{e.customer}</span>
+                          <span className="shrink-0 text-xs text-muted-foreground">
+                            {formatDurationMins(e.durationMinutes)}
+                          </span>
+                          <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                            {e.paymentMethod}
+                          </span>
+                          <span className="w-20 shrink-0 text-right font-mono tabular-nums">
+                            {money(e.total)}
+                          </span>
+                        </div>
+                        <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+                          <span>{e.deviceType}</span>
+                          <span>{e.billing}</span>
+                          <span>
+                            {formatTime(e.startedAt)} – {formatTime(e.endedAt)}
+                          </span>
+                          <span>Session {money(e.sessionCharge)}</span>
+                          {e.fnbCharge > 0 && <span>F&B {money(e.fnbCharge)}</span>}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ))
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="invoices" className="mt-0">
+          <InvoicesView onOpen={onOpenInvoice} />
+        </TabsContent>
+      </Tabs>
     </>
   );
 }
