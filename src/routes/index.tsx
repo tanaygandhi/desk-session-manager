@@ -264,6 +264,76 @@ const PLACEHOLDER_TITLES: Record<Exclude<NavKey, "stations" | "settings" | "rewa
   staff: "Staff",
 };
 
+/* ── Session history ──────────────────────────────────────────────────── */
+
+interface SessionLogEntry {
+  id: string;
+  stationName: string;
+  deviceType: DeviceType;
+  customer: string;
+  phone?: string;
+  billing: string;
+  startedAt: number;
+  endedAt: number;
+  durationMinutes: number;
+  sessionCharge: number;
+  fnbCharge: number;
+  total: number;
+  paymentMethod: string;
+}
+
+const MOCK_SESSION_LOG: SessionLogEntry[] = [
+  {
+    id: "log-1",
+    stationName: "PS5-2",
+    deviceType: "PS5",
+    customer: "Aditya N",
+    phone: "9876543210",
+    billing: "Regular 60",
+    startedAt: Date.now() - 5 * 3600_000,
+    endedAt: Date.now() - 4 * 3600_000,
+    durationMinutes: 60,
+    sessionCharge: 60,
+    fnbCharge: 160,
+    total: 220,
+    paymentMethod: "UPI",
+  },
+  {
+    id: "log-2",
+    stationName: "PC-2",
+    deviceType: "PC",
+    customer: "Meera J",
+    billing: "Regular 30",
+    startedAt: Date.now() - 26 * 3600_000,
+    endedAt: Date.now() - 25 * 3600_000 - 1800_000,
+    durationMinutes: 30,
+    sessionCharge: 30,
+    fnbCharge: 0,
+    total: 30,
+    paymentMethod: "Cash",
+  },
+  {
+    id: "log-3",
+    stationName: "RIG-1",
+    deviceType: "Racing Rig",
+    customer: "Karan T",
+    billing: "Rig 1 hr",
+    startedAt: Date.now() - 30 * 3600_000,
+    endedAt: Date.now() - 29 * 3600_000,
+    durationMinutes: 60,
+    sessionCharge: 120,
+    fnbCharge: 90,
+    total: 210,
+    paymentMethod: "Card",
+  },
+];
+
+function formatDurationMins(mins: number): string {
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return h > 0 ? `${h}h ${m.toString().padStart(2, "0")}m` : `${m}m`;
+}
+
 /* ── Invoices ─────────────────────────────────────────────────────────── */
 
 type InvoiceStatus = "paid" | "issued" | "void";
