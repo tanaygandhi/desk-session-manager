@@ -6351,3 +6351,150 @@ function InvoicesView({ onOpen }: { onOpen: (invoice: InvoiceRecord) => void }) 
     </>
   );
 }
+
+/* ── Session history view ─────────────────────────────────────────────── */
+
+function SessionHistoryView({
+  log,
+  onOpenInvoice,
+}: {
+  log: SessionLogEntry[];
+  onOpenInvoice: (invoice: InvoiceRecord) => void;
+}) {
+  const [query, setQuery] = useState("");
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return log;
+    return log.filter(
+      (e) =>
+        e.customer.toLowerCase().includes(q) ||
+        e.stationName.toLowerCase().includes(q) ||
+        e.paymentMethod.toLowerCase().includes(q),
+    );
+  }, [log, query]);
+
+  const groups = useMemo(() => {
+    const map = new Map<string, SessionLogEntry[]>();
+    for (const e of filtered) {
+      const key = invoiceDayLabel(new Date(e.endedAt).toISOString());
+      map.set(key, [...(map.get(key) ?? []), e]);
+    }
+    return Array.from(map.entries());
+  }, [filtered]);
+
+  const revenue = filtered.reduce((s, e) => s + e.total, 0);
+  const minutes = filtered.reduce((s, e) => s + e.durationMinutes, 0);
+
+  return (
+    <>
+      <div className="mb-6">
+        <h1 className="text-2xl font-semibold tracking-tight">Session History</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Every ended session with customer, station, duration, charges, and payment
+        </p>
+      </div>
+
+      <Tabs defaultValue="history">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <TabsList>
+            <TabsTrigger value="history">Sessions</TabsTrigger>
+            <TabsTrigger value="invoices">Invoices</TabsTrigger>
+          </TabsList>
+        </div>
+
+        <TabsContent value="history" className="mt-0">
+          <div className="mb-4 grid gap-3 sm:grid-cols-3">
+            <Card>
+              <CardContent className="p-4">
+                <div className="text-xs uppercase tracking-wider text-muted-foreground">
+                  Sessions
+                </div>
+                <div className="mt-1 text-2xl font-semibold tabular-nums">{filtered.length}</div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="p-4">
+                <div className="text-xs uppercase tracking-wider text-muted-foreground">
+                  Collected
+                </div>
+                <div className="mt-1 text-2xl font-semibold tabular-nums">{money(revenue)}</div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="p-4">
+                <div className="text-xs uppercase tracking-wider text-muted-foreground">
+                  Play time
+                </div>
+                <div className="mt-1 text-2xl font-semibold tabular-nums">
+                  {formatDurationMins(minutes)}
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="relative mb-4 w-full sm:w-72">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search customer, station, payment"
+              className="pl-9"
+            />
+          </div>
+
+          <Card className="overflow-hidden">
+            <CardContent className="p-0">
+              {groups.length === 0 ? (
+                <div className="py-12 text-center text-sm text-muted-foreground">
+                  No sessions logged yet.
+                </div>
+              ) : (
+                groups.map(([label, rows]) => (
+                  <div key={label}>
+                    <div className="border-b border-border/60 bg-muted/40 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      {label}
+                    </div>
+                    {rows.map((e) => (
+                      <div
+                        key={e.id}
+                        className="border-b border-border/40 px-4 py-3 text-sm transition-colors hover:bg-accent/30"
+                      >
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                          <span className="w-20 shrink-0 font-medium">{e.stationName}</span>
+                          <span className="min-w-0 flex-1 truncate">{e.customer}</span>
+                          <span className="shrink-0 text-xs text-muted-foreground">
+                            {formatDurationMins(e.durationMinutes)}
+                          </span>
+                          <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                            {e.paymentMethod}
+                          </span>
+                          <span className="w-20 shrink-0 text-right font-mono tabular-nums">
+                            {money(e.total)}
+                          </span>
+                        </div>
+                        <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+                          <span>{e.deviceType}</span>
+                          <span>{e.billing}</span>
+                          <span>
+                            {formatTime(e.startedAt)} – {formatTime(e.endedAt)}
+                          </span>
+                          <span>Session {money(e.sessionCharge)}</span>
+                          {e.fnbCharge > 0 && <span>F&B {money(e.fnbCharge)}</span>}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ))
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="invoices" className="mt-0">
+          <InvoicesView onOpen={onOpenInvoice} />
+        </TabsContent>
+      </Tabs>
+    </>
+  );
+}
