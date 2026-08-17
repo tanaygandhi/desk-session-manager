@@ -123,6 +123,14 @@ import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { motion, AnimatePresence } from "framer-motion";
 import {
+  ShiftSidebar,
+  newShift,
+  MOCK_BOOKINGS,
+  type ShiftState,
+  type Booking,
+} from "@/components/shift-sidebar";
+import { TransferStationModal } from "@/components/transfer-station-modal";
+import {
   supabase,
   signInWithEmail,
   signUpWithEmail,
@@ -1022,6 +1030,10 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [playersFor, setPlayersFor] = useState<string | null>(null);
   const [activeInvoice, setActiveInvoice] = useState<InvoiceRecord | null>(null);
   const invoiceSeq = useRef(42);
+  const [shiftOpen, setShiftOpen] = useState(false);
+  const [shift, setShift] = useState<ShiftState | null>(null);
+  const [bookings, setBookings] = useState<Booking[]>(MOCK_BOOKINGS);
+  const [transferOpen, setTransferOpen] = useState(false);
   const nextInvoiceNumber = () =>
     `INV-${String(invoiceSeq.current++).padStart(4, "0")}`;
 
@@ -1461,6 +1473,61 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 
 
 
+  const occupiedCount = stations.filter((s) => s.status === "Occupied").length;
+  useEffect(() => {
+    if (!shift) return;
+    setShift((prev) =>
+      prev && occupiedCount > prev.peakOccupancy
+        ? { ...prev, peakOccupancy: occupiedCount }
+        : prev,
+    );
+  }, [occupiedCount, shift?.startedAt]);
+
+  const handleTransfer = (fromId: string, toId: string, reason: string) => {
+    const src = stations.find((s) => s.id === fromId);
+    const dest = stations.find((s) => s.id === toId);
+    if (!src || !dest) return;
+    setStations((prev) =>
+      prev.map((s) => {
+        if (s.id === fromId)
+          return {
+            id: s.id,
+            name: s.name,
+            type: s.type,
+            status: "Available" as Status,
+          };
+        if (s.id === toId)
+          return {
+            ...dest,
+            status: "Occupied" as Status,
+            customer: src.customer,
+            phone: src.phone,
+            startedAt: src.startedAt,
+            billing: src.billing,
+            fnb: src.fnb,
+            isPaused: src.isPaused,
+            pausedAt: src.pausedAt,
+            totalPausedSeconds: src.totalPausedSeconds,
+          };
+        return s;
+      }),
+    );
+    sessionIds.current[toId] = sessionIds.current[fromId] ?? fromId;
+    delete sessionIds.current[fromId];
+    setSessionPlayers((prev) => ({ ...prev, [toId]: prev[fromId] ?? [], [fromId]: [] }));
+    setSessionCustomers((prev) => {
+      const next = { ...prev };
+      if (next[fromId]) next[toId] = next[fromId];
+      delete next[fromId];
+      return next;
+    });
+    setTransferOpen(false);
+    toast.success(
+      `Transferred ${src.customer ?? "session"} from ${src.name} to ${dest.name}`,
+      reason ? { description: reason } : undefined,
+    );
+  };
+
   useEffect(() => {
     track("$pageview", {
       view: activeNav,
@@ -1531,7 +1598,18 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         })}
       </div>
 
-      <StationStatBar stations={stations} />
+      <StationStatBar
+        stations={stations}
+        shiftActive={!!shift}
+        onToggleShift={() => setShiftOpen((v) => !v)}
+        onTransfer={() => {
+          if (stations.every((s) => s.status !== "Occupied")) {
+            toast("No active sessions to transfer");
+            return;
+          }
+          setTransferOpen(true);
+        }}
+      />
 
       {/* Grid */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -1823,6 +1901,24 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         </DialogContent>
       </Dialog>
 
+      <ShiftSidebar
+        open={shiftOpen}
+        onClose={() => setShiftOpen(false)}
+        shift={shift}
+        onStartShift={() => setShift(newShift("Staff"))}
+        onEndShift={() => setShift(null)}
+        bookings={bookings}
+        onAddBooking={(b) => setBookings((prev) => [...prev, b])}
+      />
+
+      <TransferStationModal
+        open={transferOpen}
+        onOpenChange={setTransferOpen}
+        stations={stations}
+        now={now}
+        onTransfer={handleTransfer}
+      />
+
       </div>
     </TooltipProvider>
   );
@@ -1941,7 +2037,17 @@ function SidebarItem({
   );
 }
 
-function StationStatBar({ stations }: { stations: Station[] }) {
+function StationStatBar({
+  stations,
+  shiftActive,
+  onToggleShift,
+  onTransfer,
+}: {
+  stations: Station[];
+  shiftActive?: boolean;
+  onToggleShift?: () => void;
+  onTransfer?: () => void;
+}) {
   const [showRevenue, setShowRevenue] = useState(false);
   const counts = ["PS5", "PC", "Racing Rig"].map((t) => ({
     type: t,
@@ -1992,6 +2098,19 @@ function StationStatBar({ stations }: { stations: Station[] }) {
         <Button
           variant="outline"
           size="sm"
+          className={cn(
+            "h-8 gap-1.5 rounded-full text-xs",
+            !shiftActive &&
+              "animate-pulse border-amber-500/40 text-amber-600 dark:text-amber-400",
+          )}
+          onClick={() => onToggleShift?.()}
+        >
+          <Clock className="h-3.5 w-3.5" />
+          Shift
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
           className="h-8 gap-1.5 rounded-full border-emerald-500/30 text-xs text-emerald-600 hover:bg-emerald-500/10 dark:border-emerald-400/30 dark:text-emerald-400"
           onClick={() => toast("Snacks Sale coming soon")}
         >
@@ -2002,7 +2121,7 @@ function StationStatBar({ stations }: { stations: Station[] }) {
           variant="outline"
           size="sm"
           className="h-8 gap-1.5 rounded-full text-xs"
-          onClick={() => toast("Transfer Stations coming soon")}
+          onClick={() => (onTransfer ? onTransfer() : toast("Transfer Stations coming soon"))}
         >
           <ArrowLeftRight className="h-3.5 w-3.5" />
           Transfer
