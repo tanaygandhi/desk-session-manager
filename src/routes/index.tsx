@@ -603,10 +603,9 @@ export const Route = createFileRoute("/")({
 const ONBOARDING_KEY = "byob_onboarding_complete";
 
 function RouteRoot() {
-  const [authed, setAuthed] = useState(false);
+  const { user, loading: authLoading, signOut: ctxSignOut } = useAuth();
+  const [demoAuthed, setDemoAuthed] = useState(false);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
-  const [supabaseUser, setSupabaseUser] = useState<any>(null);
-  const [authLoading, setAuthLoading] = useState(true);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -614,49 +613,24 @@ function RouteRoot() {
     if (done) setNeedsOnboarding(false);
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    supabase.auth
-      .getSession()
-      .then(({ data: { session } }) => {
-        if (!active) return;
-        if (session?.user) {
-          setSupabaseUser(session.user);
-          setAuthed(true);
-        }
-        setAuthLoading(false);
-      })
-      .catch((err) => {
-        console.warn("[Supabase] Session lookup failed:", err?.message);
-        if (active) setAuthLoading(false);
-      });
+  const authed = Boolean(user) || demoAuthed;
 
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.user) {
-        setSupabaseUser(session.user);
-        setAuthed(true);
-      } else {
-        setSupabaseUser(null);
-      }
-    });
-
-    return () => {
-      active = false;
-      subscription.unsubscribe();
-    };
-  }, []);
-
-  void supabaseUser;
-  void authLoading;
-
+  if (authLoading && !demoAuthed)
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background">
+        <div
+          role="status"
+          aria-label="Loading"
+          className="h-8 w-8 animate-spin rounded-full border-2 border-muted border-t-foreground"
+        />
+      </div>
+    );
 
   if (!authed)
     return (
       <LoginScreen
         onAuthed={(isNewUser) => {
-          setAuthed(true);
+          setDemoAuthed(true);
           const alreadyDone =
             typeof window !== "undefined" &&
             window.localStorage.getItem(ONBOARDING_KEY) === "true";
@@ -678,10 +652,11 @@ function RouteRoot() {
   return (
     <Dashboard
       onLogout={() => {
+        void ctxSignOut();
         signOut().catch(() => {});
         resetAnalytics();
         track("user_logged_out");
-        setAuthed(false);
+        setDemoAuthed(false);
       }}
     />
   );
