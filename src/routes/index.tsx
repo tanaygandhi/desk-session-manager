@@ -5703,12 +5703,22 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
                       inputMode="numeric"
                       autoComplete="one-time-code"
                       maxLength={1}
+                      disabled={lockedUntil > 0}
                       aria-label={`PIN digit ${i + 1}`}
-                      className="h-16 w-full rounded-xl border border-border bg-background text-center text-2xl font-semibold tabular-nums outline-none transition-colors focus:border-foreground/60 focus:ring-2 focus:ring-foreground/10 sm:h-14 sm:text-xl"
+                      className="h-16 w-full rounded-xl border border-border bg-background text-center text-2xl font-semibold tabular-nums outline-none transition-colors focus:border-foreground/60 focus:ring-2 focus:ring-foreground/10 disabled:opacity-50 sm:h-14 sm:text-xl"
                     />
                   ))}
                 </div>
-                <Button className="mt-4 w-full min-h-12 text-base" onClick={handlePin}>
+                {lockedUntil > 0 && (
+                  <p className="mt-3 text-center text-xs font-medium text-destructive">
+                    Too many failed attempts — try again in {lockRemaining}s
+                  </p>
+                )}
+                <Button
+                  className="mt-4 w-full min-h-12 text-base"
+                  onClick={handlePin}
+                  disabled={lockedUntil > 0}
+                >
                   Login
                 </Button>
               </div>
