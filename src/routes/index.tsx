@@ -5305,6 +5305,21 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
   const [slide, setSlide] = useState(0);
   const [digits, setDigits] = useState<string[]>(["", "", "", ""]);
   const inputs = useRef<Array<HTMLInputElement | null>>([]);
+  const [pinAttempts, setPinAttempts] = useState(0);
+  const [lockedUntil, setLockedUntil] = useState(0);
+  const [lockRemaining, setLockRemaining] = useState(0);
+
+  useEffect(() => {
+    if (!lockedUntil) return;
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((lockedUntil - Date.now()) / 1000));
+      setLockRemaining(left);
+      if (left === 0) setLockedUntil(0);
+    };
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [lockedUntil]);
 
   useEffect(() => {
     const id = setInterval(() => setSlide((s) => (s + 1) % LOGIN_FEATURES.length), 5000);
