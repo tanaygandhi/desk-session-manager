@@ -138,6 +138,17 @@ import {
   signInWithPin,
   signOut,
 } from "@/lib/supabase";
+import {
+  useAuth,
+  displayNameOf,
+  avatarUrlOf,
+  initialsOf,
+} from "@/features/auth/auth-provider";
+import {
+  loginWithPin,
+  PIN_MAX_ATTEMPTS,
+  PIN_LOCKOUT_SECONDS,
+} from "@/features/auth/pin-login";
 import { listStations } from "@/services/stations";
 import { startSession, stopSession } from "@/services/sessions";
 import { listRateCards } from "@/services/rate-cards";
