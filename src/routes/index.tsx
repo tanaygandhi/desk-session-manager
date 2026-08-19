@@ -5349,39 +5349,60 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
       if (mode === "signup") await signUpWithEmail(email, password);
       else await signInWithEmail(email, password);
       toast.success(mode === "signin" ? "Welcome back" : "Account created");
-      identify("owner@wagmi", { name: "WAGMI Gaming", role: "owner" });
+      identify(email || "owner@wagmi", { name: email || "WAGMI Gaming", role: "owner" });
       track("user_logged_in", { method: "email" });
       onAuthed(mode === "signup");
     } catch (err) {
-      console.warn("[Supabase] Email auth failed, using demo mode:", (err as Error)?.message);
-      if (mode === "signup" || (email === "demo@cafe.com" && password === "demo1234")) {
+      const message = (err as Error)?.message ?? "";
+      console.warn("[Supabase] Email auth failed:", message);
+      if (email === "demo@cafe.com" && password === "demo1234") {
         toast.success(mode === "signin" ? "Welcome back" : "Account created");
         identify("owner@wagmi", { name: "WAGMI Gaming", role: "owner" });
         track("user_logged_in", { method: "email" });
         onAuthed(mode === "signup");
+        return;
+      }
+      if (/already registered|already exists/i.test(message)) {
+        toast.error("Email already registered");
+      } else if (/at least|password/i.test(message) && mode === "signup") {
+        toast.error(message || "Password too short");
+      } else if (mode === "signin") {
+        toast.error("Invalid email or password");
       } else {
-        toast.error("Invalid credentials");
+        toast.error(message || "Could not create account");
       }
     }
   };
 
   const handlePin = async () => {
+    if (lockedUntil > 0) {
+      toast.error(`Too many attempts. Try again in ${lockRemaining}s`);
+      return;
+    }
     if (!digits.every((d) => d !== "")) {
       toast.error("Enter a 4-digit PIN");
       return;
     }
-    try {
-      await signInWithPin("default", digits.join(""));
+    const pin = digits.join("");
+    const result = await loginWithPin(pin);
+    if (result.ok) {
+      setPinAttempts(0);
       toast.success("Logged in");
-      identify(`staff-${digits.join("")}`, { role: "staff" });
+      identify(`staff-${pin}`, { role: "staff" });
       track("user_logged_in", { method: "pin" });
       onAuthed(false);
-    } catch (err) {
-      console.warn("[Supabase] PIN sign-in failed, using demo mode:", (err as Error)?.message);
-      toast.success("Logged in");
-      identify(`staff-${digits.join("")}`, { role: "staff" });
-      track("user_logged_in", { method: "pin" });
-      onAuthed(false);
+      return;
+    }
+
+    const attempts = pinAttempts + 1;
+    setPinAttempts(attempts);
+    setDigits(["", "", "", ""]);
+    if (attempts >= PIN_MAX_ATTEMPTS) {
+      setLockedUntil(Date.now() + PIN_LOCKOUT_SECONDS * 1000);
+      setPinAttempts(0);
+      toast.error(`Too many attempts. Locked for ${PIN_LOCKOUT_SECONDS}s`);
+    } else {
+      toast.error(result.error || "Incorrect PIN");
     }
   };
 
