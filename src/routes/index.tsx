@@ -142,7 +142,7 @@ import {
   useAuth,
   displayNameOf,
   avatarUrlOf,
-  initialsOf,
+  initialsOf as authInitialsOf,
 } from "@/features/auth/auth-provider";
 import {
   loginWithPin,
