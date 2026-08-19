@@ -996,6 +996,7 @@ function typeAccent(type: DeviceType) {
 }
 
 function Dashboard({ onLogout }: { onLogout: () => void }) {
+  const { user: authUser } = useAuth();
   const [stations, setStations] = useState<Station[]>(initialStations);
   const [filter, setFilter] = useState<Filter>("All");
   const [dark, setDark] = useState(true);
