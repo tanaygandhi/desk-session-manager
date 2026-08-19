@@ -93,6 +93,6 @@ export function initialsOf(user: User | null) {
   const label = displayNameOf(user);
   if (!label) return "WG";
   const parts = label.replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean);
-  const letters = parts.slice(0, 2).map((p) => p[0］ ?? "").join("");
+  const letters = parts.slice(0, 2).map((p) => p[0] ?? "").join("");
   return (letters || label.slice(0, 2)).toUpperCase();
 }
