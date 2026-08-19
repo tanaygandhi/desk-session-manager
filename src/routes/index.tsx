@@ -1677,17 +1677,38 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               >
                 {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
               </Button>
-              <Avatar className="h-8 w-8">
-                <AvatarFallback className="text-xs">WG</AvatarFallback>
-              </Avatar>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={onLogout}
-                aria-label="Log out"
-              >
-                <LogOut className="h-4 w-4" />
-              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    className="rounded-full outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring"
+                    aria-label="Account menu"
+                  >
+                    <Avatar className="h-8 w-8">
+                      {avatarUrlOf(authUser) && (
+                        <AvatarImage src={avatarUrlOf(authUser)} alt={displayNameOf(authUser) || "User"} />
+                      )}
+                      <AvatarFallback className="text-xs">
+                        {authUser ? authInitialsOf(authUser) : "WG"}
+                      </AvatarFallback>
+                    </Avatar>
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                  <DropdownMenuLabel className="truncate">
+                    {displayNameOf(authUser) || "WAGMI Gaming"}
+                    {authUser?.email && displayNameOf(authUser) !== authUser.email && (
+                      <div className="truncate text-xs font-normal text-muted-foreground">
+                        {authUser.email}
+                      </div>
+                    )}
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={onLogout}>
+                    <LogOut className="mr-2 h-4 w-4" />
+                    Sign Out
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           </div>
         </header>
