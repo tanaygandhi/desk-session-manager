@@ -96,6 +96,14 @@ import {
 } from "recharts";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
+import {
   Dialog,
   DialogContent,
   DialogHeader,
@@ -138,6 +146,17 @@ import {
   signInWithPin,
   signOut,
 } from "@/lib/supabase";
+import {
+  useAuth,
+  displayNameOf,
+  avatarUrlOf,
+  initialsOf as authInitialsOf,
+} from "@/features/auth/auth-provider";
+import {
+  loginWithPin,
+  PIN_MAX_ATTEMPTS,
+  PIN_LOCKOUT_SECONDS,
+} from "@/features/auth/pin-login";
 import { listStations } from "@/services/stations";
 import { startSession, stopSession } from "@/services/sessions";
 import { listRateCards } from "@/services/rate-cards";
@@ -603,10 +622,9 @@ export const Route = createFileRoute("/")({
 const ONBOARDING_KEY = "byob_onboarding_complete";
 
 function RouteRoot() {
-  const [authed, setAuthed] = useState(false);
+  const { user, loading: authLoading, signOut: ctxSignOut } = useAuth();
+  const [demoAuthed, setDemoAuthed] = useState(false);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
-  const [supabaseUser, setSupabaseUser] = useState<any>(null);
-  const [authLoading, setAuthLoading] = useState(true);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -614,49 +632,24 @@ function RouteRoot() {
     if (done) setNeedsOnboarding(false);
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    supabase.auth
-      .getSession()
-      .then(({ data: { session } }) => {
-        if (!active) return;
-        if (session?.user) {
-          setSupabaseUser(session.user);
-          setAuthed(true);
-        }
-        setAuthLoading(false);
-      })
-      .catch((err) => {
-        console.warn("[Supabase] Session lookup failed:", err?.message);
-        if (active) setAuthLoading(false);
-      });
+  const authed = Boolean(user) || demoAuthed;
 
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.user) {
-        setSupabaseUser(session.user);
-        setAuthed(true);
-      } else {
-        setSupabaseUser(null);
-      }
-    });
-
-    return () => {
-      active = false;
-      subscription.unsubscribe();
-    };
-  }, []);
-
-  void supabaseUser;
-  void authLoading;
-
+  if (authLoading && !demoAuthed)
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background">
+        <div
+          role="status"
+          aria-label="Loading"
+          className="h-8 w-8 animate-spin rounded-full border-2 border-muted border-t-foreground"
+        />
+      </div>
+    );
 
   if (!authed)
     return (
       <LoginScreen
         onAuthed={(isNewUser) => {
-          setAuthed(true);
+          setDemoAuthed(true);
           const alreadyDone =
             typeof window !== "undefined" &&
             window.localStorage.getItem(ONBOARDING_KEY) === "true";
@@ -678,10 +671,11 @@ function RouteRoot() {
   return (
     <Dashboard
       onLogout={() => {
+        void ctxSignOut();
         signOut().catch(() => {});
         resetAnalytics();
         track("user_logged_out");
-        setAuthed(false);
+        setDemoAuthed(false);
       }}
     />
   );
@@ -1010,6 +1004,7 @@ function typeAccent(type: DeviceType) {
 }
 
 function Dashboard({ onLogout }: { onLogout: () => void }) {
+  const { user: authUser } = useAuth();
   const [stations, setStations] = useState<Station[]>(initialStations);
   const [filter, setFilter] = useState<Filter>("All");
   const [dark, setDark] = useState(true);
@@ -1690,17 +1685,38 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               >
                 {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
               </Button>
-              <Avatar className="h-8 w-8">
-                <AvatarFallback className="text-xs">WG</AvatarFallback>
-              </Avatar>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={onLogout}
-                aria-label="Log out"
-              >
-                <LogOut className="h-4 w-4" />
-              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    className="rounded-full outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring"
+                    aria-label="Account menu"
+                  >
+                    <Avatar className="h-8 w-8">
+                      {avatarUrlOf(authUser) && (
+                        <AvatarImage src={avatarUrlOf(authUser)} alt={displayNameOf(authUser) || "User"} />
+                      )}
+                      <AvatarFallback className="text-xs">
+                        {authUser ? authInitialsOf(authUser) : "WG"}
+                      </AvatarFallback>
+                    </Avatar>
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                  <DropdownMenuLabel className="truncate">
+                    {displayNameOf(authUser) || "WAGMI Gaming"}
+                    {authUser?.email && displayNameOf(authUser) !== authUser.email && (
+                      <div className="truncate text-xs font-normal text-muted-foreground">
+                        {authUser.email}
+                      </div>
+                    )}
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={onLogout}>
+                    <LogOut className="mr-2 h-4 w-4" />
+                    Sign Out
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           </div>
         </header>
@@ -5289,6 +5305,21 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
   const [slide, setSlide] = useState(0);
   const [digits, setDigits] = useState<string[]>(["", "", "", ""]);
   const inputs = useRef<Array<HTMLInputElement | null>>([]);
+  const [pinAttempts, setPinAttempts] = useState(0);
+  const [lockedUntil, setLockedUntil] = useState(0);
+  const [lockRemaining, setLockRemaining] = useState(0);
+
+  useEffect(() => {
+    if (!lockedUntil) return;
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((lockedUntil - Date.now()) / 1000));
+      setLockRemaining(left);
+      if (left === 0) setLockedUntil(0);
+    };
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [lockedUntil]);
 
   useEffect(() => {
     const id = setInterval(() => setSlide((s) => (s + 1) % LOGIN_FEATURES.length), 5000);
@@ -5333,39 +5364,60 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
       if (mode === "signup") await signUpWithEmail(email, password);
       else await signInWithEmail(email, password);
       toast.success(mode === "signin" ? "Welcome back" : "Account created");
-      identify("owner@wagmi", { name: "WAGMI Gaming", role: "owner" });
+      identify(email || "owner@wagmi", { name: email || "WAGMI Gaming", role: "owner" });
       track("user_logged_in", { method: "email" });
       onAuthed(mode === "signup");
     } catch (err) {
-      console.warn("[Supabase] Email auth failed, using demo mode:", (err as Error)?.message);
-      if (mode === "signup" || (email === "demo@cafe.com" && password === "demo1234")) {
+      const message = (err as Error)?.message ?? "";
+      console.warn("[Supabase] Email auth failed:", message);
+      if (email === "demo@cafe.com" && password === "demo1234") {
         toast.success(mode === "signin" ? "Welcome back" : "Account created");
         identify("owner@wagmi", { name: "WAGMI Gaming", role: "owner" });
         track("user_logged_in", { method: "email" });
         onAuthed(mode === "signup");
+        return;
+      }
+      if (/already registered|already exists/i.test(message)) {
+        toast.error("Email already registered");
+      } else if (/at least|password/i.test(message) && mode === "signup") {
+        toast.error(message || "Password too short");
+      } else if (mode === "signin") {
+        toast.error("Invalid email or password");
       } else {
-        toast.error("Invalid credentials");
+        toast.error(message || "Could not create account");
       }
     }
   };
 
   const handlePin = async () => {
+    if (lockedUntil > 0) {
+      toast.error(`Too many attempts. Try again in ${lockRemaining}s`);
+      return;
+    }
     if (!digits.every((d) => d !== "")) {
       toast.error("Enter a 4-digit PIN");
       return;
     }
-    try {
-      await signInWithPin("default", digits.join(""));
+    const pin = digits.join("");
+    const result = await loginWithPin(pin);
+    if (result.ok) {
+      setPinAttempts(0);
       toast.success("Logged in");
-      identify(`staff-${digits.join("")}`, { role: "staff" });
+      identify(`staff-${pin}`, { role: "staff" });
       track("user_logged_in", { method: "pin" });
       onAuthed(false);
-    } catch (err) {
-      console.warn("[Supabase] PIN sign-in failed, using demo mode:", (err as Error)?.message);
-      toast.success("Logged in");
-      identify(`staff-${digits.join("")}`, { role: "staff" });
-      track("user_logged_in", { method: "pin" });
-      onAuthed(false);
+      return;
+    }
+
+    const attempts = pinAttempts + 1;
+    setPinAttempts(attempts);
+    setDigits(["", "", "", ""]);
+    if (attempts >= PIN_MAX_ATTEMPTS) {
+      setLockedUntil(Date.now() + PIN_LOCKOUT_SECONDS * 1000);
+      setPinAttempts(0);
+      toast.error(`Too many attempts. Locked for ${PIN_LOCKOUT_SECONDS}s`);
+    } else {
+      toast.error(result.error || "Incorrect PIN");
     }
   };
 
@@ -5651,12 +5703,22 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
                       inputMode="numeric"
                       autoComplete="one-time-code"
                       maxLength={1}
+                      disabled={lockedUntil > 0}
                       aria-label={`PIN digit ${i + 1}`}
-                      className="h-16 w-full rounded-xl border border-border bg-background text-center text-2xl font-semibold tabular-nums outline-none transition-colors focus:border-foreground/60 focus:ring-2 focus:ring-foreground/10 sm:h-14 sm:text-xl"
+                      className="h-16 w-full rounded-xl border border-border bg-background text-center text-2xl font-semibold tabular-nums outline-none transition-colors focus:border-foreground/60 focus:ring-2 focus:ring-foreground/10 disabled:opacity-50 sm:h-14 sm:text-xl"
                     />
                   ))}
                 </div>
-                <Button className="mt-4 w-full min-h-12 text-base" onClick={handlePin}>
+                {lockedUntil > 0 && (
+                  <p className="mt-3 text-center text-xs font-medium text-destructive">
+                    Too many failed attempts — try again in {lockRemaining}s
+                  </p>
+                )}
+                <Button
+                  className="mt-4 w-full min-h-12 text-base"
+                  onClick={handlePin}
+                  disabled={lockedUntil > 0}
+                >
                   Login
                 </Button>
               </div>
