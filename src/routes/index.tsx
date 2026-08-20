@@ -5347,7 +5347,19 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
     return () => clearInterval(id);
   }, []);
 
+  const updatePinSlug = (v: string) => {
+    const clean = v.replace(/\s+/g, "").toLowerCase();
+    setPinSlug(clean);
+    try {
+      if (clean) localStorage.setItem("byob_tenant_slug", clean);
+      else localStorage.removeItem("byob_tenant_slug");
+    } catch {
+      /* ignore */
+    }
+  };
+
   const setDigit = (i: number, v: string) => {
+
     const clean = v.replace(/\D/g, "").slice(-1);
     setDigits((prev) => {
       const next = [...prev];
