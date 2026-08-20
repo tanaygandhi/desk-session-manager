@@ -622,7 +622,13 @@ export const Route = createFileRoute("/")({
 const ONBOARDING_KEY = "byob_onboarding_complete";
 
 function RouteRoot() {
-  const { user, loading: authLoading, signOut: ctxSignOut } = useAuth();
+  const {
+    user,
+    loading: authLoading,
+    signOut: ctxSignOut,
+    isNewUser,
+    profileLoading,
+  } = useAuth();
   const [demoAuthed, setDemoAuthed] = useState(false);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
 
@@ -632,7 +638,13 @@ function RouteRoot() {
     if (done) setNeedsOnboarding(false);
   }, []);
 
+  // Real signal from Cloud: authenticated but no profile row yet.
+  useEffect(() => {
+    if (isNewUser) setNeedsOnboarding(true);
+  }, [isNewUser]);
+
   const authed = Boolean(user) || demoAuthed;
+
 
   if (authLoading && !demoAuthed)
     return (
