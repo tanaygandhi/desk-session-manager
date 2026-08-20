@@ -6458,11 +6458,12 @@ function OnboardingWizard({ onDone }: { onDone: () => void }) {
             </Button>
             <Button
               onClick={goNext}
-              disabled={step === 2 && !bizKey}
+              disabled={(step === 2 && !bizKey) || creating}
               className="min-w-28"
             >
-              {step === 3 ? "Finish" : "Next"}
+              {creating ? "Setting up..." : step === 3 ? "Finish" : "Next"}
             </Button>
+
           </div>
         )}
       </div>
