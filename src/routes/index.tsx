@@ -5947,8 +5947,11 @@ function OnboardingWizard({ onDone }: { onDone: () => void }) {
   const [taxLabel, setTaxLabel] = useState("GST");
   const [slug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const { user: authUser, refreshProfile } = useAuth();
 
   const biz = bizKey ? BIZ_TYPES.find((b) => b.key === bizKey)! : null;
+
   const countryInfo = WIZ_COUNTRIES.find((c) => c.code === country) ?? WIZ_COUNTRIES[0];
   const pct = (step / WIZ_STEPS.length) * 100;
   const firstName = ownerName.trim().split(/\s+/)[0] || "there";
