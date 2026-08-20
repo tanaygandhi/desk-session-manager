@@ -1,12 +1,31 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
 import type { Session, User } from "@supabase/supabase-js";
 
 import { supabase } from "@/lib/supabase";
+
+export interface AuthProfile {
+  id: string;
+  tenant_id: string | null;
+  role: string | null;
+  display_name: string | null;
+}
 
 export interface AuthContextValue {
   user: User | null;
   session: Session | null;
   loading: boolean;
+  profile: AuthProfile | null;
+  /** Authenticated but no profile row yet — needs onboarding. */
+  isNewUser: boolean;
+  profileLoading: boolean;
+  refreshProfile: () => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -14,8 +33,13 @@ const AuthCtx = createContext<AuthContextValue>({
   user: null,
   session: null,
   loading: true,
+  profile: null,
+  isNewUser: false,
+  profileLoading: false,
+  refreshProfile: async () => {},
   signOut: async () => {},
 });
+
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
