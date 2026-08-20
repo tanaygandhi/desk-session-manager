@@ -44,6 +44,37 @@ const AuthCtx = createContext<AuthContextValue>({
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  const [profile, setProfile] = useState<AuthProfile | null>(null);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [profileChecked, setProfileChecked] = useState(false);
+
+  const userId = session?.user?.id ?? null;
+
+  const loadProfile = useCallback(async (uid: string | null) => {
+    if (!uid) {
+      setProfile(null);
+      setProfileChecked(false);
+      return;
+    }
+    setProfileLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("id, tenant_id, role, display_name")
+        .eq("id", uid)
+        .maybeSingle();
+      if (error) throw error;
+      setProfile((data as AuthProfile | null) ?? null);
+      setProfileChecked(true);
+    } catch (err) {
+      console.warn("[Auth] Profile lookup failed:", (err as Error)?.message);
+      setProfile(null);
+      // Unreachable backend must not force onboarding — leave detection unresolved.
+      setProfileChecked(false);
+    } finally {
+      setProfileLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -81,10 +112,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  useEffect(() => {
+    void loadProfile(userId);
+  }, [userId, loadProfile]);
+
   const value: AuthContextValue = {
     user: session?.user ?? null,
     session,
     loading,
+    profile,
+    profileLoading,
+    isNewUser: Boolean(userId) && profileChecked && !profile,
+    refreshProfile: async () => {
+      await loadProfile(userId);
+    },
     signOut: async () => {
       try {
         await supabase.auth.signOut();
@@ -92,8 +133,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         console.warn("[Auth] Sign out failed:", (err as Error)?.message);
       }
       setSession(null);
+      setProfile(null);
+      setProfileChecked(false);
     },
   };
+
 
   return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>;
 }
