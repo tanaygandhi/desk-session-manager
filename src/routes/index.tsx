@@ -646,7 +646,7 @@ function RouteRoot() {
   const authed = Boolean(user) || demoAuthed;
 
 
-  if (authLoading && !demoAuthed)
+  if ((authLoading || (Boolean(user) && profileLoading && !needsOnboarding)) && !demoAuthed)
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <div
