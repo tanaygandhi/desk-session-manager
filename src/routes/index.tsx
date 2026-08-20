@@ -152,6 +152,7 @@ import {
   avatarUrlOf,
   initialsOf as authInitialsOf,
 } from "@/features/auth/auth-provider";
+import { provisionTenant } from "@/features/onboarding/provision";
 import {
   loginWithPin,
   PIN_MAX_ATTEMPTS,
@@ -622,7 +623,13 @@ export const Route = createFileRoute("/")({
 const ONBOARDING_KEY = "byob_onboarding_complete";
 
 function RouteRoot() {
-  const { user, loading: authLoading, signOut: ctxSignOut } = useAuth();
+  const {
+    user,
+    loading: authLoading,
+    signOut: ctxSignOut,
+    isNewUser,
+    profileLoading,
+  } = useAuth();
   const [demoAuthed, setDemoAuthed] = useState(false);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
 
@@ -632,9 +639,15 @@ function RouteRoot() {
     if (done) setNeedsOnboarding(false);
   }, []);
 
+  // Real signal from Cloud: authenticated but no profile row yet.
+  useEffect(() => {
+    if (isNewUser) setNeedsOnboarding(true);
+  }, [isNewUser]);
+
   const authed = Boolean(user) || demoAuthed;
 
-  if (authLoading && !demoAuthed)
+
+  if ((authLoading || (Boolean(user) && profileLoading && !needsOnboarding)) && !demoAuthed)
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <div
@@ -5935,8 +5948,11 @@ function OnboardingWizard({ onDone }: { onDone: () => void }) {
   const [taxLabel, setTaxLabel] = useState("GST");
   const [slug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const { user: authUser, refreshProfile } = useAuth();
 
   const biz = bizKey ? BIZ_TYPES.find((b) => b.key === bizKey)! : null;
+
   const countryInfo = WIZ_COUNTRIES.find((c) => c.code === country) ?? WIZ_COUNTRIES[0];
   const pct = (step / WIZ_STEPS.length) * 100;
   const firstName = ownerName.trim().split(/\s+/)[0] || "there";
@@ -5999,16 +6015,42 @@ function OnboardingWizard({ onDone }: { onDone: () => void }) {
       return;
     }
     if (step === 3) {
-      setStep(4);
+      void createBusiness();
     }
   };
 
   const goBack = () => setStep((s) => Math.max(1, s - 1));
 
+  /** Creates the tenant + seeds defaults, then advances to the success step. */
+  const createBusiness = async () => {
+    if (creating) return;
+    setCreating(true);
+    try {
+      if (authUser?.id) {
+        await provisionTenant({
+          userId: authUser.id,
+          businessName: bizName.trim(),
+          businessType: bizKey ?? "other",
+          city: countryInfo.label,
+          billingMode: biz?.billingMode === "service" ? "service" : "time",
+        });
+        await refreshProfile();
+      }
+      setStep(4);
+    } catch (err) {
+      console.error("[Onboarding] Business setup failed:", err);
+      toast.error("Couldn't set up your business", {
+        description: (err as Error)?.message ?? "Please try again.",
+      });
+    } finally {
+      setCreating(false);
+    }
+  };
+
   const skipCustomize = () => {
     applyCountry("IN");
     if (!slugTouched) setSlug(slugify(bizName));
-    setStep(4);
+    void createBusiness();
   };
 
   const finish = () => {
@@ -6017,6 +6059,7 @@ function OnboardingWizard({ onDone }: { onDone: () => void }) {
     });
     onDone();
   };
+
 
   return (
     <div className="min-h-screen w-full bg-gradient-to-b from-muted/30 to-background px-4 py-8 sm:py-12">
@@ -6415,11 +6458,12 @@ function OnboardingWizard({ onDone }: { onDone: () => void }) {
             </Button>
             <Button
               onClick={goNext}
-              disabled={step === 2 && !bizKey}
+              disabled={(step === 2 && !bizKey) || creating}
               className="min-w-28"
             >
-              {step === 3 ? "Finish" : "Next"}
+              {creating ? "Setting up..." : step === 3 ? "Finish" : "Next"}
             </Button>
+
           </div>
         )}
       </div>
