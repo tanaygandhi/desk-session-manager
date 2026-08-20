@@ -152,6 +152,7 @@ import {
   avatarUrlOf,
   initialsOf as authInitialsOf,
 } from "@/features/auth/auth-provider";
+import { provisionTenant } from "@/features/onboarding/provision";
 import {
   loginWithPin,
   PIN_MAX_ATTEMPTS,
