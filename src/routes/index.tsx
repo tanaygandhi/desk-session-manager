@@ -5319,6 +5319,14 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
   const [digits, setDigits] = useState<string[]>(["", "", "", ""]);
   const inputs = useRef<Array<HTMLInputElement | null>>([]);
   const [pinAttempts, setPinAttempts] = useState(0);
+  const [pinSlug, setPinSlug] = useState(() => {
+    if (typeof window === "undefined") return "";
+    try {
+      return localStorage.getItem("byob_tenant_slug") ?? "";
+    } catch {
+      return "";
+    }
+  });
   const [lockedUntil, setLockedUntil] = useState(0);
   const [lockRemaining, setLockRemaining] = useState(0);
 
@@ -5407,12 +5415,24 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
       toast.error(`Too many attempts. Try again in ${lockRemaining}s`);
       return;
     }
+    if (!pinSlug.trim()) {
+      toast.error("Enter your workspace ID");
+      return;
+    }
     if (!digits.every((d) => d !== "")) {
       toast.error("Enter a 4-digit PIN");
       return;
     }
     const pin = digits.join("");
-    const result = await loginWithPin(pin);
+    const result = await loginWithPin(pinSlug, pin);
+    if (result.ok) {
+      try {
+        localStorage.setItem("byob_tenant_slug", pinSlug.trim().toLowerCase());
+      } catch {
+        /* ignore */
+      }
+    }
+
     if (result.ok) {
       setPinAttempts(0);
       toast.success("Logged in");
@@ -5697,6 +5717,18 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
             {pinOpen && (
               <div className="border-t border-border p-4">
                 <Label className="text-xs uppercase tracking-widest text-muted-foreground">
+                  Workspace ID
+                </Label>
+                <Input
+                  value={pinSlug}
+                  onChange={(e) => setPinSlug(e.target.value)}
+                  placeholder="your-cafe"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  disabled={lockedUntil > 0}
+                  className="mt-2 min-h-12"
+                />
+                <Label className="mt-4 block text-xs uppercase tracking-widest text-muted-foreground">
                   Staff PIN
                 </Label>
                 <div className="mt-2 flex gap-2 sm:gap-3">
