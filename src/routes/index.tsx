@@ -5407,12 +5407,24 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
       toast.error(`Too many attempts. Try again in ${lockRemaining}s`);
       return;
     }
+    if (!pinSlug.trim()) {
+      toast.error("Enter your workspace ID");
+      return;
+    }
     if (!digits.every((d) => d !== "")) {
       toast.error("Enter a 4-digit PIN");
       return;
     }
     const pin = digits.join("");
-    const result = await loginWithPin(pin);
+    const result = await loginWithPin(pinSlug, pin);
+    if (result.ok) {
+      try {
+        localStorage.setItem("byob_tenant_slug", pinSlug.trim().toLowerCase());
+      } catch {
+        /* ignore */
+      }
+    }
+
     if (result.ok) {
       setPinAttempts(0);
       toast.success("Logged in");
