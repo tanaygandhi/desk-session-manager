@@ -73,10 +73,10 @@ export async function saveTenantProfile(profile: CafeProfile): Promise<void> {
 /* ----------------------------------------------------------- stations */
 
 export function normalizeDeviceType(raw?: string | null): SettingsDeviceType {
-  const s = String(raw ?? "");
-  if (/ps5|console|playstation/i.test(s)) return "PS5";
-  if (/rig|racing|sim/i.test(s)) return "Racing Rig";
-  return "PC";
+  const s = String(raw ?? "").trim();
+  if (!s) return "PC";
+  // Any tenant-defined type name is passed through as-is; the union is a label.
+  return s as SettingsDeviceType;
 }
 
 export async function fetchSettingsStations(): Promise<SettingsStation[]> {
@@ -98,19 +98,40 @@ export async function fetchSettingsStations(): Promise<SettingsStation[]> {
   }));
 }
 
+export interface DeviceTypeOption {
+  id: string;
+  name: string;
+  sortOrder: number;
+}
+
+/** Tenant device types for the Add/Edit Station picker. Never falls back to mock values. */
+export async function fetchDeviceTypeOptions(): Promise<DeviceTypeOption[]> {
+  const { data, error } = await supabase
+    .from("device_types")
+    .select("id, name, sort_order")
+    .order("sort_order");
+  if (error) throw error;
+  return (data ?? []).map((r: Row) => ({
+    id: String(r.id),
+    name: String(r.name ?? ""),
+    sortOrder: Number(r.sort_order ?? 0),
+  }));
+}
+
 export async function fetchDeviceTypeRows(): Promise<Row[]> {
   const { data, error } = await supabase
     .from("device_types")
-    .select("id, name, icon, color, sort_order")
+    .select("id, name, sort_order")
     .order("sort_order");
   if (error) throw error;
   return data ?? [];
 }
 
-/** Resolve a device-type id by (fuzzy) name; returns null if not found. */
+/** Resolve a device-type id by name; returns null if not found. */
 export async function deviceTypeIdFor(type: SettingsDeviceType): Promise<string | null> {
   const rows = await fetchDeviceTypeRows();
-  const match = rows.find((r) => normalizeDeviceType(r.name) === type);
+  const wanted = String(type).trim().toLowerCase();
+  const match = rows.find((r) => String(r.name ?? "").trim().toLowerCase() === wanted);
   return match ? String(match.id) : null;
 }
 
@@ -119,8 +140,10 @@ export async function createStation(input: {
   type: SettingsDeviceType;
   sortOrder: number;
   billingMode?: string;
+  deviceTypeId?: string | null;
 }): Promise<void> {
-  const deviceTypeId = await deviceTypeIdFor(input.type);
+  const deviceTypeId =
+    input.deviceTypeId !== undefined ? input.deviceTypeId : await deviceTypeIdFor(input.type);
   const { error } = await supabase.from("stations").insert({
     name: input.name,
     device_type_id: deviceTypeId,
@@ -132,15 +155,22 @@ export async function createStation(input: {
 
 export async function updateStationRow(
   id: string,
-  patch: { name?: string; type?: SettingsDeviceType; billingMode?: string },
+  patch: {
+    name?: string;
+    type?: SettingsDeviceType;
+    billingMode?: string;
+    deviceTypeId?: string | null;
+  },
 ): Promise<void> {
   const update: Row = {};
   if (patch.name != null) update.name = patch.name;
   if (patch.billingMode != null) update.billing_mode = patch.billingMode;
-  if (patch.type) update.device_type_id = await deviceTypeIdFor(patch.type);
+  if (patch.deviceTypeId !== undefined) update.device_type_id = patch.deviceTypeId;
+  else if (patch.type) update.device_type_id = await deviceTypeIdFor(patch.type);
   const { error } = await supabase.from("stations").update(update).eq("id", id);
   if (error) throw error;
 }
+
 
 export async function deleteStationRow(id: string): Promise<void> {
   const { error } = await supabase.from("stations").delete().eq("id", id);
