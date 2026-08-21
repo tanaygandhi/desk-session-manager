@@ -1588,6 +1588,8 @@ export function BusinessProfileTab({
           Save Changes
         </Button>
       </div>
+      </>
+      )}
 
     </div>
   );
