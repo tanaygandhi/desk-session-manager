@@ -5797,10 +5797,8 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
                   >
                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
                     <div className="text-xs leading-relaxed text-destructive">
-                      <p className="font-semibold">{pinError.split(" — ")[0] || "Login failed"}</p>
-                      {pinError.includes(" — ")
-                        ? pinError.split(" — ").slice(1).join(" — ")
-                        : pinError.replace(/^[^—]+—\s*/, "")}
+                      <p className="font-semibold">Login failed</p>
+                      <p>{pinError}</p>
                     </div>
                   </div>
                 )}
