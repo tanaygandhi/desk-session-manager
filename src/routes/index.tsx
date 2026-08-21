@@ -1562,6 +1562,16 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     const src = stations.find((s) => s.id === fromId);
     const dest = stations.find((s) => s.id === toId);
     if (!src || !dest) return;
+    transferStationRpc({
+      sessionId: sessionIds.current[fromId] ?? fromId,
+      fromStationId: fromId,
+      toStationId: toId,
+      reason,
+    })
+      .then(() => refetchStations())
+      .catch((err: any) =>
+        console.warn("[Supabase] transfer_station failed, using local state:", err?.message),
+      );
     setStations((prev) =>
       prev.map((s) => {
         if (s.id === fromId)
