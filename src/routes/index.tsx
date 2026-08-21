@@ -163,6 +163,7 @@ import {
 import { listStations } from "@/services/stations";
 import {
   fetchStationsWithSessions,
+  completeSession,
   fetchDeviceTypes,
   setStationStatus,
   transferStationRpc,
