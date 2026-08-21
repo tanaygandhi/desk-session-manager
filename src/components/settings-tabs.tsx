@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pencil, Trash2, Plus, Eye, EyeOff, KeyRound } from "lucide-react";
 import { toast } from "sonner";
-import { updateTenant } from "@/services/tenant";
+import * as api from "@/features/settings/api";
 import { track } from "@/lib/posthog";
+
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -260,13 +261,27 @@ export function RateCardsTab({
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const refetch = async () => {
+    try {
+      const rows = await api.fetchRateCards();
+      if (rows.length > 0) setRateCards(() => rows);
+    } catch (err) {
+      console.warn("[Supabase] Rate card fetch failed, using mock data:", (err as Error)?.message);
+    }
+  };
+
+  useEffect(() => {
+    void refetch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const openNew = () => {
     setEditing(emptyRate());
     setIsNew(true);
     setError(null);
   };
 
-  const save = () => {
+  const save = async () => {
     if (!editing) return;
     if (!editing.label.trim()) return setError("Label is required");
     if (!(editing.pricePerUnit > 0)) return setError("Price must be greater than 0");
@@ -276,20 +291,45 @@ export function RateCardsTab({
       setRateCards((prev) => [...prev, card]);
       toast.success("Rate card added", { description: card.label });
       track("settings_saved", { tab: "rates" });
+      try {
+        await api.createRateCard(card, rateCards.length + 1);
+        await refetch();
+      } catch (err) {
+        console.warn("[Supabase] Rate card insert failed:", (err as Error)?.message);
+        toast.error("Saved locally only", { description: "Could not reach the server" });
+      }
     } else {
-      setRateCards((prev) => prev.map((r) => (r.id === editing.id ? editing : r)));
-      toast.success("Rate card updated", { description: editing.label });
+      const card = editing;
+      setRateCards((prev) => prev.map((r) => (r.id === card.id ? card : r)));
+      toast.success("Rate card updated", { description: card.label });
       track("settings_saved", { tab: "rates" });
+      try {
+        await api.updateRateCard(card);
+        await refetch();
+      } catch (err) {
+        console.warn("[Supabase] Rate card update failed:", (err as Error)?.message);
+        toast.error("Saved locally only", { description: "Could not reach the server" });
+      }
     }
     setEditing(null);
   };
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     const card = rateCards.find((r) => r.id === deleteId);
-    setRateCards((prev) => prev.filter((r) => r.id !== deleteId));
+    const id = deleteId;
+    setRateCards((prev) => prev.filter((r) => r.id !== id));
     setDeleteId(null);
     if (card) toast.success("Rate card deleted", { description: card.label });
+    if (!id) return;
+    try {
+      await api.deleteRateCard(id);
+      await refetch();
+    } catch (err) {
+      console.warn("[Supabase] Rate card delete failed:", (err as Error)?.message);
+      toast.error("Deleted locally only", { description: "Could not reach the server" });
+    }
   };
+
 
   return (
     <div>
@@ -589,35 +629,74 @@ export function StationsSettingsTab({
 
   const counts = DEVICE_TYPES.map((t) => ({ t, n: stations.filter((s) => s.type === t).length }));
 
-  const save = () => {
+  const refetch = async () => {
+    try {
+      const rows = await api.fetchSettingsStations();
+      if (rows.length > 0) setStations(() => rows);
+    } catch (err) {
+      console.warn("[Supabase] Station fetch failed, using mock data:", (err as Error)?.message);
+    }
+  };
+
+  useEffect(() => {
+    void refetch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const save = async () => {
     if (!editing) return;
     if (!editing.name.trim()) return setError("Name is required");
+    const name = editing.name.trim();
+    const type = editing.type;
+    const editId = editing.id;
     if (isNew) {
       const id = `st_${Date.now()}`;
-      setStations((prev) => [
-        ...prev,
-        { id, name: editing.name.trim(), type: editing.type, status: "Available" },
-      ]);
-      toast.success("Station added", { description: editing.name.trim() });
+      setStations((prev) => [...prev, { id, name, type, status: "Available" }]);
+      toast.success("Station added", { description: name });
       track("settings_saved", { tab: "stations" });
+      try {
+        await api.createStation({ name, type, sortOrder: stations.length + 1 });
+        await refetch();
+      } catch (err) {
+        console.warn("[Supabase] Station insert failed:", (err as Error)?.message);
+        toast.error("Saved locally only", { description: "Could not reach the server" });
+      }
     } else {
-      setStations((prev) =>
-        prev.map((s) =>
-          s.id === editing.id ? { ...s, name: editing.name.trim(), type: editing.type } : s,
-        ),
-      );
-      toast.success("Station updated", { description: editing.name.trim() });
+      setStations((prev) => prev.map((s) => (s.id === editId ? { ...s, name, type } : s)));
+      toast.success("Station updated", { description: name });
       track("settings_saved", { tab: "stations" });
+      try {
+        await api.updateStationRow(editId, { name, type });
+        await refetch();
+      } catch (err) {
+        console.warn("[Supabase] Station update failed:", (err as Error)?.message);
+        toast.error("Saved locally only", { description: "Could not reach the server" });
+      }
     }
     setEditing(null);
   };
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     const st = stations.find((s) => s.id === deleteId);
-    setStations((prev) => prev.filter((s) => s.id !== deleteId));
+    const id = deleteId;
+    if (st && st.status === "Occupied") {
+      setDeleteId(null);
+      toast.error("End the session before deleting this station");
+      return;
+    }
+    setStations((prev) => prev.filter((s) => s.id !== id));
     setDeleteId(null);
     if (st) toast.success("Station deleted", { description: st.name });
+    if (!id) return;
+    try {
+      await api.deleteStationRow(id);
+      await refetch();
+    } catch (err) {
+      console.warn("[Supabase] Station delete failed:", (err as Error)?.message);
+      toast.error("Deleted locally only", { description: "Could not reach the server" });
+    }
   };
+
 
   return (
     <TooltipProvider delayDuration={200}>
@@ -833,7 +912,21 @@ export function StaffTab({
 
   const owners = staff.filter((s) => s.role === "owner");
 
-  const save = () => {
+  const refetch = async () => {
+    try {
+      const rows = await api.fetchStaff();
+      if (rows.length > 0) setStaff(() => rows);
+    } catch (err) {
+      console.warn("[Supabase] Staff fetch failed, using mock data:", (err as Error)?.message);
+    }
+  };
+
+  useEffect(() => {
+    void refetch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const save = async () => {
     if (!editing) return;
     if (!editing.name.trim()) return setError("Name is required");
     if (
@@ -844,15 +937,29 @@ export function StaffTab({
     ) {
       return setError("There must be at least one owner");
     }
+    const member = { ...editing, name: editing.name.trim() };
     if (isNew) {
-      setStaff((prev) => [...prev, { ...editing, id: `s_${Date.now()}`, name: editing.name.trim() }]);
-      toast.success("Staff added", {
-        description: `${editing.name.trim()} · PIN ${editing.pin}`,
-      });
+      const created = { ...member, id: `s_${Date.now()}` };
+      setStaff((prev) => [...prev, created]);
+      toast.success("Staff added", { description: `${created.name} · PIN ${created.pin}` });
+      try {
+        await api.createStaff(created);
+        await refetch();
+      } catch (err) {
+        console.warn("[Supabase] Staff insert failed:", (err as Error)?.message);
+        toast.error("Saved locally only", { description: "Could not reach the server" });
+      }
     } else {
-      setStaff((prev) => prev.map((s) => (s.id === editing.id ? editing : s)));
-      toast.success("Staff updated", { description: editing.name.trim() });
+      setStaff((prev) => prev.map((s) => (s.id === member.id ? member : s)));
+      toast.success("Staff updated", { description: member.name });
       track("settings_saved", { tab: "staff" });
+      try {
+        await api.updateStaff(member);
+        await refetch();
+      } catch (err) {
+        console.warn("[Supabase] Staff update failed:", (err as Error)?.message);
+        toast.error("Saved locally only", { description: "Could not reach the server" });
+      }
     }
     setEditing(null);
   };
@@ -863,12 +970,22 @@ export function StaffTab({
     toast.success(`New PIN for ${m.name}`, { description: `PIN: ${pin}` });
   };
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     const m = staff.find((s) => s.id === deleteId);
-    setStaff((prev) => prev.filter((s) => s.id !== deleteId));
+    const id = deleteId;
+    setStaff((prev) => prev.filter((s) => s.id !== id));
     setDeleteId(null);
     if (m) toast.success("Staff removed", { description: m.name });
+    if (!id) return;
+    try {
+      await api.deleteStaff(id);
+      await refetch();
+    } catch (err) {
+      console.warn("[Supabase] Staff delete failed:", (err as Error)?.message);
+      toast.error("Removed locally only", { description: "Could not reach the server" });
+    }
   };
+
 
   return (
     <div>
@@ -940,9 +1057,13 @@ export function StaffTab({
                   <Switch
                     checked={m.active}
                     aria-label={`Toggle ${m.name} active`}
-                    onCheckedChange={(v) =>
-                      setStaff((prev) => prev.map((s) => (s.id === m.id ? { ...s, active: v } : s)))
-                    }
+                    onCheckedChange={(v) => {
+                      setStaff((prev) => prev.map((s) => (s.id === m.id ? { ...s, active: v } : s)));
+                      api.setStaffActive(m.id, v).catch((err) => {
+                        console.warn("[Supabase] Staff toggle failed:", (err as Error)?.message);
+                      });
+                    }}
+
                   />
                   <Button
                     variant="ghost"
@@ -1108,6 +1229,24 @@ export function BusinessProfileTab({
 }) {
   const set = <K extends keyof CafeProfile>(key: K, value: CafeProfile[K]) =>
     setProfile((prev) => ({ ...prev, [key]: value }));
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const tenant = await api.fetchTenant();
+        if (!tenant || cancelled) return;
+        setProfile((prev) => api.tenantToProfile(tenant, prev));
+      } catch (err) {
+        console.warn("[Supabase] Tenant fetch failed, using mock data:", (err as Error)?.message);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
 
   return (
     <div className="max-w-3xl space-y-4">
@@ -1304,20 +1443,8 @@ export function BusinessProfileTab({
         <Button
           onClick={async () => {
             try {
-              await updateTenant({
-                name: profile.businessName,
-                city: profile.city,
-                contact_phone: profile.contactPhone,
-                contact_email: profile.contactEmail,
-                tax_rate: profile.taxRate,
-                tax_label: profile.taxLabel,
-                currency: profile.currency,
-                open_time: profile.openTime,
-                close_time: profile.closeTime,
-                happy_hour_enabled: profile.happyHourEnabled,
-                happy_hour_start: profile.happyHourStart,
-                happy_hour_end: profile.happyHourEnd,
-              });
+              await api.saveTenantProfile(profile);
+
               toast.success("Settings saved", { description: profile.businessName });
       track("settings_saved", { tab: "profile" });
             } catch (err) {

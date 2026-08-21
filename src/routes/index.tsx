@@ -180,7 +180,9 @@ import {
   awardPoints,
   redeemPoints as redeemPointsApi,
 } from "@/services/membership";
+import * as settingsApi from "@/features/settings/api";
 import { initPostHog, track, identify, resetAnalytics } from "../lib/posthog";
+
 
 initPostHog();
 
@@ -1187,8 +1189,41 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       });
   }, [modules]);
 
+  const moduleConfigId = useRef<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const cfg = await settingsApi.fetchModuleConfig();
+        if (!cfg || cancelled) return;
+        moduleConfigId.current = cfg.id;
+        if (Array.isArray(cfg.modules) && cfg.modules.length > 0) {
+          setModules(cfg.modules as ModuleState[]);
+        }
+      } catch (err) {
+        console.warn("[Supabase] Module config fetch failed:", (err as Error)?.message);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const persistModules = (next: ModuleState[]) => {
+    const id = moduleConfigId.current;
+    if (!id) return;
+    settingsApi.saveModuleConfig(id, next).catch((err) => {
+      console.warn("[Supabase] Module config save failed:", (err as Error)?.message);
+    });
+  };
+
   const toggleModule = (key: ModuleKey, enabled: boolean) => {
-    setModules((prev) => prev.map((m) => (m.key === key ? { ...m, enabled } : m)));
+    setModules((prev) => {
+      const next = prev.map((m) => (m.key === key ? { ...m, enabled } : m));
+      persistModules(next);
+      return next;
+    });
     if (!enabled && activeNav === key) setActiveNav("stations");
   };
 
@@ -1202,11 +1237,17 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       if (fromIdx < 0 || toIdx < 0) return prev;
       const [item] = next.splice(fromIdx, 1);
       next.splice(toIdx, 0, item);
+      persistModules(next);
       return next;
     });
   };
 
-  const resetModules = () => setModules(DEFAULT_MODULES);
+  const resetModules = () => {
+    setModules(DEFAULT_MODULES);
+    persistModules(DEFAULT_MODULES);
+  };
+
+
 
 
   const handleStart = (

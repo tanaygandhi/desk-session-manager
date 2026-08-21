@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { GripVertical, Pencil, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,9 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import * as api from "@/features/settings/api";
 import type { Service, ServiceCategory } from "./types";
+
 
 const PICKABLE_DEVICE_TYPES = ["PS5", "PC", "Racing Rig"];
 
@@ -55,24 +57,53 @@ export function ServicesTab({
     [categories],
   );
 
-  const addCategory = () => {
+  const refetch = async () => {
+    try {
+      const [cats, svcs] = await Promise.all([
+        api.fetchServiceCategories(),
+        api.fetchServices(),
+      ]);
+      if (cats.length > 0) setCategories(() => cats);
+      if (svcs.length > 0) setServices(() => svcs);
+    } catch (err) {
+      console.warn("[Supabase] Services fetch failed, using mock data:", (err as Error)?.message);
+    }
+  };
+
+  useEffect(() => {
+    void refetch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const addCategory = async () => {
     const name = newCategory.trim();
     if (!name) return;
-    setCategories((prev) => [
-      ...prev,
-      { id: `cat-${Date.now()}`, name, sortOrder: prev.length },
-    ]);
+    setCategories((prev) => [...prev, { id: `cat-${Date.now()}`, name, sortOrder: prev.length }]);
     setNewCategory("");
     toast.success(`Category "${name}" added`);
+    try {
+      await api.createServiceCategory(name, categories.length + 1);
+      await refetch();
+    } catch (err) {
+      console.warn("[Supabase] Category insert failed:", (err as Error)?.message);
+      toast.error("Saved locally only", { description: "Could not reach the server" });
+    }
   };
 
-  const saveCategoryName = (id: string) => {
+  const saveCategoryName = async (id: string) => {
     const name = catName.trim();
-    if (name) setCategories((prev) => prev.map((c) => (c.id === id ? { ...c, name } : c)));
     setEditingCat(null);
+    if (!name) return;
+    setCategories((prev) => prev.map((c) => (c.id === id ? { ...c, name } : c)));
+    try {
+      await api.updateServiceCategory(id, name);
+      await refetch();
+    } catch (err) {
+      console.warn("[Supabase] Category rename failed:", (err as Error)?.message);
+    }
   };
 
-  const deleteCategory = (cat: ServiceCategory) => {
+  const deleteCategory = async (cat: ServiceCategory) => {
     const inside = services.filter((s) => s.categoryId === cat.id);
     if (inside.length > 0) {
       const ok =
@@ -82,9 +113,23 @@ export function ServicesTab({
         );
       if (!ok) return;
       setServices((prev) => prev.filter((s) => s.categoryId !== cat.id));
+      for (const s of inside) {
+        try {
+          await api.deleteServiceRow(s.id);
+        } catch (err) {
+          console.warn("[Supabase] Service delete failed:", (err as Error)?.message);
+        }
+      }
     }
     setCategories((prev) => prev.filter((c) => c.id !== cat.id));
     toast.success(`Category "${cat.name}" deleted`);
+    try {
+      await api.deleteServiceCategory(cat.id);
+      await refetch();
+    } catch (err) {
+      console.warn("[Supabase] Category delete failed:", (err as Error)?.message);
+      toast.error("Deleted locally only", { description: "Could not reach the server" });
+    }
   };
 
   const reorderCategory = (fromId: string, toId: string) => {
@@ -118,7 +163,7 @@ export function ServicesTab({
     });
   };
 
-  const saveDraft = (categoryId: string) => {
+  const saveDraft = async (categoryId: string) => {
     const name = draft.name.trim();
     const price = Number(draft.price);
     if (!name) {
@@ -141,35 +186,58 @@ export function ServicesTab({
         ? draft.applicableDeviceTypes
         : undefined,
     };
-    if (draft.id) {
-      const id = draft.id;
-      setServices((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)));
-      toast.success("Service updated");
-    } else {
-      setServices((prev) => [
-        ...prev,
-        {
-          id: `svc-${Date.now()}`,
-          categoryId,
-          active: true,
-          sortOrder: prev.filter((s) => s.categoryId === categoryId).length,
-          ...patch,
-        },
-      ]);
-      toast.success(`"${name}" added`);
-    }
+    const editId = draft.id;
     setFormFor(null);
     setDraft(blankDraft());
+    if (editId) {
+      const existing = services.find((s) => s.id === editId);
+      const next = { ...(existing as Service), ...patch };
+      setServices((prev) => prev.map((s) => (s.id === editId ? { ...s, ...patch } : s)));
+      toast.success("Service updated");
+      try {
+        await api.updateService(next);
+        await refetch();
+      } catch (err) {
+        console.warn("[Supabase] Service update failed:", (err as Error)?.message);
+        toast.error("Saved locally only", { description: "Could not reach the server" });
+      }
+    } else {
+      const created: Service = {
+        id: `svc-${Date.now()}`,
+        categoryId,
+        active: true,
+        sortOrder: services.filter((s) => s.categoryId === categoryId).length,
+        ...patch,
+      };
+      setServices((prev) => [...prev, created]);
+      toast.success(`"${name}" added`);
+      try {
+        await api.createService(created);
+        await refetch();
+      } catch (err) {
+        console.warn("[Supabase] Service insert failed:", (err as Error)?.message);
+        toast.error("Saved locally only", { description: "Could not reach the server" });
+      }
+    }
   };
 
   const toggleActive = (id: string, active: boolean) => {
     setServices((prev) => prev.map((s) => (s.id === id ? { ...s, active } : s)));
+    api.setServiceActive(id, active).catch((err) => {
+      console.warn("[Supabase] Service toggle failed:", (err as Error)?.message);
+    });
   };
 
-  const softDelete = (svc: Service) => {
+  const softDelete = async (svc: Service) => {
     if (!svc.active) {
       setServices((prev) => prev.filter((s) => s.id !== svc.id));
       toast.success(`"${svc.name}" removed`);
+      try {
+        await api.deleteServiceRow(svc.id);
+        await refetch();
+      } catch (err) {
+        console.warn("[Supabase] Service delete failed:", (err as Error)?.message);
+      }
       return;
     }
     toggleActive(svc.id, false);
@@ -177,6 +245,7 @@ export function ServicesTab({
       description: "Existing sessions keep it; it's hidden from new sessions.",
     });
   };
+
 
   return (
     <div className="space-y-6">
