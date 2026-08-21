@@ -788,7 +788,17 @@ export function StationsSettingsTab({
                   </TableRow>
                 );
               })}
+              {stations.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={4} className="py-10 text-center">
+                    <p className="text-sm text-muted-foreground">
+                      No stations yet. Add your first station.
+                    </p>
+                  </TableCell>
+                </TableRow>
+              )}
             </TableBody>
+
           </Table>
         </div>
 
