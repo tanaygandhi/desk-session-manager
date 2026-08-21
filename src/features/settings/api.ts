@@ -245,44 +245,74 @@ export async function deleteRateCard(id: string): Promise<void> {
 
 /* -------------------------------------------------------------- staff */
 
+/**
+ * Column naming differs between schema versions (name/active vs
+ * display_name/is_active), so reads use `*` and writes probe once.
+ */
+let staffColumns: { name: string; active: string } | null = null;
+
+async function resolveStaffColumns(sample?: Row | null): Promise<{ name: string; active: string }> {
+  if (staffColumns) return staffColumns;
+  let row = sample ?? null;
+  if (!row) {
+    const { data } = await supabase.from("staff_pins").select("*").limit(1).maybeSingle();
+    row = (data as Row) ?? null;
+  }
+  staffColumns = {
+    name: row && "display_name" in row ? "display_name" : "name",
+    active: row && "is_active" in row ? "is_active" : "active",
+  };
+  return staffColumns;
+}
+
 export async function fetchStaff(): Promise<StaffMember[]> {
-  const { data, error } = await supabase
-    .from("staff_pins")
-    .select("id, name, role, phone, active, created_at")
-    .order("created_at");
+  const { data, error } = await supabase.from("staff_pins").select("*").order("created_at");
   if (error) throw error;
-  return (data ?? []).map((s: Row) => ({
+  const rows = (data ?? []) as Row[];
+  await resolveStaffColumns(rows[0]);
+  return rows.map((s: Row) => ({
     id: String(s.id),
-    name: String(s.name ?? ""),
+    name: String(s.display_name ?? s.name ?? ""),
     role: (s.role === "owner" || s.role === "manager" ? s.role : "staff") as StaffMember["role"],
     pin: "••••",
     phone: s.phone ?? undefined,
-    active: s.active !== false,
+    active: (s.is_active ?? s.active) !== false,
     createdAt: s.created_at ? new Date(s.created_at).getTime() : Date.now(),
   }));
 }
 
 export async function createStaff(member: StaffMember): Promise<void> {
+  const cols = await resolveStaffColumns();
   const { error } = await supabase.from("staff_pins").insert({
-    name: member.name,
+    [cols.name]: member.name,
     role: member.role === "owner" ? "manager" : member.role,
     phone: member.phone || null,
-    active: member.active,
+    [cols.active]: member.active,
     pin_hash: "",
   });
   if (error) throw error;
 }
 
 export async function updateStaff(member: StaffMember): Promise<void> {
+  const cols = await resolveStaffColumns();
   const { error } = await supabase
     .from("staff_pins")
-    .update({ name: member.name, role: member.role, phone: member.phone || null, active: member.active })
+    .update({
+      [cols.name]: member.name,
+      role: member.role,
+      phone: member.phone || null,
+      [cols.active]: member.active,
+    })
     .eq("id", member.id);
   if (error) throw error;
 }
 
 export async function setStaffActive(id: string, active: boolean): Promise<void> {
-  const { error } = await supabase.from("staff_pins").update({ active }).eq("id", id);
+  const cols = await resolveStaffColumns();
+  const { error } = await supabase
+    .from("staff_pins")
+    .update({ [cols.active]: active })
+    .eq("id", id);
   if (error) throw error;
 }
 
@@ -290,6 +320,7 @@ export async function deleteStaff(id: string): Promise<void> {
   const { error } = await supabase.from("staff_pins").delete().eq("id", id);
   if (error) throw error;
 }
+
 
 /* ----------------------------------------------------------- services */
 
