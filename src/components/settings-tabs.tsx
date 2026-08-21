@@ -1071,8 +1071,17 @@ export function StaffTab({
         </Button>
       </div>
 
+      {staff.length === 0 && (
+        <div className="rounded-xl border border-dashed border-border py-10 text-center">
+          <p className="text-sm text-muted-foreground">
+            No staff members yet. Add your first team member.
+          </p>
+        </div>
+      )}
+
       <div className="space-y-3">
         {staff.map((m) => {
+
           const isLastOwner = m.role === "owner" && owners.length === 1;
           return (
             <Card key={m.id} className="rounded-xl">
