@@ -5812,6 +5812,7 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
                   onClick={handlePin}
                   disabled={lockedUntil > 0 || pinBusy}
                 >
+                  {pinBusy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                   {pinBusy ? "Verifying…" : "Login"}
                 </Button>
               </div>
