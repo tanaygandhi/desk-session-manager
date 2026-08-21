@@ -260,13 +260,27 @@ export function RateCardsTab({
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const refetch = async () => {
+    try {
+      const rows = await api.fetchRateCards();
+      if (rows.length > 0) setRateCards(() => rows);
+    } catch (err) {
+      console.warn("[Supabase] Rate card fetch failed, using mock data:", (err as Error)?.message);
+    }
+  };
+
+  useEffect(() => {
+    void refetch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const openNew = () => {
     setEditing(emptyRate());
     setIsNew(true);
     setError(null);
   };
 
-  const save = () => {
+  const save = async () => {
     if (!editing) return;
     if (!editing.label.trim()) return setError("Label is required");
     if (!(editing.pricePerUnit > 0)) return setError("Price must be greater than 0");
@@ -276,20 +290,45 @@ export function RateCardsTab({
       setRateCards((prev) => [...prev, card]);
       toast.success("Rate card added", { description: card.label });
       track("settings_saved", { tab: "rates" });
+      try {
+        await api.createRateCard(card, rateCards.length + 1);
+        await refetch();
+      } catch (err) {
+        console.warn("[Supabase] Rate card insert failed:", (err as Error)?.message);
+        toast.error("Saved locally only", { description: "Could not reach the server" });
+      }
     } else {
-      setRateCards((prev) => prev.map((r) => (r.id === editing.id ? editing : r)));
-      toast.success("Rate card updated", { description: editing.label });
+      const card = editing;
+      setRateCards((prev) => prev.map((r) => (r.id === card.id ? card : r)));
+      toast.success("Rate card updated", { description: card.label });
       track("settings_saved", { tab: "rates" });
+      try {
+        await api.updateRateCard(card);
+        await refetch();
+      } catch (err) {
+        console.warn("[Supabase] Rate card update failed:", (err as Error)?.message);
+        toast.error("Saved locally only", { description: "Could not reach the server" });
+      }
     }
     setEditing(null);
   };
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     const card = rateCards.find((r) => r.id === deleteId);
-    setRateCards((prev) => prev.filter((r) => r.id !== deleteId));
+    const id = deleteId;
+    setRateCards((prev) => prev.filter((r) => r.id !== id));
     setDeleteId(null);
     if (card) toast.success("Rate card deleted", { description: card.label });
+    if (!id) return;
+    try {
+      await api.deleteRateCard(id);
+      await refetch();
+    } catch (err) {
+      console.warn("[Supabase] Rate card delete failed:", (err as Error)?.message);
+      toast.error("Deleted locally only", { description: "Could not reach the server" });
+    }
   };
+
 
   return (
     <div>
