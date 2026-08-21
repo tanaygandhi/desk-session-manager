@@ -719,11 +719,8 @@ export function StationsSettingsTab({
                     <TableCell>
                       <button
                         className="font-medium hover:underline"
-                        onClick={() => {
-                          setEditing({ id: s.id, name: s.name, type: s.type });
-                          setIsNew(false);
-                          setError(null);
-                        }}
+                        onClick={() => openEdit(s)}
+
                       >
                         {s.name}
                       </button>
