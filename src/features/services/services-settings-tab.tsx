@@ -63,8 +63,8 @@ export function ServicesTab({
         api.fetchServiceCategories(),
         api.fetchServices(),
       ]);
-      if (cats.length > 0) setCategories(() => cats);
-      if (svcs.length > 0) setServices(() => svcs);
+      setCategories(() => cats);
+      setServices(() => svcs);
     } catch (err) {
       console.warn("[Supabase] Services fetch failed, using mock data:", (err as Error)?.message);
     }

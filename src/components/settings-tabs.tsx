@@ -198,7 +198,7 @@ export function RateCardsTab({
   const refetch = async () => {
     try {
       const rows = await api.fetchRateCards();
-      if (rows.length > 0) setRateCards(() => rows);
+      setRateCards(() => rows);
     } catch (err) {
       console.warn("[Supabase] Rate card fetch failed, using mock data:", (err as Error)?.message);
     }
@@ -969,7 +969,7 @@ export function StaffTab({
   const refetch = async () => {
     try {
       const rows = await api.fetchStaff();
-      if (rows.length > 0) setStaff(() => rows);
+      setStaff(() => rows);
     } catch (err) {
       console.warn("[Supabase] Staff fetch failed, using mock data:", (err as Error)?.message);
     }
