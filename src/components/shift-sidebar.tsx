@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   X,
@@ -10,10 +10,15 @@ import {
   Timer,
   Users,
   Activity,
+  RefreshCw,
+  WifiOff,
+  LogIn,
+  Ban,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogContent,
@@ -30,6 +35,20 @@ import {
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import {
+  cancelBooking,
+  checkinBookingRpc,
+  createBookingRpc,
+  fetchDeviceTypeOptions,
+  fetchStationOptions,
+  fetchTodaysBookings,
+  subscribeBookings,
+  type DbBooking,
+  type DeviceTypeOption,
+  type StationOption,
+} from "@/features/bookings/api";
+import { useAuth } from "@/features/auth/auth-provider";
+
 
 export interface ShiftState {
   startedAt: number;
