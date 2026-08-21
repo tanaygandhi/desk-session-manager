@@ -1376,14 +1376,40 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const remoteStop = (
     stationId: string,
     method: "cash" | "upi" | "card" | "free" | "other",
+    amount = 0,
   ) => {
     const sessionId = sessionIds.current[stationId] ?? stationId;
+    const station = stations.find((s) => s.id === stationId);
+    const endedAt = Date.now();
+    const startMs = station?.startedAt ? effectiveStart(station, endedAt) : endedAt;
+    const durationMinutes = Math.max(0, Math.round((endedAt - startMs) / 60000));
+
     stopSession({ session_id: sessionId, payment_method: method, discount_amount: 0 })
       .then(() => {
         delete sessionIds.current[stationId];
+        void refetchStations();
       })
       .catch((err) => {
-        console.warn("[Supabase] Session stop failed, continuing with local state:", err?.message);
+        console.warn("[Supabase] Session stop failed, trying direct update:", err?.message);
+        // Fallback: complete the session row and free the station directly.
+        completeSession({
+          sessionId,
+          stationId,
+          durationMinutes,
+          subtotal: amount,
+          totalCharged: amount,
+          paymentMethod: method,
+        })
+          .then(() => {
+            delete sessionIds.current[stationId];
+            void refetchStations();
+          })
+          .catch((e: any) =>
+            console.warn(
+              "[Supabase] Session complete failed, continuing with local state:",
+              e?.message,
+            ),
+          );
       });
   };
 
