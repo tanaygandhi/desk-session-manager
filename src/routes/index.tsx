@@ -5750,11 +5750,15 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
                 </Label>
                 <Input
                   value={pinSlug}
-                  onChange={(e) => setPinSlug(e.target.value)}
+                  onChange={(e) => {
+                    updatePinSlug(e.target.value);
+                    if (pinError) setPinError(null);
+                  }}
                   placeholder="your-cafe"
                   autoCapitalize="none"
                   spellCheck={false}
-                  disabled={lockedUntil > 0}
+                  disabled={lockedUntil > 0 || pinBusy}
+                  aria-invalid={!!pinError}
                   className="mt-2 min-h-12"
                 />
                 <Label className="mt-4 block text-xs uppercase tracking-widest text-muted-foreground">
