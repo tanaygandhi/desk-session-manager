@@ -302,15 +302,6 @@ export function ShiftSidebar({
         </DialogContent>
       </Dialog>
 
-      <AddBookingModal
-        open={addOpen}
-        onOpenChange={setAddOpen}
-        onCreate={(b) => {
-          onAddBooking(b);
-          setAddOpen(false);
-          toast.success(`Booking added for ${b.customer}`);
-        }}
-      />
     </>
   );
 }
