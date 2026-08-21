@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pencil, Trash2, Plus, Eye, EyeOff, KeyRound } from "lucide-react";
 import { toast } from "sonner";
-import { updateTenant } from "@/services/tenant";
+import * as api from "@/features/settings/api";
 import { track } from "@/lib/posthog";
+
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
