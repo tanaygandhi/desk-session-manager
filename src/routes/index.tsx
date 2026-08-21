@@ -5775,18 +5775,33 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
                       onChange={(e) => {
                         const raw = e.target.value.replace("•", "");
                         setDigit(i, raw);
+                        if (pinError) setPinError(null);
                       }}
                       onKeyDown={(e) => handlePinKey(i, e)}
                       onFocus={(e) => e.target.select()}
                       inputMode="numeric"
                       autoComplete="one-time-code"
                       maxLength={1}
-                      disabled={lockedUntil > 0}
+                      disabled={lockedUntil > 0 || pinBusy}
                       aria-label={`PIN digit ${i + 1}`}
                       className="h-16 w-full rounded-xl border border-border bg-background text-center text-2xl font-semibold tabular-nums outline-none transition-colors focus:border-foreground/60 focus:ring-2 focus:ring-foreground/10 disabled:opacity-50 sm:h-14 sm:text-xl"
                     />
                   ))}
                 </div>
+                {pinError && !lockedUntil && (
+                  <div
+                    role="alert"
+                    className="mt-3 flex gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2.5"
+                  >
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+                    <div className="text-xs leading-relaxed text-destructive">
+                      <p className="font-semibold">{pinError.split(" — ")[0] || "Login failed"}</p>
+                      {pinError.includes(" — ")
+                        ? pinError.split(" — ").slice(1).join(" — ")
+                        : pinError.replace(/^[^—]+—\s*/, "")}
+                    </div>
+                  </div>
+                )}
                 {lockedUntil > 0 && (
                   <p className="mt-3 text-center text-xs font-medium text-destructive">
                     Too many failed attempts — try again in {lockRemaining}s
@@ -5795,9 +5810,9 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
                 <Button
                   className="mt-4 w-full min-h-12 text-base"
                   onClick={handlePin}
-                  disabled={lockedUntil > 0}
+                  disabled={lockedUntil > 0 || pinBusy}
                 >
-                  Login
+                  {pinBusy ? "Verifying…" : "Login"}
                 </Button>
               </div>
             )}
