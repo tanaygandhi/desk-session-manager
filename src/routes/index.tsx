@@ -59,6 +59,8 @@ import {
   Printer,
   Share2,
   FileText,
+  AlertCircle,
+  Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
