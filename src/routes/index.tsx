@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ComponentType } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ComponentType } from "react";
 import {
   Gamepad2,
   Monitor,
@@ -161,6 +161,14 @@ import {
   PIN_LOCKOUT_SECONDS,
 } from "@/features/auth/pin-login";
 import { listStations } from "@/services/stations";
+import {
+  fetchStationsWithSessions,
+  completeSession,
+  fetchDeviceTypes,
+  setStationStatus,
+  transferStationRpc,
+  subscribeStations,
+} from "@/features/stations/api";
 import { startSession, stopSession } from "@/services/sessions";
 import { listRateCards } from "@/services/rate-cards";
 import { generateInvoice, listInvoices } from "@/services/invoices";
@@ -1021,7 +1029,7 @@ function typeAccent(type: DeviceType) {
 function Dashboard({ onLogout }: { onLogout: () => void }) {
   const { user: authUser } = useAuth();
   const [stations, setStations] = useState<Station[]>(initialStations);
-  const [filter, setFilter] = useState<Filter>("All");
+  const [filter, setFilter] = useState<string>("All");
   const [dark, setDark] = useState(true);
   const [booted, setBooted] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -1047,36 +1055,65 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const nextInvoiceNumber = () =>
     `INV-${String(invoiceSeq.current++).padStart(4, "0")}`;
 
-  // Load stations from Supabase; fall back to mock data on any failure.
-  useEffect(() => {
-    let cancelled = false;
-    listStations()
-      .then((dbStations) => {
-        if (cancelled || !dbStations || dbStations.length === 0) return;
-        const mapped: Station[] = (dbStations as any[]).map((s, i) => {
-          const rawType: string = s.device_type?.name ?? s.type ?? "PC";
-          const type: DeviceType =
-            /ps5|console|playstation/i.test(rawType)
-              ? "PS5"
-              : /rig|racing|sim/i.test(rawType)
-                ? "Racing Rig"
-                : "PC";
-          return {
-            id: String(s.id ?? i),
-            name: String(s.name ?? `Station ${i + 1}`),
-            type,
-            status: String(s.status).toLowerCase() === "occupied" ? "Occupied" : "Available",
-          };
-        });
-        setStations(mapped);
-      })
-      .catch((err) => {
-        console.warn("[Supabase] Station fetch failed, using mock data:", err?.message);
+  // Load stations (+ active sessions) from Supabase; fall back to mock data on any failure.
+  const [deviceTypeNames, setDeviceTypeNames] = useState<string[] | null>(null);
+
+  const refetchStations = useCallback(async () => {
+    try {
+      const { stations: dbStations, sessions } = await fetchStationsWithSessions();
+      if (!dbStations || dbStations.length === 0) return;
+      const byStation = new Map(sessions.map((s) => [String(s.station_id), s]));
+      const mapped: Station[] = dbStations.map((s, i) => {
+        const rawType: string = s.device_type?.name ?? "PC";
+        const type: DeviceType = /ps5|console|playstation/i.test(rawType)
+          ? "PS5"
+          : /rig|racing|sim/i.test(rawType)
+            ? "Racing Rig"
+            : "PC";
+        const id = String(s.id ?? i);
+        const active = byStation.get(id);
+        if (active) sessionIds.current[id] = String(active.id);
+        const occupied =
+          Boolean(active) || String(s.status).toLowerCase() === "occupied";
+        return {
+          id,
+          name: String(s.name ?? `Station ${i + 1}`),
+          type,
+          status: occupied ? "Occupied" : "Available",
+          customer: active?.customer_name ?? undefined,
+          startedAt: active?.started_at ? new Date(active.started_at).getTime() : undefined,
+          billing: active?.rate_label ?? undefined,
+          totalPausedSeconds: Number(active?.total_paused_seconds ?? 0),
+        };
       });
-    return () => {
-      cancelled = true;
-    };
+      setStations(mapped);
+    } catch (err: any) {
+      console.warn("[Supabase] Station fetch failed, using mock data:", err?.message);
+    }
   }, []);
+
+  useEffect(() => {
+    void refetchStations();
+    fetchDeviceTypes()
+      .then((types) => {
+        const names = types.map((t) => String(t.name)).filter(Boolean);
+        if (names.length > 0) setDeviceTypeNames(names);
+      })
+      .catch((err) =>
+        console.warn("[Supabase] Device type fetch failed, using defaults:", err?.message),
+      );
+    return subscribeStations(() => {
+      void refetchStations();
+    });
+  }, [refetchStations]);
+
+  const filters = useMemo<string[]>(
+    () =>
+      deviceTypeNames && deviceTypeNames.length > 0
+        ? ["All", ...deviceTypeNames, "Available", "Occupied"]
+        : [...FILTERS],
+    [deviceTypeNames],
+  );
 
   // Load rate cards from Supabase; keep defaults on failure.
   useEffect(() => {
@@ -1177,6 +1214,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     })
       .then((row: any) => {
         if (row?.id) sessionIds.current[stationId] = String(row.id);
+        return setStationStatus(stationId, "occupied");
       })
       .catch((err) => {
         console.warn("[Supabase] Session start failed, continuing with local state:", err?.message);
@@ -1340,14 +1378,40 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const remoteStop = (
     stationId: string,
     method: "cash" | "upi" | "card" | "free" | "other",
+    amount = 0,
   ) => {
     const sessionId = sessionIds.current[stationId] ?? stationId;
+    const station = stations.find((s) => s.id === stationId);
+    const endedAt = Date.now();
+    const startMs = station?.startedAt ? effectiveStart(station, endedAt) : endedAt;
+    const durationMinutes = Math.max(0, Math.round((endedAt - startMs) / 60000));
+
     stopSession({ session_id: sessionId, payment_method: method, discount_amount: 0 })
       .then(() => {
         delete sessionIds.current[stationId];
+        void refetchStations();
       })
       .catch((err) => {
-        console.warn("[Supabase] Session stop failed, continuing with local state:", err?.message);
+        console.warn("[Supabase] Session stop failed, trying direct update:", err?.message);
+        // Fallback: complete the session row and free the station directly.
+        completeSession({
+          sessionId,
+          stationId,
+          durationMinutes,
+          subtotal: amount,
+          totalCharged: amount,
+          paymentMethod: method,
+        })
+          .then(() => {
+            delete sessionIds.current[stationId];
+            void refetchStations();
+          })
+          .catch((e: any) =>
+            console.warn(
+              "[Supabase] Session complete failed, continuing with local state:",
+              e?.message,
+            ),
+          );
       });
   };
 
@@ -1414,6 +1478,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     remoteStop(
       stationId,
       m === "cash" || m === "upi" || m === "card" || m === "free" ? (m as any) : "other",
+      amount,
     );
     logSession(billed, amount, method);
 
@@ -1497,6 +1562,16 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     const src = stations.find((s) => s.id === fromId);
     const dest = stations.find((s) => s.id === toId);
     if (!src || !dest) return;
+    transferStationRpc({
+      sessionId: sessionIds.current[fromId] ?? fromId,
+      fromStationId: fromId,
+      toStationId: toId,
+      reason,
+    })
+      .then(() => refetchStations())
+      .catch((err: any) =>
+        console.warn("[Supabase] transfer_station failed, using local state:", err?.message),
+      );
     setStations((prev) =>
       prev.map((s) => {
         if (s.id === fromId)
@@ -1580,7 +1655,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 
       {/* Filter bar */}
       <div className="sticky top-14 z-20 -mx-4 mb-6 flex gap-1.5 overflow-x-auto border-b border-border/60 bg-background/80 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/60 sm:static sm:mx-0 sm:flex-wrap sm:overflow-visible sm:border-0 sm:bg-transparent sm:px-0 sm:py-0 sm:backdrop-blur-none">
-        {FILTERS.map((f) => {
+        {filters.map((f) => {
           const active = filter === f;
           return (
             <button
