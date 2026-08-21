@@ -1230,6 +1230,24 @@ export function BusinessProfileTab({
   const set = <K extends keyof CafeProfile>(key: K, value: CafeProfile[K]) =>
     setProfile((prev) => ({ ...prev, [key]: value }));
 
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const tenant = await api.fetchTenant();
+        if (!tenant || cancelled) return;
+        setProfile((prev) => api.tenantToProfile(tenant, prev));
+      } catch (err) {
+        console.warn("[Supabase] Tenant fetch failed, using mock data:", (err as Error)?.message);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+
   return (
     <div className="max-w-3xl space-y-4">
       <div>
