@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { CardGridSkeleton, RefreshingBadge } from "@/components/settings-skeletons";
 import { GripVertical, Pencil, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -57,7 +58,12 @@ export function ServicesTab({
     [categories],
   );
 
-  const refetch = async () => {
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const refetch = async (initial = false) => {
+    if (initial) setLoading(true);
+    else setRefreshing(true);
     try {
       const [cats, svcs] = await Promise.all([
         api.fetchServiceCategories(),
@@ -67,11 +73,14 @@ export function ServicesTab({
       setServices(() => svcs);
     } catch (err) {
       console.warn("[Supabase] Services fetch failed:", (err as Error)?.message);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
     }
   };
 
   useEffect(() => {
-    void refetch();
+    void refetch(true);
     api
       .fetchDeviceTypeOptions()
       .then((opts) => setDeviceTypeNames(opts.map((o) => o.name)))
@@ -258,7 +267,12 @@ export function ServicesTab({
         <p className="mt-1 text-sm text-muted-foreground">
           Manage categories and the services billed on service-based stations.
         </p>
+        <div className="mt-1"><RefreshingBadge show={refreshing} /></div>
       </div>
+
+      {loading && <CardGridSkeleton count={3} />}
+      {!loading && (
+      <>
 
       {/* Categories */}
       <div className="rounded-xl border border-border bg-card p-4">
@@ -539,6 +553,8 @@ export function ServicesTab({
           </div>
         );
       })}
+      </>
+      )}
     </div>
   );
 }

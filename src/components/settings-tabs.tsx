@@ -1,4 +1,10 @@
 import { useEffect, useState } from "react";
+import {
+  CardGridSkeleton,
+  FormSkeleton,
+  ListSkeleton,
+  RefreshingBadge,
+} from "@/components/settings-skeletons";
 import { Pencil, Trash2, Plus, Eye, EyeOff, KeyRound } from "lucide-react";
 import { toast } from "sonner";
 import * as api from "@/features/settings/api";
@@ -195,19 +201,25 @@ export function RateCardsTab({
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [deviceTypeNames, setDeviceTypeNames] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
-
-  const refetch = async () => {
+  const refetch = async (initial = false) => {
+    if (initial) setLoading(true);
+    else setRefreshing(true);
     try {
       const rows = await api.fetchRateCards();
       setRateCards(() => rows);
     } catch (err) {
       console.warn("[Supabase] Rate card fetch failed:", (err as Error)?.message);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
     }
   };
 
   useEffect(() => {
-    void refetch();
+    void refetch(true);
     api
       .fetchDeviceTypeOptions()
       .then((opts) => setDeviceTypeNames(opts.map((o) => o.name)))
@@ -280,6 +292,7 @@ export function RateCardsTab({
           <p className="mt-1 text-sm text-muted-foreground">
             Pricing options available when starting a session.
           </p>
+          <div className="mt-1"><RefreshingBadge show={refreshing} /></div>
         </div>
         <Button size="sm" onClick={openNew}>
           <Plus className="mr-1.5 h-4 w-4" />
@@ -287,7 +300,9 @@ export function RateCardsTab({
         </Button>
       </div>
 
-      {rateCards.length === 0 && (
+      {loading && <CardGridSkeleton count={3} />}
+
+      {!loading && rateCards.length === 0 && (
         <div className="rounded-xl border border-dashed border-border py-10 text-center">
           <p className="text-sm text-muted-foreground">
             No rate cards yet. Add your first pricing rule.
@@ -591,6 +606,8 @@ export function StationsSettingsTab({
   const [deviceTypes, setDeviceTypes] = useState<api.DeviceTypeOption[]>([]);
   const [newTypeOpen, setNewTypeOpen] = useState(false);
   const [newTypeName, setNewTypeName] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
   const presentTypes = Array.from(new Set(stations.map((s) => String(s.type))));
   const counts = presentTypes.map((t) => ({
@@ -607,17 +624,22 @@ export function StationsSettingsTab({
     }
   };
 
-  const refetch = async () => {
+  const refetch = async (initial = false) => {
+    if (initial) setLoading(true);
+    else setRefreshing(true);
     try {
       const rows = await api.fetchSettingsStations();
       setStations(() => rows);
     } catch (err) {
       console.warn("[Supabase] Station fetch failed:", (err as Error)?.message);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
     }
   };
 
   useEffect(() => {
-    void refetch();
+    void refetch(true);
     void loadDeviceTypes();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -813,7 +835,15 @@ export function StationsSettingsTab({
                   </TableRow>
                 );
               })}
-              {stations.length === 0 && (
+              {loading &&
+                Array.from({ length: 4 }).map((_, i) => (
+                  <TableRow key={`sk-${i}`}>
+                    <TableCell colSpan={4} className="py-3">
+                      <div className="h-4 w-full animate-pulse rounded bg-muted" />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              {!loading && stations.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={4} className="py-10 text-center">
                     <p className="text-sm text-muted-foreground">
@@ -982,17 +1012,25 @@ export function StaffTab({
 
   const owners = staff.filter((s) => s.role === "owner");
 
-  const refetch = async () => {
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const refetch = async (initial = false) => {
+    if (initial) setLoading(true);
+    else setRefreshing(true);
     try {
       const rows = await api.fetchStaff();
       setStaff(() => rows);
     } catch (err) {
-      console.warn("[Supabase] Staff fetch failed, using mock data:", (err as Error)?.message);
+      console.warn("[Supabase] Staff fetch failed:", (err as Error)?.message);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
     }
   };
 
   useEffect(() => {
-    void refetch();
+    void refetch(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1087,7 +1125,11 @@ export function StaffTab({
         </Button>
       </div>
 
-      {staff.length === 0 && (
+      <div className="mb-3"><RefreshingBadge show={refreshing} /></div>
+
+      {loading && <ListSkeleton count={3} />}
+
+      {!loading && staff.length === 0 && (
         <div className="rounded-xl border border-dashed border-border py-10 text-center">
           <p className="text-sm text-muted-foreground">
             No staff members yet. Add your first team member.
@@ -1308,16 +1350,19 @@ export function BusinessProfileTab({
 }) {
   const set = <K extends keyof CafeProfile>(key: K, value: CafeProfile[K]) =>
     setProfile((prev) => ({ ...prev, [key]: value }));
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
         const tenant = await api.fetchTenant();
-        if (!tenant || cancelled) return;
-        setProfile((prev) => api.tenantToProfile(tenant, prev));
+        if (cancelled) return;
+        if (tenant) setProfile((prev) => api.tenantToProfile(tenant, prev));
       } catch (err) {
-        console.warn("[Supabase] Tenant fetch failed, using mock data:", (err as Error)?.message);
+        console.warn("[Supabase] Tenant fetch failed:", (err as Error)?.message);
+      } finally {
+        if (!cancelled) setLoading(false);
       }
     })();
     return () => {
@@ -1335,6 +1380,13 @@ export function BusinessProfileTab({
           Details used on invoices and across the dashboard.
         </p>
       </div>
+
+      {loading ? (
+        <div className="rounded-xl border border-border bg-card p-4">
+          <FormSkeleton rows={4} />
+        </div>
+      ) : (
+      <>
 
       <Section title="Business Info">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -1536,6 +1588,8 @@ export function BusinessProfileTab({
           Save Changes
         </Button>
       </div>
+      </>
+      )}
 
     </div>
   );
