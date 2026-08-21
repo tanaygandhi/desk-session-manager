@@ -142,3 +142,35 @@ export function subscribeBookings(tenantId: string | null, onChange: () => void)
     return () => {};
   }
 }
+
+/** Bookings between two ISO dates (inclusive), ordered chronologically. */
+export async function fetchBookingsRange(
+  fromDate: string,
+  toDate: string,
+): Promise<DbBooking[]> {
+  const { data, error } = await supabase
+    .from("bookings")
+    .select("*")
+    .gte("booking_date", fromDate)
+    .lte("booking_date", toDate)
+    .order("booking_date", { ascending: true })
+    .order("start_time", { ascending: true });
+  if (error) throw error;
+  return (data ?? []) as unknown as DbBooking[];
+}
+
+export async function confirmBooking(bookingId: string) {
+  const { error } = await supabase
+    .from("bookings")
+    .update({ status: "confirmed", confirmed_at: new Date().toISOString() })
+    .eq("id", bookingId);
+  if (error) throw error;
+}
+
+export async function markNoShow(bookingId: string) {
+  const { error } = await supabase
+    .from("bookings")
+    .update({ status: "no_show" })
+    .eq("id", bookingId);
+  if (error) throw error;
+}
