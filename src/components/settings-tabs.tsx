@@ -629,35 +629,74 @@ export function StationsSettingsTab({
 
   const counts = DEVICE_TYPES.map((t) => ({ t, n: stations.filter((s) => s.type === t).length }));
 
-  const save = () => {
+  const refetch = async () => {
+    try {
+      const rows = await api.fetchSettingsStations();
+      if (rows.length > 0) setStations(() => rows);
+    } catch (err) {
+      console.warn("[Supabase] Station fetch failed, using mock data:", (err as Error)?.message);
+    }
+  };
+
+  useEffect(() => {
+    void refetch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const save = async () => {
     if (!editing) return;
     if (!editing.name.trim()) return setError("Name is required");
+    const name = editing.name.trim();
+    const type = editing.type;
+    const editId = editing.id;
     if (isNew) {
       const id = `st_${Date.now()}`;
-      setStations((prev) => [
-        ...prev,
-        { id, name: editing.name.trim(), type: editing.type, status: "Available" },
-      ]);
-      toast.success("Station added", { description: editing.name.trim() });
+      setStations((prev) => [...prev, { id, name, type, status: "Available" }]);
+      toast.success("Station added", { description: name });
       track("settings_saved", { tab: "stations" });
+      try {
+        await api.createStation({ name, type, sortOrder: stations.length + 1 });
+        await refetch();
+      } catch (err) {
+        console.warn("[Supabase] Station insert failed:", (err as Error)?.message);
+        toast.error("Saved locally only", { description: "Could not reach the server" });
+      }
     } else {
-      setStations((prev) =>
-        prev.map((s) =>
-          s.id === editing.id ? { ...s, name: editing.name.trim(), type: editing.type } : s,
-        ),
-      );
-      toast.success("Station updated", { description: editing.name.trim() });
+      setStations((prev) => prev.map((s) => (s.id === editId ? { ...s, name, type } : s)));
+      toast.success("Station updated", { description: name });
       track("settings_saved", { tab: "stations" });
+      try {
+        await api.updateStationRow(editId, { name, type });
+        await refetch();
+      } catch (err) {
+        console.warn("[Supabase] Station update failed:", (err as Error)?.message);
+        toast.error("Saved locally only", { description: "Could not reach the server" });
+      }
     }
     setEditing(null);
   };
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     const st = stations.find((s) => s.id === deleteId);
-    setStations((prev) => prev.filter((s) => s.id !== deleteId));
+    const id = deleteId;
+    if (st && st.status === "Occupied") {
+      setDeleteId(null);
+      toast.error("End the session before deleting this station");
+      return;
+    }
+    setStations((prev) => prev.filter((s) => s.id !== id));
     setDeleteId(null);
     if (st) toast.success("Station deleted", { description: st.name });
+    if (!id) return;
+    try {
+      await api.deleteStationRow(id);
+      await refetch();
+    } catch (err) {
+      console.warn("[Supabase] Station delete failed:", (err as Error)?.message);
+      toast.error("Deleted locally only", { description: "Could not reach the server" });
+    }
   };
+
 
   return (
     <TooltipProvider delayDuration={200}>
