@@ -750,11 +750,8 @@ export function StationsSettingsTab({
                           size="icon"
                           className="h-8 w-8"
                           aria-label={`Edit ${s.name}`}
-                          onClick={() => {
-                            setEditing({ id: s.id, name: s.name, type: s.type });
-                            setIsNew(false);
-                            setError(null);
-                          }}
+                          onClick={() => openEdit(s)}
+
                         >
                           <Pencil className="h-3.5 w-3.5" />
                         </Button>
