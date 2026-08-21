@@ -12,7 +12,6 @@ import * as api from "@/features/settings/api";
 import type { Service, ServiceCategory } from "./types";
 
 
-const PICKABLE_DEVICE_TYPES = ["PS5", "PC", "Racing Rig"];
 
 interface Draft {
   id?: string;
@@ -51,6 +50,7 @@ export function ServicesTab({
   const [overId, setOverId] = useState<string | null>(null);
   const [formFor, setFormFor] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>(blankDraft());
+  const [deviceTypeNames, setDeviceTypeNames] = useState<string[]>([]);
 
   const sortedCats = useMemo(
     () => [...categories].sort((a, b) => a.sortOrder - b.sortOrder),
@@ -66,12 +66,16 @@ export function ServicesTab({
       setCategories(() => cats);
       setServices(() => svcs);
     } catch (err) {
-      console.warn("[Supabase] Services fetch failed, using mock data:", (err as Error)?.message);
+      console.warn("[Supabase] Services fetch failed:", (err as Error)?.message);
     }
   };
 
   useEffect(() => {
     void refetch();
+    api
+      .fetchDeviceTypeOptions()
+      .then((opts) => setDeviceTypeNames(opts.map((o) => o.name)))
+      .catch(() => setDeviceTypeNames([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -495,7 +499,7 @@ export function ServicesTab({
                 <div className="space-y-1.5">
                   <Label>Applicable device types (blank = all)</Label>
                   <div className="flex flex-wrap gap-1.5">
-                    {PICKABLE_DEVICE_TYPES.map((t) => {
+                    {deviceTypeNames.map((t) => {
                       const on = draft.applicableDeviceTypes.includes(t);
                       return (
                         <button
