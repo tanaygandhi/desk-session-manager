@@ -275,7 +275,15 @@ export function ShiftSidebar({
                     onDismissSummary={() => setSummary(null)}
                   />
                 ) : (
-                  <BookingsTab bookings={bookings} onAdd={() => setAddOpen(true)} />
+                  <BookingsTab
+                    bookings={bookings}
+                    onAdd={() => setAddOpen(true)}
+                    addOpen={addOpen}
+                    onAddOpenChange={setAddOpen}
+                    onAddBooking={onAddBooking}
+                    active={open}
+                  />
+
                 )}
               </div>
             </motion.aside>
