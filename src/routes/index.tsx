@@ -1478,6 +1478,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     remoteStop(
       stationId,
       m === "cash" || m === "upi" || m === "card" || m === "free" ? (m as any) : "other",
+      amount,
     );
     logSession(billed, amount, method);
 
