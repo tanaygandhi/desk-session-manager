@@ -606,6 +606,8 @@ export function StationsSettingsTab({
   const [deviceTypes, setDeviceTypes] = useState<api.DeviceTypeOption[]>([]);
   const [newTypeOpen, setNewTypeOpen] = useState(false);
   const [newTypeName, setNewTypeName] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
   const presentTypes = Array.from(new Set(stations.map((s) => String(s.type))));
   const counts = presentTypes.map((t) => ({
@@ -1123,6 +1125,8 @@ export function StaffTab({
         </Button>
       </div>
 
+      <div className="mb-3"><RefreshingBadge show={refreshing} /></div>
+
       {loading && <ListSkeleton count={3} />}
 
       {!loading && staff.length === 0 && (
@@ -1346,16 +1350,19 @@ export function BusinessProfileTab({
 }) {
   const set = <K extends keyof CafeProfile>(key: K, value: CafeProfile[K]) =>
     setProfile((prev) => ({ ...prev, [key]: value }));
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
         const tenant = await api.fetchTenant();
-        if (!tenant || cancelled) return;
-        setProfile((prev) => api.tenantToProfile(tenant, prev));
+        if (cancelled) return;
+        if (tenant) setProfile((prev) => api.tenantToProfile(tenant, prev));
       } catch (err) {
-        console.warn("[Supabase] Tenant fetch failed, using mock data:", (err as Error)?.message);
+        console.warn("[Supabase] Tenant fetch failed:", (err as Error)?.message);
+      } finally {
+        if (!cancelled) setLoading(false);
       }
     })();
     return () => {
@@ -1373,6 +1380,13 @@ export function BusinessProfileTab({
           Details used on invoices and across the dashboard.
         </p>
       </div>
+
+      {loading ? (
+        <div className="rounded-xl border border-border bg-card p-4">
+          <FormSkeleton rows={4} />
+        </div>
+      ) : (
+      <>
 
       <Section title="Business Info">
         <div className="grid gap-4 sm:grid-cols-2">
