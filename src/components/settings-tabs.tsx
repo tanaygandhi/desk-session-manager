@@ -193,7 +193,9 @@ export function RateCardsTab({
   const [editing, setEditing] = useState<RateCard | null>(null);
   const [isNew, setIsNew] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [deviceTypeNames, setDeviceTypeNames] = useState<string[]>([]);
+
 
   const refetch = async () => {
     try {
