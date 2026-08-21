@@ -704,7 +704,7 @@ function BookingsTab({
   );
 }
 
-function AddBookingModal({
+export function AddBookingModal({
   open,
   onOpenChange,
   tenantId,
