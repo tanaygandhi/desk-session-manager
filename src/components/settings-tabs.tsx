@@ -112,99 +112,30 @@ export const UNITS = ["per hour", "per 30 min", "fixed"];
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const DAY_VALUES = [1, 2, 3, 4, 5, 6, 0];
 
-export const DEFAULT_RATE_CARDS: RateCard[] = [
-  {
-    id: "reg60",
-    label: "Regular 60",
-    description: "Standard hourly rate for consoles and PCs",
-    pricePerUnit: 250,
-    unit: "per hour",
-    applicableTo: ["PS5", "PC"],
-  },
-  {
-    id: "reg30",
-    label: "Regular 30",
-    description: "Half-hour rate for shorter sessions",
-    pricePerUnit: 130,
-    unit: "per 30 min",
-    applicableTo: ["PS5", "PC"],
-  },
-  {
-    id: "happy",
-    label: "Happy Hour",
-    description: "Discounted weekday morning rate",
-    pricePerUnit: 100,
-    unit: "per hour",
-    applicableTo: ["PS5", "PC"],
-    isHappyHour: true,
-    happyHourDays: [1, 2, 3, 4, 5],
-    happyHourStart: 10,
-    happyHourEnd: 13,
-  },
-  {
-    id: "rig30",
-    label: "Rig 30 min",
-    description: "Racing rig 30 minute slot",
-    pricePerUnit: 130,
-    unit: "fixed",
-    applicableTo: ["Racing Rig"],
-  },
-  {
-    id: "rig60",
-    label: "Rig 1 hr",
-    description: "Racing rig 1 hour slot",
-    pricePerUnit: 250,
-    unit: "fixed",
-    applicableTo: ["Racing Rig"],
-  },
-  {
-    id: "rig90",
-    label: "Rig 1.5 hr",
-    description: "Racing rig 90 minute slot",
-    pricePerUnit: 375,
-    unit: "fixed",
-    applicableTo: ["Racing Rig"],
-  },
-  {
-    id: "rig120",
-    label: "Rig 2 hr",
-    description: "Racing rig 2 hour slot",
-    pricePerUnit: 500,
-    unit: "fixed",
-    applicableTo: ["Racing Rig"],
-  },
-];
+/** No mock rate cards — the Rate Cards tab shows real data or an empty state. */
+export const DEFAULT_RATE_CARDS: RateCard[] = [];
 
-export const DEFAULT_STAFF: StaffMember[] = [
-  { id: "s1", name: "Owner", role: "owner", pin: "1234", active: true, createdAt: Date.now() },
-  {
-    id: "s2",
-    name: "Ravi (Counter)",
-    role: "staff",
-    pin: "5678",
-    phone: "+91 98200 12345",
-    active: true,
-    createdAt: Date.now(),
-  },
-];
+/** No mock staff — the Staff tab shows real data or an empty state. */
+export const DEFAULT_STAFF: StaffMember[] = [];
 
 export const DEFAULT_CAFE_PROFILE: CafeProfile = {
-  businessName: "WAGMI Gaming Lounge",
-  city: "Mumbai",
+  businessName: "",
+  city: "",
   businessType: "gaming",
   currency: "₹",
   taxRate: 18,
   taxLabel: "GST",
-  contactPhone: "+91 98200 00000",
-  contactEmail: "hello@wagmilounge.in",
-  address: "Unit 4, Linking Road, Bandra West, Mumbai 400050",
+  contactPhone: "",
+  contactEmail: "",
+  address: "",
   openTime: "10:00",
   closeTime: "23:00",
-  happyHourEnabled: true,
+  happyHourEnabled: false,
   happyHourStart: "10:00",
   happyHourEnd: "13:00",
   happyHourDays: [1, 2, 3, 4, 5],
 };
+
 
 const BUSINESS_TYPES = [
   { value: "gaming", label: "Gaming Cafe" },
@@ -225,8 +156,11 @@ const ROLE_DESCRIPTIONS: Record<StaffMember["role"], string> = {
 function typeBadgeClass(t: SettingsDeviceType) {
   if (t === "PS5") return "bg-station-ps5-accent/10 text-station-ps5-accent border-station-ps5-accent/30";
   if (t === "PC") return "bg-station-pc-accent/10 text-station-pc-accent border-station-pc-accent/30";
-  return "bg-station-rig-accent/10 text-station-rig-accent border-station-rig-accent/30";
+  if (t === "Racing Rig")
+    return "bg-station-rig-accent/10 text-station-rig-accent border-station-rig-accent/30";
+  return "bg-muted text-muted-foreground border-border";
 }
+
 
 function randomPin() {
   return String(Math.floor(1000 + Math.random() * 9000));
@@ -260,20 +194,27 @@ export function RateCardsTab({
   const [isNew, setIsNew] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [deviceTypeNames, setDeviceTypeNames] = useState<string[]>([]);
+
 
   const refetch = async () => {
     try {
       const rows = await api.fetchRateCards();
-      if (rows.length > 0) setRateCards(() => rows);
+      setRateCards(() => rows);
     } catch (err) {
-      console.warn("[Supabase] Rate card fetch failed, using mock data:", (err as Error)?.message);
+      console.warn("[Supabase] Rate card fetch failed:", (err as Error)?.message);
     }
   };
 
   useEffect(() => {
     void refetch();
+    api
+      .fetchDeviceTypeOptions()
+      .then((opts) => setDeviceTypeNames(opts.map((o) => o.name)))
+      .catch(() => setDeviceTypeNames([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
 
   const openNew = () => {
     setEditing(emptyRate());
@@ -346,8 +287,17 @@ export function RateCardsTab({
         </Button>
       </div>
 
+      {rateCards.length === 0 && (
+        <div className="rounded-xl border border-dashed border-border py-10 text-center">
+          <p className="text-sm text-muted-foreground">
+            No rate cards yet. Add your first pricing rule.
+          </p>
+        </div>
+      )}
+
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {rateCards.map((rc) => (
+
           <Card key={rc.id} className="rounded-xl">
             <CardContent className="p-4">
               <div className="flex items-start justify-between gap-2">
@@ -491,23 +441,32 @@ export function RateCardsTab({
                 <div className="space-y-2">
                   <Label>Applicable to</Label>
                   <div className="flex flex-wrap gap-4">
-                    {DEVICE_TYPES.map((t) => (
-                      <label key={t} className="flex items-center gap-2 text-sm">
-                        <Checkbox
-                          checked={editing.applicableTo.includes(t)}
-                          onCheckedChange={(v) =>
-                            setEditing({
-                              ...editing,
-                              applicableTo: v
-                                ? [...editing.applicableTo, t]
-                                : editing.applicableTo.filter((x) => x !== t),
-                            })
-                          }
-                        />
-                        {t}
-                      </label>
-                    ))}
+                    {deviceTypeNames.length === 0 && (
+                      <p className="text-xs text-muted-foreground">
+                        No station types yet — add one in the Stations tab.
+                      </p>
+                    )}
+                    {deviceTypeNames.map((name) => {
+                      const t = name as SettingsDeviceType;
+                      return (
+                        <label key={name} className="flex items-center gap-2 text-sm">
+                          <Checkbox
+                            checked={editing.applicableTo.includes(t)}
+                            onCheckedChange={(v) =>
+                              setEditing({
+                                ...editing,
+                                applicableTo: v
+                                  ? [...editing.applicableTo, t]
+                                  : editing.applicableTo.filter((x) => x !== t),
+                              })
+                            }
+                          />
+                          {name}
+                        </label>
+                      );
+                    })}
                   </div>
+
                 </div>
 
                 <div className="flex items-center justify-between rounded-lg border border-border p-3">
@@ -620,34 +579,56 @@ export function StationsSettingsTab({
   stations: SettingsStation[];
   setStations: (fn: (prev: SettingsStation[]) => SettingsStation[]) => void;
 }) {
-  const [editing, setEditing] = useState<{ id: string; name: string; type: SettingsDeviceType } | null>(
-    null,
-  );
+  const [editing, setEditing] = useState<{
+    id: string;
+    name: string;
+    type: SettingsDeviceType;
+    typeId: string | null;
+  } | null>(null);
   const [isNew, setIsNew] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [deviceTypes, setDeviceTypes] = useState<api.DeviceTypeOption[]>([]);
+  const [newTypeOpen, setNewTypeOpen] = useState(false);
+  const [newTypeName, setNewTypeName] = useState("");
 
-  const counts = DEVICE_TYPES.map((t) => ({ t, n: stations.filter((s) => s.type === t).length }));
+  const presentTypes = Array.from(new Set(stations.map((s) => String(s.type))));
+  const counts = presentTypes.map((t) => ({
+    t,
+    n: stations.filter((s) => String(s.type) === t).length,
+  }));
+
+  const loadDeviceTypes = async () => {
+    try {
+      setDeviceTypes(await api.fetchDeviceTypeOptions());
+    } catch (err) {
+      console.warn("[Supabase] Device type fetch failed:", (err as Error)?.message);
+      setDeviceTypes([]);
+    }
+  };
 
   const refetch = async () => {
     try {
       const rows = await api.fetchSettingsStations();
-      if (rows.length > 0) setStations(() => rows);
+      setStations(() => rows);
     } catch (err) {
-      console.warn("[Supabase] Station fetch failed, using mock data:", (err as Error)?.message);
+      console.warn("[Supabase] Station fetch failed:", (err as Error)?.message);
     }
   };
 
   useEffect(() => {
     void refetch();
+    void loadDeviceTypes();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const save = async () => {
     if (!editing) return;
     if (!editing.name.trim()) return setError("Name is required");
+    if (!editing.typeId) return setError("Select a station type");
     const name = editing.name.trim();
     const type = editing.type;
+    const typeId = editing.typeId;
     const editId = editing.id;
     if (isNew) {
       const id = `st_${Date.now()}`;
@@ -655,7 +636,12 @@ export function StationsSettingsTab({
       toast.success("Station added", { description: name });
       track("settings_saved", { tab: "stations" });
       try {
-        await api.createStation({ name, type, sortOrder: stations.length + 1 });
+        await api.createStation({
+          name,
+          type,
+          deviceTypeId: typeId,
+          sortOrder: stations.length + 1,
+        });
         await refetch();
       } catch (err) {
         console.warn("[Supabase] Station insert failed:", (err as Error)?.message);
@@ -664,9 +650,10 @@ export function StationsSettingsTab({
     } else {
       setStations((prev) => prev.map((s) => (s.id === editId ? { ...s, name, type } : s)));
       toast.success("Station updated", { description: name });
+
       track("settings_saved", { tab: "stations" });
       try {
-        await api.updateStationRow(editId, { name, type });
+        await api.updateStationRow(editId, { name, type, deviceTypeId: typeId });
         await refetch();
       } catch (err) {
         console.warn("[Supabase] Station update failed:", (err as Error)?.message);
@@ -697,6 +684,14 @@ export function StationsSettingsTab({
     }
   };
 
+  const openEdit = (s: SettingsStation) => {
+    const match = deviceTypes.find((d) => d.name === String(s.type));
+    const existingId = s.deviceTypeId ? String(s.deviceTypeId) : null;
+    setEditing({ id: s.id, name: s.name, type: s.type, typeId: existingId ?? match?.id ?? null });
+
+    setIsNew(false);
+    setError(null);
+  };
 
   return (
     <TooltipProvider delayDuration={200}>
@@ -705,23 +700,31 @@ export function StationsSettingsTab({
           <div>
             <h2 className="text-lg font-semibold tracking-tight">Stations</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              {stations.length} station{stations.length === 1 ? "" : "s"} (
-              {counts.map((c) => `${c.n} ${c.t}`).join(", ")})
+              {stations.length} station{stations.length === 1 ? "" : "s"}
+              {counts.length > 0 ? ` (${counts.map((c) => `${c.n} ${c.t}`).join(", ")})` : ""}
             </p>
           </div>
           <Button
             size="sm"
             onClick={() => {
-              const n = stations.filter((s) => s.type === "PS5").length + 1;
-              setEditing({ id: "", name: `PS5-${n}`, type: "PS5" });
+              const first = deviceTypes[0];
+              const n = first ? stations.filter((s) => String(s.type) === first.name).length + 1 : 1;
+              setEditing({
+                id: "",
+                name: first ? `${first.name}-${n}` : "",
+                type: (first?.name ?? "") as SettingsDeviceType,
+                typeId: first?.id ?? null,
+              });
               setIsNew(true);
               setError(null);
+              void loadDeviceTypes();
             }}
           >
             <Plus className="mr-1.5 h-4 w-4" />
             Add Station
           </Button>
         </div>
+
 
         <div className="overflow-hidden rounded-xl border border-border">
           <Table>
@@ -741,11 +744,8 @@ export function StationsSettingsTab({
                     <TableCell>
                       <button
                         className="font-medium hover:underline"
-                        onClick={() => {
-                          setEditing({ id: s.id, name: s.name, type: s.type });
-                          setIsNew(false);
-                          setError(null);
-                        }}
+                        onClick={() => openEdit(s)}
+
                       >
                         {s.name}
                       </button>
@@ -775,11 +775,8 @@ export function StationsSettingsTab({
                           size="icon"
                           className="h-8 w-8"
                           aria-label={`Edit ${s.name}`}
-                          onClick={() => {
-                            setEditing({ id: s.id, name: s.name, type: s.type });
-                            setIsNew(false);
-                            setError(null);
-                          }}
+                          onClick={() => openEdit(s)}
+
                         >
                           <Pencil className="h-3.5 w-3.5" />
                         </Button>
@@ -816,7 +813,17 @@ export function StationsSettingsTab({
                   </TableRow>
                 );
               })}
+              {stations.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={4} className="py-10 text-center">
+                    <p className="text-sm text-muted-foreground">
+                      No stations yet. Add your first station.
+                    </p>
+                  </TableCell>
+                </TableRow>
+              )}
             </TableBody>
+
           </Table>
         </div>
 
@@ -840,23 +847,40 @@ export function StationsSettingsTab({
                   <div className="space-y-1.5">
                     <Label>Type</Label>
                     <Select
-                      value={editing.type}
-                      onValueChange={(v) =>
-                        setEditing({ ...editing, type: v as SettingsDeviceType })
-                      }
+                      value={editing.typeId ?? ""}
+                      onValueChange={(v) => {
+                        if (v === "__new__") {
+                          setNewTypeName("");
+                          setNewTypeOpen(true);
+                          return;
+                        }
+                        const dt = deviceTypes.find((d) => d.id === v);
+                        setEditing({
+                          ...editing,
+                          typeId: v,
+                          type: (dt?.name ?? editing.type) as SettingsDeviceType,
+                        });
+                      }}
                     >
                       <SelectTrigger>
-                        <SelectValue />
+                        <SelectValue placeholder="Select a type" />
                       </SelectTrigger>
                       <SelectContent>
-                        {DEVICE_TYPES.map((t) => (
-                          <SelectItem key={t} value={t}>
-                            {t}
+                        {deviceTypes.map((t) => (
+                          <SelectItem key={t.id} value={t.id}>
+                            {t.name}
                           </SelectItem>
                         ))}
+                        <SelectItem value="__new__">+ Add new type…</SelectItem>
                       </SelectContent>
                     </Select>
+                    {deviceTypes.length === 0 && (
+                      <p className="text-xs text-muted-foreground">
+                        No station types yet — create one with “Add new type”.
+                      </p>
+                    )}
                   </div>
+
                   {error && <p className="text-xs text-destructive">{error}</p>}
                 </div>
                 <DialogFooter>
@@ -869,6 +893,52 @@ export function StationsSettingsTab({
             )}
           </DialogContent>
         </Dialog>
+
+        <Dialog open={newTypeOpen} onOpenChange={setNewTypeOpen}>
+          <DialogContent className="sm:max-w-sm">
+            <DialogHeader>
+              <DialogTitle>New station type</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-1.5 py-2">
+              <Label htmlFor="new-type">Type name</Label>
+              <Input
+                id="new-type"
+                value={newTypeName}
+                onChange={(e) => setNewTypeName(e.target.value)}
+                placeholder="e.g. Chair, Treatment Room"
+                autoFocus
+              />
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setNewTypeOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                onClick={async () => {
+                  const name = newTypeName.trim();
+                  if (!name) return;
+                  try {
+                    const created = await api.createDeviceType(name);
+                    setDeviceTypes((prev) => [...prev, created]);
+                    setEditing((prev) =>
+                      prev
+                        ? { ...prev, typeId: created.id, type: created.name as SettingsDeviceType }
+                        : prev,
+                    );
+                    setNewTypeOpen(false);
+                    toast.success("Station type added", { description: created.name });
+                  } catch (err) {
+                    console.warn("[Supabase] Device type insert failed:", (err as Error)?.message);
+                    toast.error("Could not create type", { description: "Please try again" });
+                  }
+                }}
+              >
+                Create
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
 
         <AlertDialog open={!!deleteId} onOpenChange={(o) => !o && setDeleteId(null)}>
           <AlertDialogContent>
@@ -915,7 +985,7 @@ export function StaffTab({
   const refetch = async () => {
     try {
       const rows = await api.fetchStaff();
-      if (rows.length > 0) setStaff(() => rows);
+      setStaff(() => rows);
     } catch (err) {
       console.warn("[Supabase] Staff fetch failed, using mock data:", (err as Error)?.message);
     }
@@ -1017,8 +1087,17 @@ export function StaffTab({
         </Button>
       </div>
 
+      {staff.length === 0 && (
+        <div className="rounded-xl border border-dashed border-border py-10 text-center">
+          <p className="text-sm text-muted-foreground">
+            No staff members yet. Add your first team member.
+          </p>
+        </div>
+      )}
+
       <div className="space-y-3">
         {staff.map((m) => {
+
           const isLastOwner = m.role === "owner" && owners.length === 1;
           return (
             <Card key={m.id} className="rounded-xl">

@@ -73,10 +73,10 @@ export async function saveTenantProfile(profile: CafeProfile): Promise<void> {
 /* ----------------------------------------------------------- stations */
 
 export function normalizeDeviceType(raw?: string | null): SettingsDeviceType {
-  const s = String(raw ?? "");
-  if (/ps5|console|playstation/i.test(s)) return "PS5";
-  if (/rig|racing|sim/i.test(s)) return "Racing Rig";
-  return "PC";
+  const s = String(raw ?? "").trim();
+  if (!s) return "PC";
+  // Any tenant-defined type name is passed through as-is; the union is a label.
+  return s as SettingsDeviceType;
 }
 
 export async function fetchSettingsStations(): Promise<SettingsStation[]> {
@@ -98,19 +98,40 @@ export async function fetchSettingsStations(): Promise<SettingsStation[]> {
   }));
 }
 
+export interface DeviceTypeOption {
+  id: string;
+  name: string;
+  sortOrder: number;
+}
+
+/** Tenant device types for the Add/Edit Station picker. Never falls back to mock values. */
+export async function fetchDeviceTypeOptions(): Promise<DeviceTypeOption[]> {
+  const { data, error } = await supabase
+    .from("device_types")
+    .select("id, name, sort_order")
+    .order("sort_order");
+  if (error) throw error;
+  return (data ?? []).map((r: Row) => ({
+    id: String(r.id),
+    name: String(r.name ?? ""),
+    sortOrder: Number(r.sort_order ?? 0),
+  }));
+}
+
 export async function fetchDeviceTypeRows(): Promise<Row[]> {
   const { data, error } = await supabase
     .from("device_types")
-    .select("id, name, icon, color, sort_order")
+    .select("id, name, sort_order")
     .order("sort_order");
   if (error) throw error;
   return data ?? [];
 }
 
-/** Resolve a device-type id by (fuzzy) name; returns null if not found. */
+/** Resolve a device-type id by name; returns null if not found. */
 export async function deviceTypeIdFor(type: SettingsDeviceType): Promise<string | null> {
   const rows = await fetchDeviceTypeRows();
-  const match = rows.find((r) => normalizeDeviceType(r.name) === type);
+  const wanted = String(type).trim().toLowerCase();
+  const match = rows.find((r) => String(r.name ?? "").trim().toLowerCase() === wanted);
   return match ? String(match.id) : null;
 }
 
@@ -119,8 +140,10 @@ export async function createStation(input: {
   type: SettingsDeviceType;
   sortOrder: number;
   billingMode?: string;
+  deviceTypeId?: string | null;
 }): Promise<void> {
-  const deviceTypeId = await deviceTypeIdFor(input.type);
+  const deviceTypeId =
+    input.deviceTypeId !== undefined ? input.deviceTypeId : await deviceTypeIdFor(input.type);
   const { error } = await supabase.from("stations").insert({
     name: input.name,
     device_type_id: deviceTypeId,
@@ -132,28 +155,42 @@ export async function createStation(input: {
 
 export async function updateStationRow(
   id: string,
-  patch: { name?: string; type?: SettingsDeviceType; billingMode?: string },
+  patch: {
+    name?: string;
+    type?: SettingsDeviceType;
+    billingMode?: string;
+    deviceTypeId?: string | null;
+  },
 ): Promise<void> {
   const update: Row = {};
   if (patch.name != null) update.name = patch.name;
   if (patch.billingMode != null) update.billing_mode = patch.billingMode;
-  if (patch.type) update.device_type_id = await deviceTypeIdFor(patch.type);
+  if (patch.deviceTypeId !== undefined) update.device_type_id = patch.deviceTypeId;
+  else if (patch.type) update.device_type_id = await deviceTypeIdFor(patch.type);
   const { error } = await supabase.from("stations").update(update).eq("id", id);
   if (error) throw error;
 }
+
 
 export async function deleteStationRow(id: string): Promise<void> {
   const { error } = await supabase.from("stations").delete().eq("id", id);
   if (error) throw error;
 }
 
-export async function createDeviceType(name: string, icon?: string): Promise<void> {
+/** Create a tenant-defined device type (Chair, Treatment Room, ...). */
+export async function createDeviceType(name: string): Promise<DeviceTypeOption> {
   const rows = await fetchDeviceTypeRows();
-  const { error } = await supabase
+  const tenant = await fetchTenant();
+  const { data, error } = await supabase
     .from("device_types")
-    .insert({ name, icon: icon ?? null, sort_order: rows.length + 1 });
+    .insert({ name, tenant_id: tenant?.id, sort_order: rows.length + 1 })
+    .select("id, name, sort_order")
+    .single();
   if (error) throw error;
+  const row = data as Row;
+  return { id: String(row.id), name: String(row.name), sortOrder: Number(row.sort_order ?? 0) };
 }
+
 
 /* --------------------------------------------------------- rate cards */
 
@@ -208,44 +245,74 @@ export async function deleteRateCard(id: string): Promise<void> {
 
 /* -------------------------------------------------------------- staff */
 
+/**
+ * Column naming differs between schema versions (name/active vs
+ * display_name/is_active), so reads use `*` and writes probe once.
+ */
+let staffColumns: { name: string; active: string } | null = null;
+
+async function resolveStaffColumns(sample?: Row | null): Promise<{ name: string; active: string }> {
+  if (staffColumns) return staffColumns;
+  let row = sample ?? null;
+  if (!row) {
+    const { data } = await supabase.from("staff_pins").select("*").limit(1).maybeSingle();
+    row = (data as Row) ?? null;
+  }
+  staffColumns = {
+    name: row && "display_name" in row ? "display_name" : "name",
+    active: row && "is_active" in row ? "is_active" : "active",
+  };
+  return staffColumns;
+}
+
 export async function fetchStaff(): Promise<StaffMember[]> {
-  const { data, error } = await supabase
-    .from("staff_pins")
-    .select("id, name, role, phone, active, created_at")
-    .order("created_at");
+  const { data, error } = await supabase.from("staff_pins").select("*").order("created_at");
   if (error) throw error;
-  return (data ?? []).map((s: Row) => ({
+  const rows = (data ?? []) as Row[];
+  await resolveStaffColumns(rows[0]);
+  return rows.map((s: Row) => ({
     id: String(s.id),
-    name: String(s.name ?? ""),
+    name: String(s.display_name ?? s.name ?? ""),
     role: (s.role === "owner" || s.role === "manager" ? s.role : "staff") as StaffMember["role"],
     pin: "••••",
     phone: s.phone ?? undefined,
-    active: s.active !== false,
+    active: (s.is_active ?? s.active) !== false,
     createdAt: s.created_at ? new Date(s.created_at).getTime() : Date.now(),
   }));
 }
 
 export async function createStaff(member: StaffMember): Promise<void> {
+  const cols = await resolveStaffColumns();
   const { error } = await supabase.from("staff_pins").insert({
-    name: member.name,
+    [cols.name]: member.name,
     role: member.role === "owner" ? "manager" : member.role,
     phone: member.phone || null,
-    active: member.active,
+    [cols.active]: member.active,
     pin_hash: "",
   });
   if (error) throw error;
 }
 
 export async function updateStaff(member: StaffMember): Promise<void> {
+  const cols = await resolveStaffColumns();
   const { error } = await supabase
     .from("staff_pins")
-    .update({ name: member.name, role: member.role, phone: member.phone || null, active: member.active })
+    .update({
+      [cols.name]: member.name,
+      role: member.role,
+      phone: member.phone || null,
+      [cols.active]: member.active,
+    })
     .eq("id", member.id);
   if (error) throw error;
 }
 
 export async function setStaffActive(id: string, active: boolean): Promise<void> {
-  const { error } = await supabase.from("staff_pins").update({ active }).eq("id", id);
+  const cols = await resolveStaffColumns();
+  const { error } = await supabase
+    .from("staff_pins")
+    .update({ [cols.active]: active })
+    .eq("id", id);
   if (error) throw error;
 }
 
@@ -253,6 +320,7 @@ export async function deleteStaff(id: string): Promise<void> {
   const { error } = await supabase.from("staff_pins").delete().eq("id", id);
   if (error) throw error;
 }
+
 
 /* ----------------------------------------------------------- services */
 
