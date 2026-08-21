@@ -1057,9 +1057,13 @@ export function StaffTab({
                   <Switch
                     checked={m.active}
                     aria-label={`Toggle ${m.name} active`}
-                    onCheckedChange={(v) =>
-                      setStaff((prev) => prev.map((s) => (s.id === m.id ? { ...s, active: v } : s)))
-                    }
+                    onCheckedChange={(v) => {
+                      setStaff((prev) => prev.map((s) => (s.id === m.id ? { ...s, active: v } : s)));
+                      api.setStaffActive(m.id, v).catch((err) => {
+                        console.warn("[Supabase] Staff toggle failed:", (err as Error)?.message);
+                      });
+                    }}
+
                   />
                   <Button
                     variant="ghost"
