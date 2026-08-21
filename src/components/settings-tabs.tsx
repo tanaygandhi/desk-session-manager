@@ -280,8 +280,17 @@ export function RateCardsTab({
         </Button>
       </div>
 
+      {rateCards.length === 0 && (
+        <div className="rounded-xl border border-dashed border-border py-10 text-center">
+          <p className="text-sm text-muted-foreground">
+            No rate cards yet. Add your first pricing rule.
+          </p>
+        </div>
+      )}
+
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {rateCards.map((rc) => (
+
           <Card key={rc.id} className="rounded-xl">
             <CardContent className="p-4">
               <div className="flex items-start justify-between gap-2">
