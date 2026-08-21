@@ -59,6 +59,8 @@ import {
   Printer,
   Share2,
   FileText,
+  AlertCircle,
+  Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
@@ -5329,6 +5331,8 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
   });
   const [lockedUntil, setLockedUntil] = useState(0);
   const [lockRemaining, setLockRemaining] = useState(0);
+  const [pinError, setPinError] = useState<string | null>(null);
+  const [pinBusy, setPinBusy] = useState(false);
 
   useEffect(() => {
     if (!lockedUntil) return;
@@ -5423,29 +5427,36 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
   };
 
   const handlePin = async () => {
+    setPinError(null);
     if (lockedUntil > 0) {
+      setPinError(`Too many attempts. Try again in ${lockRemaining}s.`);
       toast.error(`Too many attempts. Try again in ${lockRemaining}s`);
       return;
     }
-    if (!pinSlug.trim()) {
+    const slug = pinSlug.trim().toLowerCase();
+    if (!slug) {
+      const msg = "Workspace ID is required — enter the ID your cafe was created with (e.g. your-cafe).";
+      setPinError(msg);
       toast.error("Enter your workspace ID");
       return;
     }
-    if (!digits.every((d) => d !== "")) {
+    const pin = digits.join("");
+    if (!digits.every((d) => d !== "") || pin.length !== 4) {
+      const msg = "A 4-digit PIN is required — enter all four digits your staff was assigned.";
+      setPinError(msg);
       toast.error("Enter a 4-digit PIN");
       return;
     }
-    const pin = digits.join("");
-    const result = await loginWithPin(pinSlug, pin);
+    setPinBusy(true);
+    const result = await loginWithPin(slug, pin);
+    setPinBusy(false);
     if (result.ok) {
+      setPinError(null);
       try {
-        localStorage.setItem("byob_tenant_slug", pinSlug.trim().toLowerCase());
+        localStorage.setItem("byob_tenant_slug", slug);
       } catch {
         /* ignore */
       }
-    }
-
-    if (result.ok) {
       setPinAttempts(0);
       toast.success("Logged in");
       identify(`staff-${pin}`, { role: "staff" });
@@ -5460,9 +5471,17 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
     if (attempts >= PIN_MAX_ATTEMPTS) {
       setLockedUntil(Date.now() + PIN_LOCKOUT_SECONDS * 1000);
       setPinAttempts(0);
+      const lockMsg = `Too many failed attempts. Locked for ${PIN_LOCKOUT_SECONDS}s. Wait, then re-enter your Workspace ID and PIN.`;
+      setPinError(lockMsg);
       toast.error(`Too many attempts. Locked for ${PIN_LOCKOUT_SECONDS}s`);
     } else {
-      toast.error(result.error || "Incorrect PIN");
+      const remaining = PIN_MAX_ATTEMPTS - attempts;
+      const baseErr = result.error || "Incorrect PIN";
+      const hint = /workspace|tenant|slug|not found|invalid|missing/i.test(baseErr)
+        ? "Check your Workspace ID and try again."
+        : "Re-enter your PIN. If it still fails, confirm your Workspace ID with your manager.";
+      setPinError(`${baseErr} ${hint} (${remaining} attempt${remaining === 1 ? "" : "s"} left)`);
+      toast.error(baseErr);
     }
   };
 
@@ -5733,11 +5752,15 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
                 </Label>
                 <Input
                   value={pinSlug}
-                  onChange={(e) => setPinSlug(e.target.value)}
+                  onChange={(e) => {
+                    updatePinSlug(e.target.value);
+                    if (pinError) setPinError(null);
+                  }}
                   placeholder="your-cafe"
                   autoCapitalize="none"
                   spellCheck={false}
-                  disabled={lockedUntil > 0}
+                  disabled={lockedUntil > 0 || pinBusy}
+                  aria-invalid={!!pinError}
                   className="mt-2 min-h-12"
                 />
                 <Label className="mt-4 block text-xs uppercase tracking-widest text-muted-foreground">
@@ -5754,18 +5777,31 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
                       onChange={(e) => {
                         const raw = e.target.value.replace("•", "");
                         setDigit(i, raw);
+                        if (pinError) setPinError(null);
                       }}
                       onKeyDown={(e) => handlePinKey(i, e)}
                       onFocus={(e) => e.target.select()}
                       inputMode="numeric"
                       autoComplete="one-time-code"
                       maxLength={1}
-                      disabled={lockedUntil > 0}
+                      disabled={lockedUntil > 0 || pinBusy}
                       aria-label={`PIN digit ${i + 1}`}
                       className="h-16 w-full rounded-xl border border-border bg-background text-center text-2xl font-semibold tabular-nums outline-none transition-colors focus:border-foreground/60 focus:ring-2 focus:ring-foreground/10 disabled:opacity-50 sm:h-14 sm:text-xl"
                     />
                   ))}
                 </div>
+                {pinError && !lockedUntil && (
+                  <div
+                    role="alert"
+                    className="mt-3 flex gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2.5"
+                  >
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+                    <div className="text-xs leading-relaxed text-destructive">
+                      <p className="font-semibold">Login failed</p>
+                      <p>{pinError}</p>
+                    </div>
+                  </div>
+                )}
                 {lockedUntil > 0 && (
                   <p className="mt-3 text-center text-xs font-medium text-destructive">
                     Too many failed attempts — try again in {lockRemaining}s
@@ -5774,9 +5810,10 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
                 <Button
                   className="mt-4 w-full min-h-12 text-base"
                   onClick={handlePin}
-                  disabled={lockedUntil > 0}
+                  disabled={lockedUntil > 0 || pinBusy}
                 >
-                  Login
+                  {pinBusy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  {pinBusy ? "Verifying…" : "Login"}
                 </Button>
               </div>
             )}
