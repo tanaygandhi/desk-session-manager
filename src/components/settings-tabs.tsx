@@ -822,23 +822,40 @@ export function StationsSettingsTab({
                   <div className="space-y-1.5">
                     <Label>Type</Label>
                     <Select
-                      value={editing.type}
-                      onValueChange={(v) =>
-                        setEditing({ ...editing, type: v as SettingsDeviceType })
-                      }
+                      value={editing.typeId ?? ""}
+                      onValueChange={(v) => {
+                        if (v === "__new__") {
+                          setNewTypeName("");
+                          setNewTypeOpen(true);
+                          return;
+                        }
+                        const dt = deviceTypes.find((d) => d.id === v);
+                        setEditing({
+                          ...editing,
+                          typeId: v,
+                          type: (dt?.name ?? editing.type) as SettingsDeviceType,
+                        });
+                      }}
                     >
                       <SelectTrigger>
-                        <SelectValue />
+                        <SelectValue placeholder="Select a type" />
                       </SelectTrigger>
                       <SelectContent>
-                        {DEVICE_TYPES.map((t) => (
-                          <SelectItem key={t} value={t}>
-                            {t}
+                        {deviceTypes.map((t) => (
+                          <SelectItem key={t.id} value={t.id}>
+                            {t.name}
                           </SelectItem>
                         ))}
+                        <SelectItem value="__new__">+ Add new type…</SelectItem>
                       </SelectContent>
                     </Select>
+                    {deviceTypes.length === 0 && (
+                      <p className="text-xs text-muted-foreground">
+                        No station types yet — create one with “Add new type”.
+                      </p>
+                    )}
                   </div>
+
                   {error && <p className="text-xs text-destructive">{error}</p>}
                 </div>
                 <DialogFooter>
