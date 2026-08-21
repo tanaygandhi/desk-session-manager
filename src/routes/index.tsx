@@ -5425,29 +5425,36 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
   };
 
   const handlePin = async () => {
+    setPinError(null);
     if (lockedUntil > 0) {
+      setPinError(`Too many attempts. Try again in ${lockRemaining}s.`);
       toast.error(`Too many attempts. Try again in ${lockRemaining}s`);
       return;
     }
-    if (!pinSlug.trim()) {
+    const slug = pinSlug.trim().toLowerCase();
+    if (!slug) {
+      const msg = "Workspace ID is required — enter the ID your cafe was created with (e.g. your-cafe).";
+      setPinError(msg);
       toast.error("Enter your workspace ID");
       return;
     }
-    if (!digits.every((d) => d !== "")) {
+    const pin = digits.join("");
+    if (!digits.every((d) => d !== "") || pin.length !== 4) {
+      const msg = "A 4-digit PIN is required — enter all four digits your staff was assigned.";
+      setPinError(msg);
       toast.error("Enter a 4-digit PIN");
       return;
     }
-    const pin = digits.join("");
-    const result = await loginWithPin(pinSlug, pin);
+    setPinBusy(true);
+    const result = await loginWithPin(slug, pin);
+    setPinBusy(false);
     if (result.ok) {
+      setPinError(null);
       try {
-        localStorage.setItem("byob_tenant_slug", pinSlug.trim().toLowerCase());
+        localStorage.setItem("byob_tenant_slug", slug);
       } catch {
         /* ignore */
       }
-    }
-
-    if (result.ok) {
       setPinAttempts(0);
       toast.success("Logged in");
       identify(`staff-${pin}`, { role: "staff" });
@@ -5462,9 +5469,17 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
     if (attempts >= PIN_MAX_ATTEMPTS) {
       setLockedUntil(Date.now() + PIN_LOCKOUT_SECONDS * 1000);
       setPinAttempts(0);
+      const lockMsg = `Too many failed attempts. Locked for ${PIN_LOCKOUT_SECONDS}s. Wait, then re-enter your Workspace ID and PIN.`;
+      setPinError(lockMsg);
       toast.error(`Too many attempts. Locked for ${PIN_LOCKOUT_SECONDS}s`);
     } else {
-      toast.error(result.error || "Incorrect PIN");
+      const remaining = PIN_MAX_ATTEMPTS - attempts;
+      const baseErr = result.error || "Incorrect PIN";
+      const hint = /workspace|tenant|slug|not found|invalid|missing/i.test(baseErr)
+        ? "Check your Workspace ID and try again."
+        : "Re-enter your PIN. If it still fails, confirm your Workspace ID with your manager.";
+      setPinError(`${baseErr} ${hint} (${remaining} attempt${remaining === 1 ? "" : "s"} left)`);
+      toast.error(baseErr);
     }
   };
 
