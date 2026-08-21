@@ -144,7 +144,7 @@ const STATUS_CLASS: Record<BookingStatus, string> = {
     "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
   completed: "border-border bg-muted/60 text-muted-foreground",
   cancelled: "border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400",
-  no_show: "border-border bg-muted/60 text-muted-foreground",
+  no_show: "border-orange-500/30 bg-orange-500/10 text-orange-600 dark:text-orange-400",
 };
 
 const STATUS_LABEL: Record<BookingStatus, string> = {
