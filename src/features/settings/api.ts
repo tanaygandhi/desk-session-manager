@@ -177,13 +177,20 @@ export async function deleteStationRow(id: string): Promise<void> {
   if (error) throw error;
 }
 
-export async function createDeviceType(name: string, icon?: string): Promise<void> {
+/** Create a tenant-defined device type (Chair, Treatment Room, ...). */
+export async function createDeviceType(name: string): Promise<DeviceTypeOption> {
   const rows = await fetchDeviceTypeRows();
-  const { error } = await supabase
+  const tenant = await fetchTenant();
+  const { data, error } = await supabase
     .from("device_types")
-    .insert({ name, icon: icon ?? null, sort_order: rows.length + 1 });
+    .insert({ name, tenant_id: tenant?.id, sort_order: rows.length + 1 })
+    .select("id, name, sort_order")
+    .single();
   if (error) throw error;
+  const row = data as Row;
+  return { id: String(row.id), name: String(row.name), sortOrder: Number(row.sort_order ?? 0) };
 }
+
 
 /* --------------------------------------------------------- rate cards */
 
