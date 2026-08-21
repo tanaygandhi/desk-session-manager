@@ -912,7 +912,21 @@ export function StaffTab({
 
   const owners = staff.filter((s) => s.role === "owner");
 
-  const save = () => {
+  const refetch = async () => {
+    try {
+      const rows = await api.fetchStaff();
+      if (rows.length > 0) setStaff(() => rows);
+    } catch (err) {
+      console.warn("[Supabase] Staff fetch failed, using mock data:", (err as Error)?.message);
+    }
+  };
+
+  useEffect(() => {
+    void refetch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const save = async () => {
     if (!editing) return;
     if (!editing.name.trim()) return setError("Name is required");
     if (
@@ -923,15 +937,29 @@ export function StaffTab({
     ) {
       return setError("There must be at least one owner");
     }
+    const member = { ...editing, name: editing.name.trim() };
     if (isNew) {
-      setStaff((prev) => [...prev, { ...editing, id: `s_${Date.now()}`, name: editing.name.trim() }]);
-      toast.success("Staff added", {
-        description: `${editing.name.trim()} · PIN ${editing.pin}`,
-      });
+      const created = { ...member, id: `s_${Date.now()}` };
+      setStaff((prev) => [...prev, created]);
+      toast.success("Staff added", { description: `${created.name} · PIN ${created.pin}` });
+      try {
+        await api.createStaff(created);
+        await refetch();
+      } catch (err) {
+        console.warn("[Supabase] Staff insert failed:", (err as Error)?.message);
+        toast.error("Saved locally only", { description: "Could not reach the server" });
+      }
     } else {
-      setStaff((prev) => prev.map((s) => (s.id === editing.id ? editing : s)));
-      toast.success("Staff updated", { description: editing.name.trim() });
+      setStaff((prev) => prev.map((s) => (s.id === member.id ? member : s)));
+      toast.success("Staff updated", { description: member.name });
       track("settings_saved", { tab: "staff" });
+      try {
+        await api.updateStaff(member);
+        await refetch();
+      } catch (err) {
+        console.warn("[Supabase] Staff update failed:", (err as Error)?.message);
+        toast.error("Saved locally only", { description: "Could not reach the server" });
+      }
     }
     setEditing(null);
   };
@@ -942,12 +970,22 @@ export function StaffTab({
     toast.success(`New PIN for ${m.name}`, { description: `PIN: ${pin}` });
   };
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     const m = staff.find((s) => s.id === deleteId);
-    setStaff((prev) => prev.filter((s) => s.id !== deleteId));
+    const id = deleteId;
+    setStaff((prev) => prev.filter((s) => s.id !== id));
     setDeleteId(null);
     if (m) toast.success("Staff removed", { description: m.name });
+    if (!id) return;
+    try {
+      await api.deleteStaff(id);
+      await refetch();
+    } catch (err) {
+      console.warn("[Supabase] Staff delete failed:", (err as Error)?.message);
+      toast.error("Removed locally only", { description: "Could not reach the server" });
+    }
   };
+
 
   return (
     <div>
