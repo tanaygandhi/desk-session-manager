@@ -587,21 +587,23 @@ export function StationsSettingsTab({
       const rows = await api.fetchSettingsStations();
       setStations(() => rows);
     } catch (err) {
-
-      console.warn("[Supabase] Station fetch failed, using mock data:", (err as Error)?.message);
+      console.warn("[Supabase] Station fetch failed:", (err as Error)?.message);
     }
   };
 
   useEffect(() => {
     void refetch();
+    void loadDeviceTypes();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const save = async () => {
     if (!editing) return;
     if (!editing.name.trim()) return setError("Name is required");
+    if (!editing.typeId) return setError("Select a station type");
     const name = editing.name.trim();
     const type = editing.type;
+    const typeId = editing.typeId;
     const editId = editing.id;
     if (isNew) {
       const id = `st_${Date.now()}`;
@@ -609,7 +611,12 @@ export function StationsSettingsTab({
       toast.success("Station added", { description: name });
       track("settings_saved", { tab: "stations" });
       try {
-        await api.createStation({ name, type, sortOrder: stations.length + 1 });
+        await api.createStation({
+          name,
+          type,
+          deviceTypeId: typeId,
+          sortOrder: stations.length + 1,
+        });
         await refetch();
       } catch (err) {
         console.warn("[Supabase] Station insert failed:", (err as Error)?.message);
@@ -618,6 +625,7 @@ export function StationsSettingsTab({
     } else {
       setStations((prev) => prev.map((s) => (s.id === editId ? { ...s, name, type } : s)));
       toast.success("Station updated", { description: name });
+
       track("settings_saved", { tab: "stations" });
       try {
         await api.updateStationRow(editId, { name, type });
