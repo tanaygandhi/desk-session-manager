@@ -15,6 +15,7 @@ export interface AuthProfile {
   tenant_id: string | null;
   role: string | null;
   display_name: string | null;
+  created_at?: string | null;
 }
 
 export interface AuthContextValue {
@@ -60,7 +61,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const { data, error } = await supabase
         .from("profiles")
-        .select("id, tenant_id, role, display_name")
+        .select("id, tenant_id, role, display_name, created_at")
         .eq("id", uid)
         .maybeSingle();
       if (error) throw error;

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   X,
@@ -10,10 +10,15 @@ import {
   Timer,
   Users,
   Activity,
+  RefreshCw,
+  WifiOff,
+  LogIn,
+  Ban,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogContent,
@@ -30,6 +35,20 @@ import {
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import {
+  cancelBooking,
+  checkinBookingRpc,
+  createBookingRpc,
+  fetchDeviceTypeOptions,
+  fetchStationOptions,
+  fetchTodaysBookings,
+  subscribeBookings,
+  type DbBooking,
+  type DeviceTypeOption,
+  type StationOption,
+} from "@/features/bookings/api";
+import { useAuth } from "@/features/auth/auth-provider";
+
 
 export interface ShiftState {
   startedAt: number;
@@ -125,7 +144,7 @@ const STATUS_CLASS: Record<BookingStatus, string> = {
     "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
   completed: "border-border bg-muted/60 text-muted-foreground",
   cancelled: "border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400",
-  no_show: "border-border bg-muted/60 text-muted-foreground",
+  no_show: "border-orange-500/30 bg-orange-500/10 text-orange-600 dark:text-orange-400",
 };
 
 const STATUS_LABEL: Record<BookingStatus, string> = {
@@ -256,7 +275,15 @@ export function ShiftSidebar({
                     onDismissSummary={() => setSummary(null)}
                   />
                 ) : (
-                  <BookingsTab bookings={bookings} onAdd={() => setAddOpen(true)} />
+                  <BookingsTab
+                    bookings={bookings}
+                    onAdd={() => setAddOpen(true)}
+                    addOpen={addOpen}
+                    onAddOpenChange={setAddOpen}
+                    onAddBooking={onAddBooking}
+                    active={open}
+                  />
+
                 )}
               </div>
             </motion.aside>
@@ -283,15 +310,6 @@ export function ShiftSidebar({
         </DialogContent>
       </Dialog>
 
-      <AddBookingModal
-        open={addOpen}
-        onOpenChange={setAddOpen}
-        onCreate={(b) => {
-          onAddBooking(b);
-          setAddOpen(false);
-          toast.success(`Booking added for ${b.customer}`);
-        }}
-      />
     </>
   );
 }
@@ -444,7 +462,49 @@ function ShiftTab({
   );
 }
 
-function BookingsTab({ bookings, onAdd }: { bookings: Booking[]; onAdd: () => void }) {
+
+function nextSlot(): string {
+  const d = new Date();
+  d.setMinutes(d.getMinutes() + (30 - (d.getMinutes() % 30)), 0, 0);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+function mockToRow(b: Booking): DbBooking {
+  return {
+    id: b.id,
+    customer_name: b.customer,
+    customer_phone: b.phone ?? null,
+    party_size: 1,
+    device_type_preference: b.deviceType,
+    booking_date: b.date,
+    start_time: b.start,
+    duration_minutes: b.durationMinutes,
+    status: b.status,
+  };
+}
+
+function BookingsTab({
+  bookings,
+  onAdd,
+  addOpen,
+  onAddOpenChange,
+  onAddBooking,
+  active,
+}: {
+  bookings: Booking[];
+  onAdd: () => void;
+  addOpen: boolean;
+  onAddOpenChange: (o: boolean) => void;
+  onAddBooking: (b: Booking) => void;
+  active: boolean;
+}) {
+  const { profile } = useAuth();
+  const tenantId = profile?.tenant_id ?? null;
+  const [rows, setRows] = useState<DbBooking[] | null>(null);
+  const [offline, setOffline] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState<string | null>(null);
+
   const today = useMemo(
     () =>
       new Date().toLocaleDateString("en-IN", {
@@ -455,46 +515,150 @@ function BookingsTab({ bookings, onAdd }: { bookings: Booking[]; onAdd: () => vo
     [],
   );
 
+  const refetch = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await fetchTodaysBookings();
+      setRows(data);
+      setOffline(false);
+    } catch (err) {
+      console.warn("[Bookings] load failed:", (err as Error)?.message);
+      setRows(null);
+      setOffline(true);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!active) return;
+    void refetch();
+  }, [active, refetch]);
+
+  useEffect(() => {
+    if (!active) return;
+    return subscribeBookings(tenantId, () => {
+      void refetch();
+    });
+  }, [active, tenantId, refetch]);
+
+  const list: DbBooking[] = rows ?? bookings.map(mockToRow);
+
+  const doCheckin = async (id: string) => {
+    try {
+      await checkinBookingRpc(id);
+      toast.success("Checked in!");
+      void refetch();
+    } catch (err) {
+      console.error("[Bookings] check-in failed:", err);
+      toast.error((err as Error)?.message || "Could not check in");
+    }
+  };
+
+  const doCancel = async (id: string) => {
+    setConfirmCancel(null);
+    try {
+      await cancelBooking(id);
+      toast.success("Booking cancelled");
+      void refetch();
+    } catch (err) {
+      console.error("[Bookings] cancel failed:", err);
+      toast.error((err as Error)?.message || "Could not cancel booking");
+    }
+  };
+
   return (
     <div className="flex h-full flex-col">
-      <div className="mb-3">
-        <h3 className="text-sm font-semibold">Today's Bookings</h3>
-        <p className="text-xs text-muted-foreground">{today}</p>
+      <div className="mb-3 flex items-start justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-semibold">Today's Bookings</h3>
+          <p className="text-xs text-muted-foreground">{today}</p>
+        </div>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8 rounded-full"
+          aria-label="Refresh bookings"
+          onClick={() => void refetch()}
+        >
+          <RefreshCw className={cn("h-4 w-4", loading && "animate-spin")} />
+        </Button>
       </div>
 
+      {offline && (
+        <div className="mb-2 flex items-center gap-1.5 rounded-lg border border-border/40 bg-muted/40 px-2 py-1 text-[11px] text-muted-foreground">
+          <WifiOff className="h-3 w-3" />
+          Using offline data
+        </div>
+      )}
+
       <div className="flex-1 space-y-2">
-        {bookings.length === 0 ? (
+        {list.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-center">
             <Calendar className="h-10 w-10 text-muted-foreground/50" />
             <p className="mt-3 text-sm font-medium">No bookings today</p>
           </div>
         ) : (
-          bookings.map((b) => (
-            <div
-              key={b.id}
-              className="rounded-xl border border-border/40 bg-background/60 p-3 transition-colors hover:bg-background"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="text-sm font-semibold">{b.customer}</p>
-                  <p className="text-xs text-muted-foreground">{b.deviceType}</p>
+          list.map((b) => {
+            const actionable = b.status === "pending" || b.status === "confirmed";
+            const party = b.party_size ?? 1;
+            return (
+              <div
+                key={b.id}
+                className="rounded-xl border border-border/40 bg-background/60 p-3 transition-colors hover:bg-background"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-semibold">
+                      {b.customer_name}
+                      {party > 1 && (
+                        <span className="ml-1.5 text-xs text-muted-foreground">×{party}</span>
+                      )}
+                    </p>
+                    {b.device_type_preference && (
+                      <p className="text-xs text-muted-foreground">
+                        {b.device_type_preference}
+                      </p>
+                    )}
+                  </div>
+                  <span
+                    className={cn(
+                      "rounded-full border px-2 py-0.5 text-[10px] font-medium",
+                      STATUS_CLASS[b.status],
+                    )}
+                  >
+                    {b.status === "checked_in" ? "In Progress" : STATUS_LABEL[b.status]}
+                  </span>
                 </div>
-                <span
-                  className={cn(
-                    "rounded-full border px-2 py-0.5 text-[10px] font-medium",
-                    STATUS_CLASS[b.status],
-                  )}
-                >
-                  {STATUS_LABEL[b.status]}
-                </span>
+                <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+                  <Clock className="h-3.5 w-3.5" />
+                  {fmtHHMM(b.start_time)}
+                  <span className="ml-auto tabular-nums">{b.duration_minutes} min</span>
+                </div>
+                {actionable && (
+                  <div className="mt-2 flex gap-2">
+                    <Button
+                      size="sm"
+                      className="h-7 flex-1 gap-1 text-xs"
+                      onClick={() => void doCheckin(b.id)}
+                    >
+                      <LogIn className="h-3.5 w-3.5" />
+                      Check In
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 flex-1 gap-1 text-xs"
+                      onClick={() => setConfirmCancel(b.id)}
+                    >
+                      <Ban className="h-3.5 w-3.5" />
+                      Cancel
+                    </Button>
+                  </div>
+                )}
               </div>
-              <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
-                <Clock className="h-3.5 w-3.5" />
-                {fmtHHMM(b.start)} – {fmtHHMM(addMinutes(b.start, b.durationMinutes))}
-                <span className="ml-auto tabular-nums">{fmtMins(b.durationMinutes)}</span>
-              </div>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
 
@@ -502,6 +666,40 @@ function BookingsTab({ bookings, onAdd }: { bookings: Booking[]; onAdd: () => vo
         <Plus className="h-4 w-4" />
         Add Booking
       </Button>
+
+      <Dialog open={!!confirmCancel} onOpenChange={(o) => !o && setConfirmCancel(null)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Cancel booking?</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">Are you sure? This can't be undone.</p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmCancel(null)}>
+              Keep
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => confirmCancel && void doCancel(confirmCancel)}
+            >
+              Cancel booking
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <AddBookingModal
+        open={addOpen}
+        onOpenChange={onAddOpenChange}
+        tenantId={tenantId}
+        onCreated={() => {
+          onAddOpenChange(false);
+          void refetch();
+        }}
+        onLocalCreate={(b) => {
+          onAddBooking(b);
+          onAddOpenChange(false);
+        }}
+      />
     </div>
   );
 }
@@ -509,46 +707,112 @@ function BookingsTab({ bookings, onAdd }: { bookings: Booking[]; onAdd: () => vo
 function AddBookingModal({
   open,
   onOpenChange,
-  onCreate,
+  tenantId,
+  onCreated,
+  onLocalCreate,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
-  onCreate: (b: Booking) => void;
+  tenantId: string | null;
+  onCreated: () => void;
+  onLocalCreate: (b: Booking) => void;
 }) {
   const [customer, setCustomer] = useState("");
   const [phone, setPhone] = useState("");
-  const [deviceType, setDeviceType] = useState<Booking["deviceType"]>("PS5");
+  const [deviceTypeId, setDeviceTypeId] = useState<string>("none");
+  const [stationId, setStationId] = useState<string>("none");
   const [date, setDate] = useState(todayISO());
-  const [start, setStart] = useState("18:00");
+  const [start, setStart] = useState(nextSlot());
   const [duration, setDuration] = useState("60");
+  const [partySize, setPartySize] = useState("1");
+  const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [deviceTypes, setDeviceTypes] = useState<DeviceTypeOption[]>([]);
+  const [stations, setStations] = useState<StationOption[]>([]);
+
+  useEffect(() => {
+    if (!open) return;
+    (async () => {
+      try {
+        setDeviceTypes(await fetchDeviceTypeOptions(tenantId));
+      } catch (err) {
+        console.warn("[Bookings] device types failed:", (err as Error)?.message);
+        setDeviceTypes([]);
+      }
+      try {
+        setStations(await fetchStationOptions(tenantId));
+      } catch (err) {
+        console.warn("[Bookings] stations failed:", (err as Error)?.message);
+        setStations([]);
+      }
+    })();
+  }, [open, tenantId]);
 
   const reset = () => {
     setCustomer("");
     setPhone("");
-    setDeviceType("PS5");
+    setDeviceTypeId("none");
+    setStationId("none");
     setDate(todayISO());
-    setStart("18:00");
+    setStart(nextSlot());
     setDuration("60");
+    setPartySize("1");
+    setNotes("");
     setError("");
   };
 
-  const submit = () => {
+  const deviceName =
+    deviceTypes.find((d) => d.id === deviceTypeId)?.name ?? null;
+  const stationChoices =
+    deviceTypeId === "none"
+      ? stations
+      : stations.filter((s) => s.device_type_id === deviceTypeId);
+
+  const submit = async () => {
     if (!customer.trim()) {
       setError("Customer name is required");
       return;
     }
-    onCreate({
-      id: `bk-${Date.now()}`,
-      customer: customer.trim(),
-      phone: phone.trim() || undefined,
-      deviceType,
-      date,
-      start,
-      durationMinutes: Number(duration),
-      status: "confirmed",
-    });
-    reset();
+    setBusy(true);
+    try {
+      await createBookingRpc({
+        customerName: customer.trim(),
+        bookingDate: date,
+        startTime: start,
+        durationMinutes: Number(duration),
+        deviceType: deviceName,
+        stationId: stationId === "none" ? null : stationId,
+        customerPhone: phone.trim() || null,
+        partySize: Math.min(10, Math.max(1, Number(partySize) || 1)),
+        notes: notes.trim() || null,
+      });
+      toast.success("Booking confirmed");
+      reset();
+      onCreated();
+    } catch (err) {
+      const msg = (err as Error)?.message || "Could not create booking";
+      console.error("[Bookings] create failed:", err);
+      if (/already booked/i.test(msg)) {
+        toast.error("Station already booked for this time slot");
+      } else {
+        toast.error(msg);
+        // Offline fallback: keep the local mock list usable.
+        onLocalCreate({
+          id: `bk-${Date.now()}`,
+          customer: customer.trim(),
+          phone: phone.trim() || undefined,
+          deviceType: (deviceName as Booking["deviceType"]) || "PS5",
+          date,
+          start,
+          durationMinutes: Number(duration),
+          status: "confirmed",
+        });
+        reset();
+      }
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -559,7 +823,7 @@ function AddBookingModal({
         onOpenChange(o);
       }}
     >
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Add Booking</DialogTitle>
         </DialogHeader>
@@ -586,22 +850,6 @@ function AddBookingModal({
               placeholder="9876543210"
               inputMode="numeric"
             />
-          </div>
-          <div className="space-y-1.5">
-            <Label>Device type</Label>
-            <Select
-              value={deviceType}
-              onValueChange={(v) => setDeviceType(v as Booking["deviceType"])}
-            >
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="PS5">PS5</SelectItem>
-                <SelectItem value="PC">PC</SelectItem>
-                <SelectItem value="Racing Rig">Racing Rig</SelectItem>
-              </SelectContent>
-            </Select>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
@@ -631,18 +879,78 @@ function AddBookingModal({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="30">30 min</SelectItem>
-                <SelectItem value="60">1 hr</SelectItem>
-                <SelectItem value="90">1.5 hr</SelectItem>
-                <SelectItem value="120">2 hr</SelectItem>
+                <SelectItem value="60">60 min</SelectItem>
+                <SelectItem value="90">90 min</SelectItem>
+                <SelectItem value="120">120 min</SelectItem>
               </SelectContent>
             </Select>
           </div>
+          <div className="space-y-1.5">
+            <Label>Device type (optional)</Label>
+            <Select
+              value={deviceTypeId}
+              onValueChange={(v) => {
+                setDeviceTypeId(v);
+                setStationId("none");
+              }}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="Any" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Any</SelectItem>
+                {deviceTypes.map((d) => (
+                  <SelectItem key={d.id} value={d.id}>
+                    {d.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Station (optional)</Label>
+            <Select value={stationId} onValueChange={setStationId}>
+              <SelectTrigger>
+                <SelectValue placeholder="Any" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Any</SelectItem>
+                {stationChoices.map((s) => (
+                  <SelectItem key={s.id} value={s.id}>
+                    {s.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="bk-party">Party size</Label>
+            <Input
+              id="bk-party"
+              type="number"
+              min={1}
+              max={10}
+              value={partySize}
+              onChange={(e) => setPartySize(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="bk-notes">Notes (optional)</Label>
+            <Textarea
+              id="bk-notes"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Anything the staff should know"
+            />
+          </div>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancel
           </Button>
-          <Button onClick={submit}>Book</Button>
+          <Button onClick={() => void submit()} disabled={busy}>
+            {busy ? "Booking…" : "Book"}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
