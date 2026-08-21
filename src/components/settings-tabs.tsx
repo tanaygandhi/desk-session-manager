@@ -156,8 +156,11 @@ const ROLE_DESCRIPTIONS: Record<StaffMember["role"], string> = {
 function typeBadgeClass(t: SettingsDeviceType) {
   if (t === "PS5") return "bg-station-ps5-accent/10 text-station-ps5-accent border-station-ps5-accent/30";
   if (t === "PC") return "bg-station-pc-accent/10 text-station-pc-accent border-station-pc-accent/30";
-  return "bg-station-rig-accent/10 text-station-rig-accent border-station-rig-accent/30";
+  if (t === "Racing Rig")
+    return "bg-station-rig-accent/10 text-station-rig-accent border-station-rig-accent/30";
+  return "bg-muted text-muted-foreground border-border";
 }
+
 
 function randomPin() {
   return String(Math.floor(1000 + Math.random() * 9000));
