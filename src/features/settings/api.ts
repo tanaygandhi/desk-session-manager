@@ -1,0 +1,360 @@
+/**
+ * Settings <-> Supabase wiring.
+ *
+ * Every function throws on failure; call sites wrap in try/catch and fall back
+ * to the existing mock/local data. Nothing here mutates UI state directly.
+ */
+import { supabase } from "@/lib/supabase";
+import type {
+  CafeProfile,
+  RateCard,
+  SettingsDeviceType,
+  SettingsStation,
+  StaffMember,
+} from "@/components/settings-tabs";
+import type { Service, ServiceCategory } from "@/features/services/types";
+
+type Row = Record<string, any>;
+
+/* ------------------------------------------------------------- tenant */
+
+export async function fetchTenant(): Promise<Row | null> {
+  const { data, error } = await supabase.from("tenants").select("*").limit(1).maybeSingle();
+  if (error) throw error;
+  return data ?? null;
+}
+
+export function tenantToProfile(t: Row, fallback: CafeProfile): CafeProfile {
+  return {
+    businessName: t.name ?? fallback.businessName,
+    city: t.city ?? fallback.city,
+    businessType: t.business_type ?? fallback.businessType,
+    currency: t.currency ?? fallback.currency,
+    taxRate: t.tax_rate != null ? Number(t.tax_rate) : fallback.taxRate,
+    taxLabel: t.tax_label ?? fallback.taxLabel,
+    contactPhone: t.contact_phone ?? fallback.contactPhone,
+    contactEmail: t.contact_email ?? fallback.contactEmail,
+    address: t.address ?? fallback.address,
+    openTime: t.open_time ?? fallback.openTime,
+    closeTime: t.close_time ?? fallback.closeTime,
+    happyHourEnabled:
+      t.happy_hour_enabled != null ? Boolean(t.happy_hour_enabled) : fallback.happyHourEnabled,
+    happyHourStart: t.happy_hour_start ?? fallback.happyHourStart,
+    happyHourEnd: t.happy_hour_end ?? fallback.happyHourEnd,
+    happyHourDays: Array.isArray(t.happy_hour_days) ? t.happy_hour_days : fallback.happyHourDays,
+  };
+}
+
+export async function saveTenantProfile(profile: CafeProfile): Promise<void> {
+  const tenant = await fetchTenant();
+  if (!tenant?.id) throw new Error("No tenant found");
+  const { error } = await supabase
+    .from("tenants")
+    .update({
+      name: profile.businessName,
+      city: profile.city,
+      address: profile.address,
+      contact_phone: profile.contactPhone,
+      contact_email: profile.contactEmail,
+      currency: profile.currency,
+      tax_rate: profile.taxRate,
+      tax_label: profile.taxLabel,
+      open_time: profile.openTime,
+      close_time: profile.closeTime,
+      happy_hour_enabled: profile.happyHourEnabled,
+      happy_hour_start: profile.happyHourStart,
+      happy_hour_end: profile.happyHourEnd,
+      happy_hour_days: profile.happyHourDays,
+    })
+    .eq("id", tenant.id);
+  if (error) throw error;
+}
+
+/* ----------------------------------------------------------- stations */
+
+export function normalizeDeviceType(raw?: string | null): SettingsDeviceType {
+  const s = String(raw ?? "");
+  if (/ps5|console|playstation/i.test(s)) return "PS5";
+  if (/rig|racing|sim/i.test(s)) return "Racing Rig";
+  return "PC";
+}
+
+export async function fetchSettingsStations(): Promise<SettingsStation[]> {
+  const { data, error } = await supabase
+    .from("stations")
+    .select(
+      "id, name, device_type_id, status, sort_order, billing_mode, device_type:device_types(id, name)",
+    )
+    .order("sort_order");
+  if (error) throw error;
+  return (data ?? []).map((s: Row) => ({
+    id: String(s.id),
+    name: String(s.name ?? ""),
+    type: normalizeDeviceType(s.device_type?.name),
+    status: String(s.status).toLowerCase() === "occupied" ? "Occupied" : "Available",
+    deviceTypeId: s.device_type_id ?? null,
+    billingMode: s.billing_mode ?? "time",
+    sortOrder: Number(s.sort_order ?? 0),
+  }));
+}
+
+export async function fetchDeviceTypeRows(): Promise<Row[]> {
+  const { data, error } = await supabase
+    .from("device_types")
+    .select("id, name, icon, color, sort_order")
+    .order("sort_order");
+  if (error) throw error;
+  return data ?? [];
+}
+
+/** Resolve a device-type id by (fuzzy) name; returns null if not found. */
+export async function deviceTypeIdFor(type: SettingsDeviceType): Promise<string | null> {
+  const rows = await fetchDeviceTypeRows();
+  const match = rows.find((r) => normalizeDeviceType(r.name) === type);
+  return match ? String(match.id) : null;
+}
+
+export async function createStation(input: {
+  name: string;
+  type: SettingsDeviceType;
+  sortOrder: number;
+  billingMode?: string;
+}): Promise<void> {
+  const deviceTypeId = await deviceTypeIdFor(input.type);
+  const { error } = await supabase.from("stations").insert({
+    name: input.name,
+    device_type_id: deviceTypeId,
+    sort_order: input.sortOrder,
+    billing_mode: input.billingMode ?? "time",
+  });
+  if (error) throw error;
+}
+
+export async function updateStationRow(
+  id: string,
+  patch: { name?: string; type?: SettingsDeviceType; billingMode?: string },
+): Promise<void> {
+  const update: Row = {};
+  if (patch.name != null) update.name = patch.name;
+  if (patch.billingMode != null) update.billing_mode = patch.billingMode;
+  if (patch.type) update.device_type_id = await deviceTypeIdFor(patch.type);
+  const { error } = await supabase.from("stations").update(update).eq("id", id);
+  if (error) throw error;
+}
+
+export async function deleteStationRow(id: string): Promise<void> {
+  const { error } = await supabase.from("stations").delete().eq("id", id);
+  if (error) throw error;
+}
+
+export async function createDeviceType(name: string, icon?: string): Promise<void> {
+  const rows = await fetchDeviceTypeRows();
+  const { error } = await supabase
+    .from("device_types")
+    .insert({ name, icon: icon ?? null, sort_order: rows.length + 1 });
+  if (error) throw error;
+}
+
+/* --------------------------------------------------------- rate cards */
+
+export async function fetchRateCards(): Promise<RateCard[]> {
+  const { data, error } = await supabase.from("rate_cards").select("*").order("sort_order");
+  if (error) throw error;
+  return (data ?? []).map((c: Row) => ({
+    id: String(c.id),
+    label: String(c.label ?? ""),
+    description: c.description ?? "",
+    pricePerUnit: Number(c.price_per_unit ?? 0),
+    unit: String(c.unit ?? "per hour"),
+    applicableTo: c.applicable_device_types ?? [],
+    isHappyHour: Boolean(c.is_happy_hour),
+    happyHourDays: c.happy_hour_days ?? undefined,
+    happyHourStart: c.happy_hour_start ?? undefined,
+    happyHourEnd: c.happy_hour_end ?? undefined,
+  }));
+}
+
+export async function createRateCard(card: RateCard, sortOrder: number): Promise<void> {
+  const { error } = await supabase.from("rate_cards").insert({
+    label: card.label,
+    description: card.description,
+    price_per_unit: card.pricePerUnit,
+    unit: card.unit,
+    is_happy_hour: Boolean(card.isHappyHour),
+    active: true,
+    sort_order: sortOrder,
+  });
+  if (error) throw error;
+}
+
+export async function updateRateCard(card: RateCard): Promise<void> {
+  const { error } = await supabase
+    .from("rate_cards")
+    .update({
+      label: card.label,
+      description: card.description,
+      price_per_unit: card.pricePerUnit,
+      unit: card.unit,
+      is_happy_hour: Boolean(card.isHappyHour),
+    })
+    .eq("id", card.id);
+  if (error) throw error;
+}
+
+export async function deleteRateCard(id: string): Promise<void> {
+  const { error } = await supabase.from("rate_cards").delete().eq("id", id);
+  if (error) throw error;
+}
+
+/* -------------------------------------------------------------- staff */
+
+export async function fetchStaff(): Promise<StaffMember[]> {
+  const { data, error } = await supabase
+    .from("staff_pins")
+    .select("id, name, role, phone, active, created_at")
+    .order("created_at");
+  if (error) throw error;
+  return (data ?? []).map((s: Row) => ({
+    id: String(s.id),
+    name: String(s.name ?? ""),
+    role: (s.role === "owner" || s.role === "manager" ? s.role : "staff") as StaffMember["role"],
+    pin: "••••",
+    phone: s.phone ?? undefined,
+    active: s.active !== false,
+    createdAt: s.created_at ? new Date(s.created_at).getTime() : Date.now(),
+  }));
+}
+
+export async function createStaff(member: StaffMember): Promise<void> {
+  const { error } = await supabase.from("staff_pins").insert({
+    name: member.name,
+    role: member.role === "owner" ? "manager" : member.role,
+    phone: member.phone || null,
+    active: member.active,
+    pin_hash: "",
+  });
+  if (error) throw error;
+}
+
+export async function updateStaff(member: StaffMember): Promise<void> {
+  const { error } = await supabase
+    .from("staff_pins")
+    .update({ name: member.name, role: member.role, phone: member.phone || null, active: member.active })
+    .eq("id", member.id);
+  if (error) throw error;
+}
+
+export async function setStaffActive(id: string, active: boolean): Promise<void> {
+  const { error } = await supabase.from("staff_pins").update({ active }).eq("id", id);
+  if (error) throw error;
+}
+
+export async function deleteStaff(id: string): Promise<void> {
+  const { error } = await supabase.from("staff_pins").delete().eq("id", id);
+  if (error) throw error;
+}
+
+/* ----------------------------------------------------------- services */
+
+export async function fetchServiceCategories(): Promise<ServiceCategory[]> {
+  const { data, error } = await supabase
+    .from("service_categories")
+    .select("id, name, sort_order")
+    .order("sort_order");
+  if (error) throw error;
+  return (data ?? []).map((c: Row) => ({
+    id: String(c.id),
+    name: String(c.name ?? ""),
+    sortOrder: Number(c.sort_order ?? 0),
+  }));
+}
+
+export async function fetchServices(): Promise<Service[]> {
+  const { data, error } = await supabase
+    .from("services")
+    .select("id, name, price, estimated_minutes, active, category_id, sort_order, description")
+    .order("sort_order");
+  if (error) throw error;
+  return (data ?? []).map((s: Row) => ({
+    id: String(s.id),
+    categoryId: String(s.category_id ?? ""),
+    name: String(s.name ?? ""),
+    price: Number(s.price ?? 0),
+    description: s.description ?? undefined,
+    estimatedMinutes: s.estimated_minutes != null ? Number(s.estimated_minutes) : undefined,
+    active: s.active !== false,
+    sortOrder: Number(s.sort_order ?? 0),
+  }));
+}
+
+export async function createServiceCategory(name: string, sortOrder: number): Promise<void> {
+  const { error } = await supabase
+    .from("service_categories")
+    .insert({ name, sort_order: sortOrder });
+  if (error) throw error;
+}
+
+export async function updateServiceCategory(id: string, name: string): Promise<void> {
+  const { error } = await supabase.from("service_categories").update({ name }).eq("id", id);
+  if (error) throw error;
+}
+
+export async function deleteServiceCategory(id: string): Promise<void> {
+  const { error } = await supabase.from("service_categories").delete().eq("id", id);
+  if (error) throw error;
+}
+
+export async function createService(svc: Service): Promise<void> {
+  const { error } = await supabase.from("services").insert({
+    name: svc.name,
+    price: svc.price,
+    description: svc.description ?? null,
+    estimated_minutes: svc.estimatedMinutes ?? null,
+    category_id: svc.categoryId,
+    active: true,
+    sort_order: svc.sortOrder,
+  });
+  if (error) throw error;
+}
+
+export async function updateService(svc: Service): Promise<void> {
+  const { error } = await supabase
+    .from("services")
+    .update({
+      name: svc.name,
+      price: svc.price,
+      description: svc.description ?? null,
+      estimated_minutes: svc.estimatedMinutes ?? null,
+      active: svc.active,
+      category_id: svc.categoryId,
+    })
+    .eq("id", svc.id);
+  if (error) throw error;
+}
+
+export async function setServiceActive(id: string, active: boolean): Promise<void> {
+  const { error } = await supabase.from("services").update({ active }).eq("id", id);
+  if (error) throw error;
+}
+
+export async function deleteServiceRow(id: string): Promise<void> {
+  const { error } = await supabase.from("services").delete().eq("id", id);
+  if (error) throw error;
+}
+
+/* ------------------------------------------------------------ modules */
+
+export async function fetchModuleConfig(): Promise<{ id: string; modules: any } | null> {
+  const { data, error } = await supabase
+    .from("module_config")
+    .select("id, modules")
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  return data ? { id: String(data.id), modules: (data as Row).modules } : null;
+}
+
+export async function saveModuleConfig(id: string, modules: unknown): Promise<void> {
+  const { error } = await supabase.from("module_config").update({ modules }).eq("id", id);
+  if (error) throw error;
+}
