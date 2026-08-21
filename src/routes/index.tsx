@@ -5329,6 +5329,8 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
   });
   const [lockedUntil, setLockedUntil] = useState(0);
   const [lockRemaining, setLockRemaining] = useState(0);
+  const [pinError, setPinError] = useState<string | null>(null);
+  const [pinBusy, setPinBusy] = useState(false);
 
   useEffect(() => {
     if (!lockedUntil) return;
