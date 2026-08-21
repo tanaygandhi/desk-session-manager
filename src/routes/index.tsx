@@ -155,6 +155,7 @@ import {
   initialsOf as authInitialsOf,
 } from "@/features/auth/auth-provider";
 import { runWelcomeSequence, shouldShowWelcome } from "@/features/welcome/welcome-toast";
+import { BookingsView } from "@/features/bookings/bookings-view";
 import { provisionTenant } from "@/features/onboarding/provision";
 import {
   loginWithPin,
@@ -1936,6 +1937,10 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                       log={sessionLog}
                       onOpenInvoice={(inv) => setActiveInvoice(inv)}
                     />
+                  </MotionWrapper>
+                ) : activeNav === "bookings" ? (
+                  <MotionWrapper id="bookings">
+                    <BookingsView />
                   </MotionWrapper>
                 ) : activeNav === "rewards" ? (
                   <MotionWrapper id="rewards">
