@@ -112,99 +112,30 @@ export const UNITS = ["per hour", "per 30 min", "fixed"];
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const DAY_VALUES = [1, 2, 3, 4, 5, 6, 0];
 
-export const DEFAULT_RATE_CARDS: RateCard[] = [
-  {
-    id: "reg60",
-    label: "Regular 60",
-    description: "Standard hourly rate for consoles and PCs",
-    pricePerUnit: 250,
-    unit: "per hour",
-    applicableTo: ["PS5", "PC"],
-  },
-  {
-    id: "reg30",
-    label: "Regular 30",
-    description: "Half-hour rate for shorter sessions",
-    pricePerUnit: 130,
-    unit: "per 30 min",
-    applicableTo: ["PS5", "PC"],
-  },
-  {
-    id: "happy",
-    label: "Happy Hour",
-    description: "Discounted weekday morning rate",
-    pricePerUnit: 100,
-    unit: "per hour",
-    applicableTo: ["PS5", "PC"],
-    isHappyHour: true,
-    happyHourDays: [1, 2, 3, 4, 5],
-    happyHourStart: 10,
-    happyHourEnd: 13,
-  },
-  {
-    id: "rig30",
-    label: "Rig 30 min",
-    description: "Racing rig 30 minute slot",
-    pricePerUnit: 130,
-    unit: "fixed",
-    applicableTo: ["Racing Rig"],
-  },
-  {
-    id: "rig60",
-    label: "Rig 1 hr",
-    description: "Racing rig 1 hour slot",
-    pricePerUnit: 250,
-    unit: "fixed",
-    applicableTo: ["Racing Rig"],
-  },
-  {
-    id: "rig90",
-    label: "Rig 1.5 hr",
-    description: "Racing rig 90 minute slot",
-    pricePerUnit: 375,
-    unit: "fixed",
-    applicableTo: ["Racing Rig"],
-  },
-  {
-    id: "rig120",
-    label: "Rig 2 hr",
-    description: "Racing rig 2 hour slot",
-    pricePerUnit: 500,
-    unit: "fixed",
-    applicableTo: ["Racing Rig"],
-  },
-];
+/** No mock rate cards — the Rate Cards tab shows real data or an empty state. */
+export const DEFAULT_RATE_CARDS: RateCard[] = [];
 
-export const DEFAULT_STAFF: StaffMember[] = [
-  { id: "s1", name: "Owner", role: "owner", pin: "1234", active: true, createdAt: Date.now() },
-  {
-    id: "s2",
-    name: "Ravi (Counter)",
-    role: "staff",
-    pin: "5678",
-    phone: "+91 98200 12345",
-    active: true,
-    createdAt: Date.now(),
-  },
-];
+/** No mock staff — the Staff tab shows real data or an empty state. */
+export const DEFAULT_STAFF: StaffMember[] = [];
 
 export const DEFAULT_CAFE_PROFILE: CafeProfile = {
-  businessName: "WAGMI Gaming Lounge",
-  city: "Mumbai",
+  businessName: "",
+  city: "",
   businessType: "gaming",
   currency: "₹",
   taxRate: 18,
   taxLabel: "GST",
-  contactPhone: "+91 98200 00000",
-  contactEmail: "hello@wagmilounge.in",
-  address: "Unit 4, Linking Road, Bandra West, Mumbai 400050",
+  contactPhone: "",
+  contactEmail: "",
+  address: "",
   openTime: "10:00",
   closeTime: "23:00",
-  happyHourEnabled: true,
+  happyHourEnabled: false,
   happyHourStart: "10:00",
   happyHourEnd: "13:00",
   happyHourDays: [1, 2, 3, 4, 5],
 };
+
 
 const BUSINESS_TYPES = [
   { value: "gaming", label: "Gaming Cafe" },
