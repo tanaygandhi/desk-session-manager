@@ -628,7 +628,7 @@ export function StationsSettingsTab({
 
       track("settings_saved", { tab: "stations" });
       try {
-        await api.updateStationRow(editId, { name, type });
+        await api.updateStationRow(editId, { name, type, deviceTypeId: typeId });
         await refetch();
       } catch (err) {
         console.warn("[Supabase] Station update failed:", (err as Error)?.message);
