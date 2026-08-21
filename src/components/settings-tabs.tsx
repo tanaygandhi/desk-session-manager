@@ -193,21 +193,26 @@ export function RateCardsTab({
   const [editing, setEditing] = useState<RateCard | null>(null);
   const [isNew, setIsNew] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [deviceTypeNames, setDeviceTypeNames] = useState<string[]>([]);
 
   const refetch = async () => {
     try {
       const rows = await api.fetchRateCards();
       setRateCards(() => rows);
     } catch (err) {
-      console.warn("[Supabase] Rate card fetch failed, using mock data:", (err as Error)?.message);
+      console.warn("[Supabase] Rate card fetch failed:", (err as Error)?.message);
     }
   };
 
   useEffect(() => {
     void refetch();
+    api
+      .fetchDeviceTypeOptions()
+      .then((opts) => setDeviceTypeNames(opts.map((o) => o.name)))
+      .catch(() => setDeviceTypeNames([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
 
   const openNew = () => {
     setEditing(emptyRate());
