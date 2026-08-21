@@ -1027,7 +1027,7 @@ function typeAccent(type: DeviceType) {
 }
 
 function Dashboard({ onLogout }: { onLogout: () => void }) {
-  const { user: authUser } = useAuth();
+  const { user: authUser, profile: authProfile } = useAuth();
   const [stations, setStations] = useState<Station[]>(initialStations);
   const [filter, setFilter] = useState<string>("All");
   const [dark, setDark] = useState(true);
@@ -1036,6 +1036,18 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [selected, setSelected] = useState<Station | null>(null);
   const [activeNav, setActiveNav] = useState<NavKey>("stations");
   const [sessionLog, setSessionLog] = useState<SessionLogEntry[]>(MOCK_SESSION_LOG);
+
+  // First-login welcome toast sequence (once per user).
+  const welcomeFired = useRef(false);
+  useEffect(() => {
+    if (welcomeFired.current) return;
+    const uid = authUser?.id ?? null;
+    if (!uid) return;
+    if (!shouldShowWelcome({ userId: uid, profileCreatedAt: authProfile?.created_at ?? null }))
+      return;
+    welcomeFired.current = true;
+    return runWelcomeSequence(() => setActiveNav("settings"));
+  }, [authUser?.id, authProfile?.created_at]);
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [modules, setModules] = useState<ModuleState[]>(DEFAULT_MODULES);
