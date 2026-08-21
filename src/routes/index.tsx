@@ -180,7 +180,9 @@ import {
   awardPoints,
   redeemPoints as redeemPointsApi,
 } from "@/services/membership";
+import * as settingsApi from "@/features/settings/api";
 import { initPostHog, track, identify, resetAnalytics } from "../lib/posthog";
+
 
 initPostHog();
 
