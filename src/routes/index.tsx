@@ -1616,7 +1616,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 
       {/* Filter bar */}
       <div className="sticky top-14 z-20 -mx-4 mb-6 flex gap-1.5 overflow-x-auto border-b border-border/60 bg-background/80 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/60 sm:static sm:mx-0 sm:flex-wrap sm:overflow-visible sm:border-0 sm:bg-transparent sm:px-0 sm:py-0 sm:backdrop-blur-none">
-        {FILTERS.map((f) => {
+        {filters.map((f) => {
           const active = filter === f;
           return (
             <button
