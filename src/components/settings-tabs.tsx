@@ -1425,20 +1425,8 @@ export function BusinessProfileTab({
         <Button
           onClick={async () => {
             try {
-              await updateTenant({
-                name: profile.businessName,
-                city: profile.city,
-                contact_phone: profile.contactPhone,
-                contact_email: profile.contactEmail,
-                tax_rate: profile.taxRate,
-                tax_label: profile.taxLabel,
-                currency: profile.currency,
-                open_time: profile.openTime,
-                close_time: profile.closeTime,
-                happy_hour_enabled: profile.happyHourEnabled,
-                happy_hour_start: profile.happyHourStart,
-                happy_hour_end: profile.happyHourEnd,
-              });
+              await api.saveTenantProfile(profile);
+
               toast.success("Settings saved", { description: profile.businessName });
       track("settings_saved", { tab: "profile" });
             } catch (err) {
