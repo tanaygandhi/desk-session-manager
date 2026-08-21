@@ -659,6 +659,12 @@ export function StationsSettingsTab({
     }
   };
 
+  const openEdit = (s: SettingsStation) => {
+    const match = deviceTypes.find((d) => d.name === String(s.type));
+    setEditing({ id: s.id, name: s.name, type: s.type, typeId: s.deviceTypeId ?? match?.id ?? null });
+    setIsNew(false);
+    setError(null);
+  };
 
   return (
     <TooltipProvider delayDuration={200}>
@@ -667,23 +673,31 @@ export function StationsSettingsTab({
           <div>
             <h2 className="text-lg font-semibold tracking-tight">Stations</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              {stations.length} station{stations.length === 1 ? "" : "s"} (
-              {counts.map((c) => `${c.n} ${c.t}`).join(", ")})
+              {stations.length} station{stations.length === 1 ? "" : "s"}
+              {counts.length > 0 ? ` (${counts.map((c) => `${c.n} ${c.t}`).join(", ")})` : ""}
             </p>
           </div>
           <Button
             size="sm"
             onClick={() => {
-              const n = stations.filter((s) => s.type === "PS5").length + 1;
-              setEditing({ id: "", name: `PS5-${n}`, type: "PS5" });
+              const first = deviceTypes[0];
+              const n = first ? stations.filter((s) => String(s.type) === first.name).length + 1 : 1;
+              setEditing({
+                id: "",
+                name: first ? `${first.name}-${n}` : "",
+                type: (first?.name ?? "") as SettingsDeviceType,
+                typeId: first?.id ?? null,
+              });
               setIsNew(true);
               setError(null);
+              void loadDeviceTypes();
             }}
           >
             <Plus className="mr-1.5 h-4 w-4" />
             Add Station
           </Button>
         </div>
+
 
         <div className="overflow-hidden rounded-xl border border-border">
           <Table>
