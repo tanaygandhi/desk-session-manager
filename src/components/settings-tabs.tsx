@@ -869,6 +869,52 @@ export function StationsSettingsTab({
           </DialogContent>
         </Dialog>
 
+        <Dialog open={newTypeOpen} onOpenChange={setNewTypeOpen}>
+          <DialogContent className="sm:max-w-sm">
+            <DialogHeader>
+              <DialogTitle>New station type</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-1.5 py-2">
+              <Label htmlFor="new-type">Type name</Label>
+              <Input
+                id="new-type"
+                value={newTypeName}
+                onChange={(e) => setNewTypeName(e.target.value)}
+                placeholder="e.g. Chair, Treatment Room"
+                autoFocus
+              />
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setNewTypeOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                onClick={async () => {
+                  const name = newTypeName.trim();
+                  if (!name) return;
+                  try {
+                    const created = await api.createDeviceType(name);
+                    setDeviceTypes((prev) => [...prev, created]);
+                    setEditing((prev) =>
+                      prev
+                        ? { ...prev, typeId: created.id, type: created.name as SettingsDeviceType }
+                        : prev,
+                    );
+                    setNewTypeOpen(false);
+                    toast.success("Station type added", { description: created.name });
+                  } catch (err) {
+                    console.warn("[Supabase] Device type insert failed:", (err as Error)?.message);
+                    toast.error("Could not create type", { description: "Please try again" });
+                  }
+                }}
+              >
+                Create
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+
         <AlertDialog open={!!deleteId} onOpenChange={(o) => !o && setDeleteId(null)}>
           <AlertDialogContent>
             <AlertDialogHeader>
