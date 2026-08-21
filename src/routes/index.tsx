@@ -1054,36 +1054,65 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const nextInvoiceNumber = () =>
     `INV-${String(invoiceSeq.current++).padStart(4, "0")}`;
 
-  // Load stations from Supabase; fall back to mock data on any failure.
-  useEffect(() => {
-    let cancelled = false;
-    listStations()
-      .then((dbStations) => {
-        if (cancelled || !dbStations || dbStations.length === 0) return;
-        const mapped: Station[] = (dbStations as any[]).map((s, i) => {
-          const rawType: string = s.device_type?.name ?? s.type ?? "PC";
-          const type: DeviceType =
-            /ps5|console|playstation/i.test(rawType)
-              ? "PS5"
-              : /rig|racing|sim/i.test(rawType)
-                ? "Racing Rig"
-                : "PC";
-          return {
-            id: String(s.id ?? i),
-            name: String(s.name ?? `Station ${i + 1}`),
-            type,
-            status: String(s.status).toLowerCase() === "occupied" ? "Occupied" : "Available",
-          };
-        });
-        setStations(mapped);
-      })
-      .catch((err) => {
-        console.warn("[Supabase] Station fetch failed, using mock data:", err?.message);
+  // Load stations (+ active sessions) from Supabase; fall back to mock data on any failure.
+  const [deviceTypeNames, setDeviceTypeNames] = useState<string[] | null>(null);
+
+  const refetchStations = useCallback(async () => {
+    try {
+      const { stations: dbStations, sessions } = await fetchStationsWithSessions();
+      if (!dbStations || dbStations.length === 0) return;
+      const byStation = new Map(sessions.map((s) => [String(s.station_id), s]));
+      const mapped: Station[] = dbStations.map((s, i) => {
+        const rawType: string = s.device_type?.name ?? "PC";
+        const type: DeviceType = /ps5|console|playstation/i.test(rawType)
+          ? "PS5"
+          : /rig|racing|sim/i.test(rawType)
+            ? "Racing Rig"
+            : "PC";
+        const id = String(s.id ?? i);
+        const active = byStation.get(id);
+        if (active) sessionIds.current[id] = String(active.id);
+        const occupied =
+          Boolean(active) || String(s.status).toLowerCase() === "occupied";
+        return {
+          id,
+          name: String(s.name ?? `Station ${i + 1}`),
+          type,
+          status: occupied ? "Occupied" : "Available",
+          customer: active?.customer_name ?? undefined,
+          startedAt: active?.started_at ? new Date(active.started_at).getTime() : undefined,
+          billing: active?.rate_label ?? undefined,
+          totalPausedSeconds: Number(active?.total_paused_seconds ?? 0),
+        };
       });
-    return () => {
-      cancelled = true;
-    };
+      setStations(mapped);
+    } catch (err: any) {
+      console.warn("[Supabase] Station fetch failed, using mock data:", err?.message);
+    }
   }, []);
+
+  useEffect(() => {
+    void refetchStations();
+    fetchDeviceTypes()
+      .then((types) => {
+        const names = types.map((t) => String(t.name)).filter(Boolean);
+        if (names.length > 0) setDeviceTypeNames(names);
+      })
+      .catch((err) =>
+        console.warn("[Supabase] Device type fetch failed, using defaults:", err?.message),
+      );
+    return subscribeStations(() => {
+      void refetchStations();
+    });
+  }, [refetchStations]);
+
+  const filters = useMemo<string[]>(
+    () =>
+      deviceTypeNames && deviceTypeNames.length > 0
+        ? ["All", ...deviceTypeNames, "Available", "Occupied"]
+        : [...FILTERS],
+    [deviceTypeNames],
+  );
 
   // Load rate cards from Supabase; keep defaults on failure.
   useEffect(() => {
