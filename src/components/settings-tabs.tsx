@@ -554,20 +554,40 @@ export function StationsSettingsTab({
   stations: SettingsStation[];
   setStations: (fn: (prev: SettingsStation[]) => SettingsStation[]) => void;
 }) {
-  const [editing, setEditing] = useState<{ id: string; name: string; type: SettingsDeviceType } | null>(
-    null,
-  );
+  const [editing, setEditing] = useState<{
+    id: string;
+    name: string;
+    type: SettingsDeviceType;
+    typeId: string | null;
+  } | null>(null);
   const [isNew, setIsNew] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [deviceTypes, setDeviceTypes] = useState<api.DeviceTypeOption[]>([]);
+  const [newTypeOpen, setNewTypeOpen] = useState(false);
+  const [newTypeName, setNewTypeName] = useState("");
 
-  const counts = DEVICE_TYPES.map((t) => ({ t, n: stations.filter((s) => s.type === t).length }));
+  const presentTypes = Array.from(new Set(stations.map((s) => String(s.type))));
+  const counts = presentTypes.map((t) => ({
+    t,
+    n: stations.filter((s) => String(s.type) === t).length,
+  }));
+
+  const loadDeviceTypes = async () => {
+    try {
+      setDeviceTypes(await api.fetchDeviceTypeOptions());
+    } catch (err) {
+      console.warn("[Supabase] Device type fetch failed:", (err as Error)?.message);
+      setDeviceTypes([]);
+    }
+  };
 
   const refetch = async () => {
     try {
       const rows = await api.fetchSettingsStations();
-      if (rows.length > 0) setStations(() => rows);
+      setStations(() => rows);
     } catch (err) {
+
       console.warn("[Supabase] Station fetch failed, using mock data:", (err as Error)?.message);
     }
   };
