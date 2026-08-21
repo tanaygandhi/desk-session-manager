@@ -1214,6 +1214,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     })
       .then((row: any) => {
         if (row?.id) sessionIds.current[stationId] = String(row.id);
+        return setStationStatus(stationId, "occupied");
       })
       .catch((err) => {
         console.warn("[Supabase] Session start failed, continuing with local state:", err?.message);
