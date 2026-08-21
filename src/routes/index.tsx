@@ -154,6 +154,7 @@ import {
   avatarUrlOf,
   initialsOf as authInitialsOf,
 } from "@/features/auth/auth-provider";
+import { runWelcomeSequence, shouldShowWelcome } from "@/features/welcome/welcome-toast";
 import { provisionTenant } from "@/features/onboarding/provision";
 import {
   loginWithPin,
