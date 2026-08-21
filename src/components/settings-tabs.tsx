@@ -661,7 +661,9 @@ export function StationsSettingsTab({
 
   const openEdit = (s: SettingsStation) => {
     const match = deviceTypes.find((d) => d.name === String(s.type));
-    setEditing({ id: s.id, name: s.name, type: s.type, typeId: s.deviceTypeId ?? match?.id ?? null });
+    const existingId = s.deviceTypeId ? String(s.deviceTypeId) : null;
+    setEditing({ id: s.id, name: s.name, type: s.type, typeId: existingId ?? match?.id ?? null });
+
     setIsNew(false);
     setError(null);
   };
