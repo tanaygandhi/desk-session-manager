@@ -441,23 +441,32 @@ export function RateCardsTab({
                 <div className="space-y-2">
                   <Label>Applicable to</Label>
                   <div className="flex flex-wrap gap-4">
-                    {DEVICE_TYPES.map((t) => (
-                      <label key={t} className="flex items-center gap-2 text-sm">
-                        <Checkbox
-                          checked={editing.applicableTo.includes(t)}
-                          onCheckedChange={(v) =>
-                            setEditing({
-                              ...editing,
-                              applicableTo: v
-                                ? [...editing.applicableTo, t]
-                                : editing.applicableTo.filter((x) => x !== t),
-                            })
-                          }
-                        />
-                        {t}
-                      </label>
-                    ))}
+                    {deviceTypeNames.length === 0 && (
+                      <p className="text-xs text-muted-foreground">
+                        No station types yet — add one in the Stations tab.
+                      </p>
+                    )}
+                    {deviceTypeNames.map((name) => {
+                      const t = name as SettingsDeviceType;
+                      return (
+                        <label key={name} className="flex items-center gap-2 text-sm">
+                          <Checkbox
+                            checked={editing.applicableTo.includes(t)}
+                            onCheckedChange={(v) =>
+                              setEditing({
+                                ...editing,
+                                applicableTo: v
+                                  ? [...editing.applicableTo, t]
+                                  : editing.applicableTo.filter((x) => x !== t),
+                              })
+                            }
+                          />
+                          {name}
+                        </label>
+                      );
+                    })}
                   </div>
+
                 </div>
 
                 <div className="flex items-center justify-between rounded-lg border border-border p-3">
