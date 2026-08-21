@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ComponentType } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ComponentType } from "react";
 import {
   Gamepad2,
   Monitor,
