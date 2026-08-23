@@ -7512,7 +7512,7 @@ function SessionHistoryView({
                               variant="ghost"
                               className="h-7 w-7 shrink-0"
                               aria-label={`View receipt for ${e.stationName}`}
-                              onClick={() => void openReceiptFor(e)}
+                              onClick={() => openReceiptFor(e)}
                             >
                               <Receipt className="h-4 w-4" />
                             </Button>
