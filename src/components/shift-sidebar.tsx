@@ -483,6 +483,7 @@ function ShiftTab({
   loading = false,
   error = null,
   busy = false,
+  nowTs = Date.now(),
   onRetry,
   onStartShift,
   onRequestEnd,
@@ -493,6 +494,7 @@ function ShiftTab({
   loading?: boolean;
   error?: string | null;
   busy?: boolean;
+  nowTs?: number;
   onRetry?: () => void;
   onStartShift: () => void;
   onRequestEnd: () => void;
