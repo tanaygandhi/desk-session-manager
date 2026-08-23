@@ -577,6 +577,7 @@ function ShiftTab({
   }
 
   const avg = shift.sessions ? Math.round(shift.totalMinutes / shift.sessions) : 0;
+  const elapsed = Math.max(0, Math.round((nowTs - shift.startedAt) / 60000));
 
   return (
     <div className="space-y-4">
@@ -590,6 +591,7 @@ function ShiftTab({
       <p className="-mt-2 text-xs text-muted-foreground">On duty: {shift.staffName}</p>
 
       <div className="grid grid-cols-2 gap-2">
+        <StatTile icon={Clock} label="Duration" value={fmtMins(elapsed)} />
         <StatTile icon={Users} label="Sessions" value={String(shift.sessions)} />
         <StatTile icon={IndianRupee} label="Revenue" value={`₹${shift.revenue}`} />
         <StatTile icon={Timer} label="Avg duration" value={fmtMins(avg)} />
