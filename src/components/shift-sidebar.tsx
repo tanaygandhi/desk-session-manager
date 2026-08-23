@@ -209,15 +209,105 @@ export function ShiftSidebar({
   bookings: Booking[];
   onAddBooking: (b: Booking) => void;
 }) {
+  const { user, profile } = useAuth();
   const [tab, setTab] = useState<"shift" | "bookings">("shift");
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [summary, setSummary] = useState<ShiftSummary | null>(null);
   const [addOpen, setAddOpen] = useState(false);
+  const [dbShift, setDbShift] = useState<DbShift | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [endNotes, setEndNotes] = useState("");
 
-  const handleEnd = () => {
-    if (shift) setSummary({ ...shift, endedAt: Date.now() });
-    setConfirmEnd(false);
-    onEndShift();
+  const staffName =
+    profile?.display_name || (user?.user_metadata as { full_name?: string })?.full_name ||
+    user?.email || "Staff";
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setDbShift(await fetchActiveShift());
+    } catch (err) {
+      console.error("[Supabase] Active shift lookup failed:", err);
+      setError((err as Error)?.message || "Could not load the current shift");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (open) void load();
+  }, [open, load]);
+
+  useEffect(() => {
+    if (!dbShift?.id) return;
+    return subscribeShift(dbShift.id, (row) => setDbShift(row));
+  }, [dbShift?.id]);
+
+  const liveShift: ShiftState | null = dbShift
+    ? {
+        startedAt: new Date(dbShift.started_at).getTime(),
+        staffName: dbShift.staff_name || staffName,
+        sessions: Number(dbShift.total_sessions ?? 0),
+        revenue: Number(dbShift.total_revenue ?? 0) + Number(dbShift.total_fnb_revenue ?? 0),
+        totalMinutes:
+          Number(dbShift.avg_session_duration_min ?? 0) * Number(dbShift.total_sessions ?? 0),
+        peakOccupancy: Number(dbShift.peak_occupancy ?? 0),
+        cash: Number(dbShift.cash_collected ?? 0),
+        upi: Number(dbShift.upi_collected ?? 0),
+        card: Number(dbShift.card_collected ?? 0),
+      }
+    : null;
+
+  const handleStart = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await startShiftRpc(staffName);
+      await load();
+      setSummary(null);
+      onStartShift();
+      toast.success("Shift started");
+    } catch (err) {
+      console.error("[Supabase] start_shift failed:", err);
+      toast.error((err as Error)?.message || "Could not start the shift");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleEnd = async () => {
+    if (!dbShift || busy) return;
+    setBusy(true);
+    try {
+      const payload: ShiftSummaryPayload = await endShiftRpc(dbShift.id, endNotes.trim() || null);
+      setSummary({
+        startedAt: new Date(payload.started_at).getTime(),
+        endedAt: new Date(payload.ended_at).getTime(),
+        staffName: payload.staff_name || staffName,
+        sessions: Number(payload.total_sessions ?? 0),
+        revenue: Number(payload.total_revenue ?? 0) + Number(payload.total_fnb_revenue ?? 0),
+        totalMinutes:
+          Number(payload.avg_session_duration_min ?? 0) * Number(payload.total_sessions ?? 0),
+        peakOccupancy: Number(payload.peak_occupancy ?? 0),
+        cash: Number(payload.cash_collected ?? 0),
+        upi: Number(payload.upi_collected ?? 0),
+        card: Number(payload.card_collected ?? 0),
+      });
+      setDbShift(null);
+      setEndNotes("");
+      setConfirmEnd(false);
+      onEndShift();
+      toast.success("Shift ended");
+    } catch (err) {
+      console.error("[Supabase] end_shift failed:", err);
+      toast.error((err as Error)?.message || "Could not end the shift");
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
