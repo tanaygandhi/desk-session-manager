@@ -134,6 +134,8 @@ export interface CafeProfile {
   currency: string;
   taxRate: number;
   taxLabel: string;
+  /** Extra minutes after a billing block before the next block is charged. */
+  gracePeriodMinutes: number;
   contactPhone: string;
   contactEmail: string;
   address: string;
@@ -163,6 +165,7 @@ export const DEFAULT_CAFE_PROFILE: CafeProfile = {
   currency: "₹",
   taxRate: 18,
   taxLabel: "GST",
+  gracePeriodMinutes: 3,
   contactPhone: "",
   contactEmail: "",
   address: "",
@@ -1480,6 +1483,27 @@ export function BusinessProfileTab({
               value={profile.taxLabel}
               onChange={(e) => set("taxLabel", e.target.value)}
               placeholder="GST"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <FieldLabel
+              htmlFor="bp-grace"
+              tip="Extra time after a billing block ends before the customer is charged for the next block. E.g. with a 3-minute grace period, a 60-minute session that runs to 62 minutes is still billed as one hour; at 63 minutes and 1 second it rolls to the next block."
+            >
+              Billing grace period (min)
+            </FieldLabel>
+            <Input
+              id="bp-grace"
+              type="number"
+              min={0}
+              max={30}
+              value={profile.gracePeriodMinutes}
+              onChange={(e) =>
+                set(
+                  "gracePeriodMinutes",
+                  Math.max(0, Math.min(30, Math.round(Number(e.target.value) || 0))),
+                )
+              }
             />
           </div>
         </div>
