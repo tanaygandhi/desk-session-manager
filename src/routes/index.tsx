@@ -874,24 +874,6 @@ const RIG_PRICE: Record<string, number> = {
   "Rig 2 hr": 500,
 };
 
-type MenuCategory = "Beverages" | "Snacks" | "Combos";
-
-const FNB_MENU: { name: string; unit: number; stock: number; category: MenuCategory }[] = [
-  { name: "Cold Coffee", unit: 80, stock: 12, category: "Beverages" },
-  { name: "Iced Tea", unit: 90, stock: 8, category: "Beverages" },
-  { name: "Masala Chai", unit: 30, stock: 20, category: "Beverages" },
-  { name: "Coke", unit: 40, stock: 6, category: "Beverages" },
-  { name: "Red Bull", unit: 120, stock: 10, category: "Beverages" },
-  { name: "Water Bottle", unit: 20, stock: 24, category: "Beverages" },
-  { name: "Maggi", unit: 50, stock: 5, category: "Snacks" },
-  { name: "Veg Sandwich", unit: 90, stock: 3, category: "Snacks" },
-  { name: "French Fries", unit: 120, stock: 0, category: "Snacks" },
-  { name: "Chips & Dip", unit: 60, stock: 8, category: "Snacks" },
-  { name: "Garlic Bread", unit: 80, stock: 4, category: "Snacks" },
-  { name: "Gamer Combo", unit: 150, stock: 10, category: "Combos" },
-  { name: "Snack Pack", unit: 100, stock: 6, category: "Combos" },
-];
-
 function menuStock(name: string): number {
   return FNB_MENU.find((m) => m.name === name)?.stock ?? Infinity;
 }
