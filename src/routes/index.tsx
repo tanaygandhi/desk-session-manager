@@ -1542,7 +1542,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     toast.success("Session ended", { description: `${stationName} is now available.` });
   };
 
-  const handleBill = (
+  const handleBill = async (
     stationId: string,
     stationName: string,
     amount: number,
@@ -1551,6 +1551,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   ) => {
     const m = method.toLowerCase();
     const billed = stations.find((s) => s.id === stationId);
+    const sessionId = sessionIds.current[stationId] ?? stationId;
     track("session_billed", {
       station_id: stationId,
       device_type: billed?.type,
@@ -1563,11 +1564,25 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       points_earned: meta?.pointsEarned ?? 0,
       points_redeemed: meta?.pointsRedeemed ?? 0,
     });
-    remoteStop(
-      stationId,
-      m === "cash" || m === "upi" || m === "card" || m === "free" ? (m as any) : "other",
-      amount,
-    );
+
+    // AWAIT the session stop -- must complete before invoice generation,
+    // since generate_invoice_from_session requires status = 'completed'.
+    try {
+      await stopSession({
+        session_id: sessionId,
+        payment_method:
+          m === "cash" || m === "upi" || m === "card" || m === "free" ? (m as any) : "other",
+        discount_amount: 0,
+      });
+    } catch (err) {
+      console.error("[Supabase] Session stop failed:", err);
+      toast.error("Could not stop session. Please try again.");
+      return; // Don't proceed to invoice if stop failed.
+    }
+
+    // Clean up local state only after the session is confirmed stopped.
+    delete sessionIds.current[stationId];
+    void refetchStations();
     logSession(billed, amount, method);
 
     // Loyalty: redeem first, then award earned points for this visit.
@@ -1594,7 +1609,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         );
       }
       if (earned > 0) {
-        awardPoints(cust.id, earned, "session", sessionIds.current[stationId]).catch((err) =>
+        awardPoints(cust.id, earned, "session", sessionId).catch((err) =>
           console.warn("[Supabase] Award points failed:", err?.message),
         );
       }
@@ -1614,9 +1629,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
           : `${stationName} is now available.`,
     });
 
-
-    // Invoice generation is additive: billing already completed above.
-    const sessionId = sessionIds.current[stationId] ?? stationId;
+    // NOW generate the invoice -- session is guaranteed completed.
     const shape = buildLocalInvoice(
       billed,
       amount,
