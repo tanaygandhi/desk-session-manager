@@ -158,6 +158,11 @@ import { runWelcomeSequence, shouldShowWelcome } from "@/features/welcome/welcom
 import { BookingsView } from "@/features/bookings/bookings-view";
 import { provisionTenant } from "@/features/onboarding/provision";
 import {
+  EmptyStationsState,
+  StationSetupStep,
+} from "@/features/onboarding/station-setup";
+
+import {
   loginWithPin,
   PIN_MAX_ATTEMPTS,
   PIN_LOCKOUT_SECONDS,
@@ -1758,12 +1763,18 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       )}
 
       {booted && !stationsError && filtered.length === 0 && (
-        <div className="mt-12 text-center text-sm text-muted-foreground">
-          {stations.length === 0
-            ? "No stations yet. Add stations in Settings to get started."
-            : "No stations match this filter."}
-        </div>
+        stations.length === 0 ? (
+          <EmptyStationsState
+            onRefresh={() => refetchStations()}
+            onGoToSettings={() => setActiveNav("settings")}
+          />
+        ) : (
+          <div className="mt-12 text-center text-sm text-muted-foreground">
+            No stations match this filter.
+          </div>
+        )
       )}
+
     </>
   );
 
@@ -6121,8 +6132,10 @@ const WIZ_STEPS = [
   { n: 1, label: "You" },
   { n: 2, label: "Business" },
   { n: 3, label: "Customize" },
-  { n: 4, label: "Done" },
+  { n: 4, label: "Stations" },
+  { n: 5, label: "Done" },
 ];
+
 
 function slugify(value: string): string {
   return value
@@ -6579,8 +6592,12 @@ function OnboardingWizard({ onDone }: { onDone: () => void }) {
             </div>
           )}
 
-          {/* Step 4 — Summary */}
-          {step === 4 && (
+          {/* Step 4 — Your Stations */}
+          {step === 4 && <StationSetupStep onContinue={() => setStep(5)} />}
+
+          {/* Step 5 — Summary */}
+          {step === 5 && (
+
             <div className="text-center">
               <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-emerald-500/15 text-emerald-500 animate-scale-in">
                 <Check className="h-8 w-8" strokeWidth={3} />
