@@ -2081,8 +2081,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                 handleEnd(selected.id, selected.name);
                 setSelected(null);
               }}
-              onBill={(amount, method, meta) => {
-                handleBill(selected.id, selected.name, amount, method, meta);
+              onBill={async (amount, method, meta) => {
+                await handleBill(selected.id, selected.name, amount, method, meta);
                 setSelected(null);
               }}
             />
