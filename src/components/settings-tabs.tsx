@@ -5,7 +5,7 @@ import {
   ListSkeleton,
   RefreshingBadge,
 } from "@/components/settings-skeletons";
-import { Pencil, Trash2, Plus, Eye, EyeOff, KeyRound } from "lucide-react";
+import { Pencil, Trash2, Plus, Eye, EyeOff, KeyRound, Info } from "lucide-react";
 import { toast } from "sonner";
 import * as api from "@/features/settings/api";
 import { track } from "@/lib/posthog";
@@ -59,6 +59,38 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+
+/** Label with a short tooltip explaining the practical effect of the field. */
+export function FieldLabel({
+  htmlFor,
+  tip,
+  children,
+}: {
+  htmlFor?: string;
+  tip: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-center gap-1.5">
+      <Label htmlFor={htmlFor}>{children}</Label>
+      <TooltipProvider delayDuration={200}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label="What does this do?"
+              className="text-muted-foreground/70 transition-colors hover:text-foreground"
+            >
+              <Info className="h-3.5 w-3.5" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent className="max-w-[260px] text-xs leading-relaxed">{tip}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+    </div>
+  );
+}
 
 /* ---------------------------------------------------------------- types */
 
@@ -401,7 +433,7 @@ export function RateCardsTab({
 
               <div className="space-y-4 py-2">
                 <div className="space-y-1.5">
-                  <Label htmlFor="rc-label">Label</Label>
+                  <FieldLabel htmlFor="rc-label" tip={"Shown to staff when picking a rate at session start, and printed on the invoice line."}>Label</FieldLabel>
                   <Input
                     id="rc-label"
                     value={editing.label}
@@ -411,7 +443,7 @@ export function RateCardsTab({
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="rc-desc">Description</Label>
+                  <FieldLabel htmlFor="rc-desc" tip={"Internal note to help staff pick the right rate. Not printed on invoices."}>Description</FieldLabel>
                   <Input
                     id="rc-desc"
                     value={editing.description}
@@ -422,7 +454,7 @@ export function RateCardsTab({
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
-                    <Label htmlFor="rc-price">Price ({currency})</Label>
+                    <FieldLabel htmlFor="rc-price" tip={"Amount charged per unit below. Editing it changes live running totals for sessions already in progress."}>Price ({currency})</FieldLabel>
                     <Input
                       id="rc-price"
                       type="number"
@@ -434,7 +466,7 @@ export function RateCardsTab({
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label>Unit</Label>
+                    <FieldLabel tip={"How the price repeats: per hour or per 30 min bills in blocks, fixed charges once regardless of duration."}>Unit</FieldLabel>
                     <Select
                       value={editing.unit}
                       onValueChange={(v) => setEditing({ ...editing, unit: v })}
@@ -454,7 +486,7 @@ export function RateCardsTab({
                 </div>
 
                 <div className="space-y-2">
-                  <Label>Applicable to</Label>
+                  <FieldLabel tip={"Limits which device types can be billed with this rate at session start."}>Applicable to</FieldLabel>
                   <div className="flex flex-wrap gap-4">
                     {deviceTypeNames.length === 0 && (
                       <p className="text-xs text-muted-foreground">
@@ -524,7 +556,7 @@ export function RateCardsTab({
                     </div>
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div className="space-y-1.5">
-                        <Label htmlFor="hh-start">Start hour</Label>
+                        <FieldLabel htmlFor="hh-start" tip={"Hour of day this happy-hour rate starts applying."}>Start hour</FieldLabel>
                         <Input
                           id="hh-start"
                           type="number"
@@ -537,7 +569,7 @@ export function RateCardsTab({
                         />
                       </div>
                       <div className="space-y-1.5">
-                        <Label htmlFor="hh-end">End hour</Label>
+                        <FieldLabel htmlFor="hh-end" tip={"Hour of day this happy-hour rate stops applying."}>End hour</FieldLabel>
                         <Input
                           id="hh-end"
                           type="number"
@@ -866,7 +898,7 @@ export function StationsSettingsTab({
                 </DialogHeader>
                 <div className="space-y-4 py-2">
                   <div className="space-y-1.5">
-                    <Label htmlFor="st-name">Name</Label>
+                    <FieldLabel htmlFor="st-name" tip={"The name staff see on the station card and on invoices."}>Name</FieldLabel>
                     <Input
                       id="st-name"
                       value={editing.name}
@@ -875,7 +907,7 @@ export function StationsSettingsTab({
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label>Type</Label>
+                    <FieldLabel tip={"Device type drives the card colour, filters, and which rate cards can be used here."}>Type</FieldLabel>
                     <Select
                       value={editing.typeId ?? ""}
                       onValueChange={(v) => {
@@ -930,7 +962,7 @@ export function StationsSettingsTab({
               <DialogTitle>New station type</DialogTitle>
             </DialogHeader>
             <div className="space-y-1.5 py-2">
-              <Label htmlFor="new-type">Type name</Label>
+              <FieldLabel htmlFor="new-type" tip={"Creates a new device category (e.g. Chair, Booth) you can assign to stations."}>Type name</FieldLabel>
               <Input
                 id="new-type"
                 value={newTypeName}
@@ -1241,7 +1273,7 @@ export function StaffTab({
 
               <div className="space-y-4 py-2">
                 <div className="space-y-1.5">
-                  <Label htmlFor="sf-name">Name</Label>
+                  <FieldLabel htmlFor="sf-name" tip={"Name shown in shift logs and on sessions this staff member handles."}>Name</FieldLabel>
                   <Input
                     id="sf-name"
                     value={editing.name}
@@ -1252,7 +1284,7 @@ export function StaffTab({
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label>Role</Label>
+                  <FieldLabel tip={"Controls what this person can access — settings, billing, or sessions only."}>Role</FieldLabel>
                   <Select
                     value={editing.role}
                     onValueChange={(v) => setEditing({ ...editing, role: v as StaffMember["role"] })}
@@ -1270,9 +1302,9 @@ export function StaffTab({
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="sf-phone">
+                  <FieldLabel htmlFor="sf-phone" tip={"Used for contacting staff; never shown to customers."}>
                     Phone <span className="text-muted-foreground">(optional)</span>
-                  </Label>
+                  </FieldLabel>
                   <Input
                     id="sf-phone"
                     value={editing.phone ?? ""}
@@ -1391,7 +1423,7 @@ export function BusinessProfileTab({
       <Section title="Business Info">
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label htmlFor="bp-name">Business name</Label>
+            <FieldLabel htmlFor="bp-name" tip={"Appears in the top nav and as the header on every invoice."}>Business name</FieldLabel>
             <Input
               id="bp-name"
               value={profile.businessName}
@@ -1399,11 +1431,11 @@ export function BusinessProfileTab({
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="bp-city">City</Label>
+            <FieldLabel htmlFor="bp-city" tip={"Used on invoices and in reporting."}>City</FieldLabel>
             <Input id="bp-city" value={profile.city} onChange={(e) => set("city", e.target.value)} />
           </div>
           <div className="space-y-1.5 sm:col-span-2">
-            <Label>Business type</Label>
+            <FieldLabel tip={"Tailors default wording and billing modes (time-based vs service-based) for your business."}>Business type</FieldLabel>
             <Select value={profile.businessType} onValueChange={(v) => set("businessType", v)}>
               <SelectTrigger>
                 <SelectValue />
@@ -1423,7 +1455,7 @@ export function BusinessProfileTab({
       <Section title="Tax & Currency">
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="space-y-1.5">
-            <Label htmlFor="bp-cur">Currency symbol</Label>
+            <FieldLabel htmlFor="bp-cur" tip={"Symbol prefixed to every price across the dashboard and invoices."}>Currency symbol</FieldLabel>
             <Input
               id="bp-cur"
               value={profile.currency}
@@ -1431,7 +1463,7 @@ export function BusinessProfileTab({
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="bp-tax">Tax rate (%)</Label>
+            <FieldLabel htmlFor="bp-tax" tip={"Percentage added on top of the bill at payment time and shown as a tax line on invoices."}>Tax rate (%)</FieldLabel>
             <Input
               id="bp-tax"
               type="number"
@@ -1442,7 +1474,7 @@ export function BusinessProfileTab({
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="bp-taxlabel">Tax label</Label>
+            <FieldLabel htmlFor="bp-taxlabel" tip={"What the tax line is called on invoices, e.g. GST or VAT."}>Tax label</FieldLabel>
             <Input
               id="bp-taxlabel"
               value={profile.taxLabel}
@@ -1456,7 +1488,7 @@ export function BusinessProfileTab({
       <Section title="Contact">
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label htmlFor="bp-phone">Phone</Label>
+            <FieldLabel htmlFor="bp-phone" tip={"Contact number printed on customer invoices."}>Phone</FieldLabel>
             <Input
               id="bp-phone"
               value={profile.contactPhone}
@@ -1465,7 +1497,7 @@ export function BusinessProfileTab({
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="bp-email">Email</Label>
+            <FieldLabel htmlFor="bp-email" tip={"Contact email printed on customer invoices."}>Email</FieldLabel>
             <Input
               id="bp-email"
               type="email"
@@ -1474,7 +1506,7 @@ export function BusinessProfileTab({
             />
           </div>
           <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor="bp-address">Address</Label>
+            <FieldLabel htmlFor="bp-address" tip={"Full address printed on customer invoices."}>Address</FieldLabel>
             <Textarea
               id="bp-address"
               rows={3}
@@ -1488,7 +1520,7 @@ export function BusinessProfileTab({
       <Section title="Operating Hours">
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label htmlFor="bp-open">Open time</Label>
+            <FieldLabel htmlFor="bp-open" tip={"Start of your business day; used for reporting and happy-hour windows."}>Open time</FieldLabel>
             <Input
               id="bp-open"
               type="time"
@@ -1497,7 +1529,7 @@ export function BusinessProfileTab({
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="bp-close">Close time</Label>
+            <FieldLabel htmlFor="bp-close" tip={"End of your business day; used for reporting and daily session grouping."}>Close time</FieldLabel>
             <Input
               id="bp-close"
               type="time"
@@ -1527,7 +1559,7 @@ export function BusinessProfileTab({
           <div className="mt-4 space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="bp-hh-start">Start time</Label>
+                <FieldLabel htmlFor="bp-hh-start" tip={"Time of day happy-hour pricing becomes selectable for new sessions."}>Start time</FieldLabel>
                 <Input
                   id="bp-hh-start"
                   type="time"
@@ -1536,7 +1568,7 @@ export function BusinessProfileTab({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="bp-hh-end">End time</Label>
+                <FieldLabel htmlFor="bp-hh-end" tip={"Time of day happy-hour pricing stops being offered for new sessions."}>End time</FieldLabel>
                 <Input
                   id="bp-hh-end"
                   type="time"
