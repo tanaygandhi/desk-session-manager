@@ -158,6 +158,11 @@ import { runWelcomeSequence, shouldShowWelcome } from "@/features/welcome/welcom
 import { BookingsView } from "@/features/bookings/bookings-view";
 import { provisionTenant } from "@/features/onboarding/provision";
 import {
+  EmptyStationsState,
+  StationSetupStep,
+} from "@/features/onboarding/station-setup";
+
+import {
   loginWithPin,
   PIN_MAX_ATTEMPTS,
   PIN_LOCKOUT_SECONDS,
