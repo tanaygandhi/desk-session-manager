@@ -480,16 +480,50 @@ function PaymentBar({ cash, upi, card }: { cash: number; upi: number; card: numb
 function ShiftTab({
   shift,
   summary,
+  loading = false,
+  error = null,
+  busy = false,
+  onRetry,
   onStartShift,
   onRequestEnd,
   onDismissSummary,
 }: {
   shift: ShiftState | null;
   summary: ShiftSummary | null;
+  loading?: boolean;
+  error?: string | null;
+  busy?: boolean;
+  onRetry?: () => void;
   onStartShift: () => void;
   onRequestEnd: () => void;
   onDismissSummary: () => void;
 }) {
+  if (loading) {
+    return (
+      <div className="space-y-3">
+        <div className="h-5 w-40 animate-pulse rounded bg-muted" />
+        <div className="grid grid-cols-2 gap-2">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="h-16 animate-pulse rounded-xl bg-muted" />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="flex flex-col items-center justify-center py-16 text-center">
+        <WifiOff className="h-8 w-8 text-muted-foreground/50" />
+        <p className="mt-3 text-sm font-medium">{error}</p>
+        <Button variant="outline" className="mt-4" onClick={onRetry}>
+          <RefreshCw className="mr-2 h-4 w-4" />
+          Retry
+        </Button>
+      </div>
+    );
+  }
+
   if (!shift) {
     return (
       <div className="space-y-4">
