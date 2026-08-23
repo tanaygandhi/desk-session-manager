@@ -7288,23 +7288,22 @@ function InvoicesView({ onOpen }: { onOpen: (invoice: InvoiceRecord) => void }) 
 function SessionHistoryView({
   log,
   onOpenInvoice,
+  onOpenInvoiceAsync,
 }: {
   log: SessionLogEntry[];
   onOpenInvoice: (invoice: InvoiceRecord) => void;
+  onOpenInvoiceAsync: (loader: () => Promise<InvoiceRecord | null>) => void;
 }) {
   const [query, setQuery] = useState("");
   const [stationFilter, setStationFilter] = useState("all");
   const [paymentFilter, setPaymentFilter] = useState("all");
   const [receiptFilter, setReceiptFilter] = useState("all");
 
-  const openReceiptFor = async (entry: SessionLogEntry) => {
+  const openReceiptFor = (entry: SessionLogEntry) => {
     if (!entry.sessionId) return;
-    try {
-      const summary = await fetchInvoiceForSession(entry.sessionId);
-      if (!summary) {
-        toast.error("No invoice was generated for this session");
-        return;
-      }
+    onOpenInvoiceAsync(async () => {
+      const summary = await fetchInvoiceForSession(entry.sessionId!);
+      if (!summary) return null;
       const detail = await fetchInvoiceDetail(summary.id);
       const fallback: InvoiceRecord = {
         id: summary.id,
@@ -7322,11 +7321,8 @@ function SessionHistoryView({
         payment_method: entry.paymentMethod,
         status: (summary.status as InvoiceStatus) ?? "issued",
       };
-      onOpenInvoice(normalizeInvoice(detail, fallback));
-    } catch (err) {
-      console.error("[Supabase] Invoice lookup failed:", err);
-      toast.error((err as Error)?.message || "Could not load the receipt");
-    }
+      return normalizeInvoice(detail, fallback);
+    });
   };
 
   const stationOptions = useMemo(
