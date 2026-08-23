@@ -332,6 +332,8 @@ const PLACEHOLDER_TITLES: Record<Exclude<NavKey, "stations" | "settings" | "rewa
 
 interface SessionLogEntry {
   id: string;
+  /** Supabase session uuid, when the session was persisted. */
+  sessionId?: string;
   stationName: string;
   deviceType: DeviceType;
   customer: string;
