@@ -2961,7 +2961,12 @@ function FnbQuickSalePanel({
           </div>
         )}
 
-        <Button className="mt-6 w-full" size="lg" onClick={confirm} disabled={cartLines.length === 0}>
+        <Button
+          className="mt-6 w-full"
+          size="lg"
+          onClick={() => void confirm()}
+          disabled={cartLines.length === 0 || busy}
+        >
           {attachedStation ? "Add to session" : `Confirm — ₹${cartTotal}`}
         </Button>
       </div>
