@@ -929,17 +929,42 @@ function rateCardFor(label: string | undefined, rateCards: RateCard[] = []): Rat
 }
 
 /**
- * Per-unit price actually charged: the session's snapshotted `rate_price` first,
- * else the tenant's live rate card for that label. Never a hardcoded constant.
+ * Per-unit price for a billing label. The tenant's *live* rate card wins so that
+ * edits made in Settings while a session is running immediately flow into live
+ * totals and receipts; the session's snapshotted `rate_price` is only a fallback
+ * for labels that no longer exist as a rate card. Never a hardcoded constant.
  */
+function resolvePriceInfo(
+  label: string | undefined,
+  ratePrice: number | undefined,
+  rateCards: RateCard[] = [],
+): { price: number | null; source: "live" | "snapshot" | "none" } {
+  const card = rateCardFor(label, rateCards);
+  if (card && Number.isFinite(card.pricePerUnit) && card.pricePerUnit > 0) {
+    return { price: card.pricePerUnit, source: "live" };
+  }
+  if (typeof ratePrice === "number" && Number.isFinite(ratePrice) && ratePrice > 0) {
+    return { price: ratePrice, source: "snapshot" };
+  }
+  return { price: null, source: "none" };
+}
+
 function resolveUnitPrice(
   label: string | undefined,
   ratePrice: number | undefined,
   rateCards: RateCard[] = [],
 ): number | null {
-  if (typeof ratePrice === "number" && Number.isFinite(ratePrice) && ratePrice > 0) return ratePrice;
-  const card = rateCardFor(label, rateCards);
-  return card && Number.isFinite(card.pricePerUnit) ? card.pricePerUnit : null;
+  return resolvePriceInfo(label, ratePrice, rateCards).price;
+}
+
+/** True when the session row has no usable `rate_price` and pricing is derived live. */
+function isRateRecalculated(station: Station, rateCards: RateCard[] = []): boolean {
+  if (!station.billing) return false;
+  const hasSnapshot =
+    typeof station.ratePrice === "number" &&
+    Number.isFinite(station.ratePrice) &&
+    station.ratePrice > 0;
+  return !hasSnapshot && resolvePriceInfo(station.billing, undefined, rateCards).price != null;
 }
 
 /** Block size in minutes, or null when the rate is a flat/fixed charge (rig slots). */
@@ -975,6 +1000,35 @@ function stationTimeCharge(station: Station, now: number, rateCards: RateCard[] 
   const start = station.startedAt ? effectiveStart(station, now) : undefined;
   return calcCharge(station.billing, start, now, { ratePrice: station.ratePrice, rateCards });
 }
+
+/**
+ * When the next billing block starts for an occupied station.
+ * Returns null for flat/slot rates or when there is no usable price.
+ */
+function nextBlockInfo(
+  station: Station,
+  now: number,
+  rateCards: RateCard[] = [],
+): { block: number; at: number; secondsLeft: number } | null {
+  if (!station.billing || !station.startedAt) return null;
+  const price = resolveUnitPrice(station.billing, station.ratePrice, rateCards);
+  if (price == null) return null;
+  const block = blockMinutesFor(station.billing, rateCardFor(station.billing, rateCards)?.unit);
+  if (block == null) return null;
+  const start = effectiveStart(station, now);
+  const elapsedMs = Math.max(0, now - start);
+  const blockMs = block * 60000;
+  const blocksUsed = Math.max(1, Math.ceil(elapsedMs / blockMs));
+  const at = start + blocksUsed * blockMs;
+  return { block, at, secondsLeft: Math.max(0, Math.round((at - now) / 1000)) };
+}
+
+function formatCountdown(totalSeconds: number): string {
+  const m = Math.floor(totalSeconds / 60);
+  const s = totalSeconds % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
 
 function fnbTotal(items?: FnbItem[]): number {
   return (items ?? []).reduce((sum, i) => sum + i.price, 0);
