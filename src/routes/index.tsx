@@ -4423,10 +4423,56 @@ function StartSessionForm({
             onChange={(e) => {
               setName(e.target.value);
               if (errors.name) setErrors((p) => ({ ...p, name: undefined }));
+              setSelectedCustomerId(null);
+              setFoundCustomer(null);
+              handleCustomerSearch(e.target.value, "name");
+            }}
+            onBlur={() => {
+              setTimeout(() => setShowCustomerDropdown(false), 150);
             }}
             placeholder="e.g. Rahul M"
             autoFocus
           />
+          {searchLoading && searchField === "name" && (
+            <p className="text-xs text-muted-foreground">Searching…</p>
+          )}
+          {showCustomerDropdown && searchField === "name" && (
+            <ul className="z-50 mt-1 max-h-64 overflow-auto rounded-lg border border-border bg-white shadow-lg dark:bg-zinc-900">
+              {customerResults.map((row: any) => (
+                <li key={row.id}>
+                  <button
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      selectCustomer(row);
+                    }}
+                    className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-muted"
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium">
+                        {row.customer_name_enc}
+                      </span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {row.customer_phone_enc ?? "—"}
+                      </span>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-1.5">
+                      {row.membership_plan_name && (
+                        <Badge className="rounded-full border-transparent bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
+                          {row.membership_plan_name}
+                        </Badge>
+                      )}
+                      {typeof row.loyalty_points === "number" && (
+                        <span className="text-[11px] text-muted-foreground">
+                          ⭐ {row.loyalty_points} pts
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           {errors.name && (
             <p className="text-xs text-destructive">{errors.name}</p>
           )}
