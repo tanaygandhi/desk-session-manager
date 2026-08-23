@@ -61,6 +61,8 @@ import {
   Share2,
   FileText,
   AlertCircle,
+  AlertTriangle,
+  Timer,
   Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -929,17 +931,42 @@ function rateCardFor(label: string | undefined, rateCards: RateCard[] = []): Rat
 }
 
 /**
- * Per-unit price actually charged: the session's snapshotted `rate_price` first,
- * else the tenant's live rate card for that label. Never a hardcoded constant.
+ * Per-unit price for a billing label. The tenant's *live* rate card wins so that
+ * edits made in Settings while a session is running immediately flow into live
+ * totals and receipts; the session's snapshotted `rate_price` is only a fallback
+ * for labels that no longer exist as a rate card. Never a hardcoded constant.
  */
+function resolvePriceInfo(
+  label: string | undefined,
+  ratePrice: number | undefined,
+  rateCards: RateCard[] = [],
+): { price: number | null; source: "live" | "snapshot" | "none" } {
+  const card = rateCardFor(label, rateCards);
+  if (card && Number.isFinite(card.pricePerUnit) && card.pricePerUnit > 0) {
+    return { price: card.pricePerUnit, source: "live" };
+  }
+  if (typeof ratePrice === "number" && Number.isFinite(ratePrice) && ratePrice > 0) {
+    return { price: ratePrice, source: "snapshot" };
+  }
+  return { price: null, source: "none" };
+}
+
 function resolveUnitPrice(
   label: string | undefined,
   ratePrice: number | undefined,
   rateCards: RateCard[] = [],
 ): number | null {
-  if (typeof ratePrice === "number" && Number.isFinite(ratePrice) && ratePrice > 0) return ratePrice;
-  const card = rateCardFor(label, rateCards);
-  return card && Number.isFinite(card.pricePerUnit) ? card.pricePerUnit : null;
+  return resolvePriceInfo(label, ratePrice, rateCards).price;
+}
+
+/** True when the session row has no usable `rate_price` and pricing is derived live. */
+function isRateRecalculated(station: Station, rateCards: RateCard[] = []): boolean {
+  if (!station.billing) return false;
+  const hasSnapshot =
+    typeof station.ratePrice === "number" &&
+    Number.isFinite(station.ratePrice) &&
+    station.ratePrice > 0;
+  return !hasSnapshot && resolvePriceInfo(station.billing, undefined, rateCards).price != null;
 }
 
 /** Block size in minutes, or null when the rate is a flat/fixed charge (rig slots). */
@@ -975,6 +1002,35 @@ function stationTimeCharge(station: Station, now: number, rateCards: RateCard[] 
   const start = station.startedAt ? effectiveStart(station, now) : undefined;
   return calcCharge(station.billing, start, now, { ratePrice: station.ratePrice, rateCards });
 }
+
+/**
+ * When the next billing block starts for an occupied station.
+ * Returns null for flat/slot rates or when there is no usable price.
+ */
+function nextBlockInfo(
+  station: Station,
+  now: number,
+  rateCards: RateCard[] = [],
+): { block: number; at: number; secondsLeft: number } | null {
+  if (!station.billing || !station.startedAt) return null;
+  const price = resolveUnitPrice(station.billing, station.ratePrice, rateCards);
+  if (price == null) return null;
+  const block = blockMinutesFor(station.billing, rateCardFor(station.billing, rateCards)?.unit);
+  if (block == null) return null;
+  const start = effectiveStart(station, now);
+  const elapsedMs = Math.max(0, now - start);
+  const blockMs = block * 60000;
+  const blocksUsed = Math.max(1, Math.ceil(elapsedMs / blockMs));
+  const at = start + blocksUsed * blockMs;
+  return { block, at, secondsLeft: Math.max(0, Math.round((at - now) / 1000)) };
+}
+
+function formatCountdown(totalSeconds: number): string {
+  const m = Math.floor(totalSeconds / 60);
+  const s = totalSeconds % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
 
 function fnbTotal(items?: FnbItem[]): number {
   return (items ?? []).reduce((sum, i) => sum + i.price, 0);
@@ -4912,6 +4968,30 @@ function SessionDetails({
             />
           </div>
 
+          {isRateRecalculated(station, rateCards) && (
+            <div className="mb-4 flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>
+                No rate price was stored for this session — charges are recalculated from the
+                current “{station.billing}” rate card.
+              </span>
+            </div>
+          )}
+          {(() => {
+            const nb = station.isPaused ? null : nextBlockInfo(station, now, rateCards);
+            return nb ? (
+              <div className="mb-4 flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground tabular-nums">
+                <Timer className="h-3.5 w-3.5" />
+                <span>
+                  Next {nb.block}-min block starts at {formatTime(nb.at)} · in{" "}
+                  {formatCountdown(nb.secondsLeft)}
+                </span>
+              </div>
+            ) : null;
+          })()}
+
+
+
           {station.isPaused && (
             <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
               <span className="font-medium text-amber-700 dark:text-amber-300">
@@ -5773,6 +5853,9 @@ function StationCard({
   const paused = occupied && !!station.isPaused;
   const liveTotal =
     stationTimeCharge(station, now, rateCards) + fnbTotal(station.fnb);
+  const rateRecalculated = occupied && isRateRecalculated(station, rateCards);
+  const nextBlock = occupied && !paused ? nextBlockInfo(station, now, rateCards) : null;
+
 
   return (
     <Card
@@ -5865,8 +5948,24 @@ function StationCard({
             </div>
           )}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <span className="inline-flex rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-              {station.billing}
+            <span className="flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                {station.billing}
+              </span>
+              {rateRecalculated && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-900 dark:bg-amber-500/15 dark:text-amber-300">
+                      <AlertTriangle className="h-3 w-3" />
+                      Live rate
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    No price was stored on this session — billing is recalculated from the current
+                    rate card for “{station.billing}”.
+                  </TooltipContent>
+                </Tooltip>
+              )}
             </span>
             <span className="text-right">
               <span className="block text-[10px] uppercase tracking-wide text-muted-foreground">
@@ -5877,6 +5976,16 @@ function StationCard({
               </span>
             </span>
           </div>
+          {nextBlock && (
+            <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums">
+              <Timer className="h-3.5 w-3.5" />
+              <span>
+                Next {nextBlock.block}-min block at {formatTime(nextBlock.at)} · in{" "}
+                {formatCountdown(nextBlock.secondsLeft)}
+              </span>
+            </div>
+          )}
+
 
           <div className="flex items-center gap-1.5 pt-1">
             <Tooltip>
