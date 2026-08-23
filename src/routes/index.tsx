@@ -7310,14 +7310,71 @@ function SessionHistoryView({
             </Card>
           </div>
 
-          <div className="relative mb-4 w-full sm:w-72">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search customer, station, payment"
-              className="pl-9"
-            />
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <div className="relative w-full sm:w-72">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search customer, station, payment"
+                className="pl-9"
+              />
+            </div>
+
+            <Select value={stationFilter} onValueChange={setStationFilter}>
+              <SelectTrigger className="w-[150px]" aria-label="Filter by station">
+                <SelectValue placeholder="Station" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All stations</SelectItem>
+                {stationOptions.map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {s}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <Select value={paymentFilter} onValueChange={setPaymentFilter}>
+              <SelectTrigger className="w-[150px]" aria-label="Filter by payment method">
+                <SelectValue placeholder="Payment" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All payments</SelectItem>
+                {paymentOptions.map((p) => (
+                  <SelectItem key={p} value={p}>
+                    {p}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <Select value={receiptFilter} onValueChange={setReceiptFilter}>
+              <SelectTrigger className="w-[150px]" aria-label="Filter by receipt status">
+                <SelectValue placeholder="Receipt" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Any receipt</SelectItem>
+                <SelectItem value="with">Has receipt</SelectItem>
+                <SelectItem value="without">No receipt</SelectItem>
+              </SelectContent>
+            </Select>
+
+            {(query || stationFilter !== "all" || paymentFilter !== "all" ||
+              receiptFilter !== "all") && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setQuery("");
+                  setStationFilter("all");
+                  setPaymentFilter("all");
+                  setReceiptFilter("all");
+                }}
+              >
+                Clear
+              </Button>
+            )}
           </div>
 
           <Card className="overflow-hidden">
