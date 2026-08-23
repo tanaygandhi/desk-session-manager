@@ -219,6 +219,13 @@ export function ShiftSidebar({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [endNotes, setEndNotes] = useState("");
+  const [nowTs, setNowTs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!open) return;
+    const t = setInterval(() => setNowTs(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, [open]);
 
   const staffName =
     profile?.display_name || (user?.user_metadata as { full_name?: string })?.full_name ||
