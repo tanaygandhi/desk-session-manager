@@ -25,6 +25,7 @@ export interface DbActiveSession {
   status?: string | null;
   billing_mode?: string | null;
   rate_label?: string | null;
+  rate_price?: number | null;
   total_paused_seconds?: number | null;
 }
 
@@ -46,7 +47,7 @@ export async function fetchStationsWithSessions(): Promise<{
     const { data, error: sessErr } = await supabase
       .from("sessions")
       .select(
-        "id, station_id, customer_name, started_at, status, billing_mode, rate_label, total_paused_seconds",
+        "id, station_id, customer_name, started_at, status, billing_mode, rate_label, rate_price, total_paused_seconds",
       )
       .eq("status", "active");
     if (sessErr) throw sessErr;
