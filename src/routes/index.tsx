@@ -5062,6 +5062,7 @@ function AddItemsModal({
   onDone: () => void;
   sessionId: string;
 }) {
+  const { menu, loading: menuLoading, error: menuError, reload } = useFnbMenu();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<"All" | MenuCategory>("All");
   const items = station.fnb ?? [];
@@ -5073,15 +5074,15 @@ function AddItemsModal({
   };
 
   const persist = (name: string, qty: number) => {
-    try {
-      supabase
-        .rpc("add_session_order", { p_session_id: sessionId, p_item_id: name, p_quantity: qty })
-        .then(({ error }: { error: unknown }) => {
-          if (error) console.warn("[Supabase] add_session_order failed, using local state:", error);
-        });
-    } catch (err) {
-      console.warn("[Supabase] add_session_order failed, using local state:", err);
+    const itemId = menuItemId(name);
+    if (!itemId) {
+      toast.error(`${name} is missing from the menu`);
+      return;
     }
+    void addSessionOrder(sessionId, itemId, qty).catch((err: Error) => {
+      console.error("[Supabase] add_session_order failed:", err);
+      toast.error(err?.message || `Could not add ${name}`);
+    });
   };
 
   const setQty = (name: string, qty: number) => {
@@ -5100,17 +5101,21 @@ function AddItemsModal({
         items.map((i) => (i.name === name ? { ...i, qty: capped, price: unitPrice(i) * capped } : i)),
       );
     } else {
-      const unit = FNB_MENU.find((m) => m.name === name)?.unit ?? 0;
+      const unit = menu.find((m) => m.name === name)?.unit ?? 0;
       onUpdateFnb([...items, { name, qty: capped, price: unit * capped }]);
     }
     if (capped > (existing?.qty ?? 0)) persist(name, 1);
   };
 
-  const visible = FNB_MENU.filter(
+  const visible = menu.filter(
     (m) =>
       (category === "All" || m.category === category) &&
       m.name.toLowerCase().includes(query.trim().toLowerCase()),
   );
+  const modalCategories: ("All" | MenuCategory)[] = [
+    "All",
+    ...Array.from(new Set(menu.map((m) => m.category))),
+  ];
   const tabTotal = sessionFnbTotal(station);
 
   return (
