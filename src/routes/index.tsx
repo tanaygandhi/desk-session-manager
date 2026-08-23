@@ -3004,10 +3004,11 @@ function FnbQuickSalePanel({
       </div>
 
       <div className="mb-5 flex flex-wrap gap-2">
-        {FNB_CATEGORIES.map(({ key, icon: Icon }) => {
+        {categories.map((key) => {
+          const Icon = categoryIcon(key);
           const active = category === key;
           const count =
-            key === "All" ? FNB_MENU.length : FNB_MENU.filter((m) => m.category === key).length;
+            key === "All" ? menu.length : menu.filter((m) => m.category === key).length;
           return (
             <button
               key={key}
