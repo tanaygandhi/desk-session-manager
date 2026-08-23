@@ -1938,7 +1938,11 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                   </MotionWrapper>
                 ) : activeNav === "fnb" ? (
                   <MotionWrapper id="fnb">
-                    <FnbQuickSalePanel stations={stations} onUpdateFnb={handleUpdateFnb} />
+                    <FnbQuickSalePanel
+                      stations={stations}
+                      onUpdateFnb={handleUpdateFnb}
+                      sessionIdFor={(id) => sessionIds.current[id] ?? id}
+                    />
                   </MotionWrapper>
                 ) : activeNav === "sessions" ? (
                   <MotionWrapper id="sessions">
