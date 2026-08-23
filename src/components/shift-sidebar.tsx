@@ -367,6 +367,7 @@ export function ShiftSidebar({
                     summary={summary}
                     loading={loading}
                     error={error}
+                    nowTs={nowTs}
                     busy={busy}
                     onRetry={() => void load()}
                     onStartShift={() => void handleStart()}
