@@ -831,6 +831,8 @@ interface Station {
   id: string;
   name: string;
   type: DeviceType;
+  /** Raw device type name from the database (used for filter pills). */
+  deviceTypeName?: string;
   status: Status;
   customer?: string;
   phone?: string;
@@ -922,48 +924,7 @@ function minutesAgo(mins: number): number {
   return Date.now() - mins * 60 * 1000;
 }
 
-const initialStations: Station[] = [
-  { id: "1", name: "PS5-1", type: "PS5", status: "Occupied", customer: "Rahul M", startedAt: minutesAgo(45), billing: "Regular 60" },
-  { id: "2", name: "PS5-2", type: "PS5", status: "Available" },
-  {
-    id: "3",
-    name: "PS5-3",
-    type: "PS5",
-    status: "Occupied",
-    customer: "Priya S",
-    startedAt: minutesAgo(72),
-    billing: "Regular 60",
-    fnb: [
-      { name: "Cold Coffee", qty: 2, price: 160 },
-      { name: "Maggi", qty: 1, price: 50 },
-    ],
-  },
-  { id: "4", name: "PS5-4", type: "PS5", status: "Available" },
-  { id: "5", name: "PC-1", type: "PC", status: "Occupied", customer: "Arjun K", startedAt: minutesAgo(23), billing: "Regular 30" },
-  { id: "6", name: "PC-2", type: "PC", status: "Available" },
-  { id: "7", name: "PC-3", type: "PC", status: "Available" },
-  {
-    id: "8",
-    name: "PC-4",
-    type: "PC",
-    status: "Occupied",
-    customer: "Sneha D",
-    startedAt: minutesAgo(125),
-    billing: "Regular 60",
-    fnb: [
-      { name: "Iced Tea", qty: 1, price: 90 },
-      { name: "Veg Sandwich", qty: 2, price: 180 },
-    ],
-  },
-  { id: "9", name: "PC-5", type: "PC", status: "Available" },
-  { id: "10", name: "PC-6", type: "PC", status: "Available" },
-  { id: "11", name: "RIG-1", type: "Racing Rig", status: "Occupied", customer: "Vikram R", startedAt: minutesAgo(38), billing: "Rig 1 hr" },
-  { id: "12", name: "RIG-2", type: "Racing Rig", status: "Available" },
-];
-
-
-const FILTERS = ["All", "PS5", "PC", "Racing Rig", "Available", "Occupied"] as const;
-type Filter = (typeof FILTERS)[number];
+const BASE_FILTERS = ["All", "Available", "Occupied"] as const;
 
 function formatElapsed(startedAt: number, now: number): string {
   const diffMs = Math.max(0, now - startedAt);
@@ -1032,7 +993,8 @@ function typeAccent(type: DeviceType) {
 
 function Dashboard({ onLogout }: { onLogout: () => void }) {
   const { user: authUser, profile: authProfile } = useAuth();
-  const [stations, setStations] = useState<Station[]>(initialStations);
+  const [stations, setStations] = useState<Station[]>([]);
+  const [stationsError, setStationsError] = useState<string | null>(null);
   const [filter, setFilter] = useState<string>("All");
   const [dark, setDark] = useState(true);
   const [booted, setBooted] = useState(false);
@@ -1077,7 +1039,6 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const refetchStations = useCallback(async () => {
     try {
       const { stations: dbStations, sessions } = await fetchStationsWithSessions();
-      if (!dbStations || dbStations.length === 0) return;
       const byStation = new Map(sessions.map((s) => [String(s.station_id), s]));
       const mapped: Station[] = dbStations.map((s, i) => {
         const rawType: string = s.device_type?.name ?? "PC";
@@ -1095,6 +1056,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
           id,
           name: String(s.name ?? `Station ${i + 1}`),
           type,
+          deviceTypeName: s.device_type?.name ? String(s.device_type.name) : undefined,
           status: occupied ? "Occupied" : "Available",
           customer: active?.customer_name ?? undefined,
           startedAt: active?.started_at ? new Date(active.started_at).getTime() : undefined,
@@ -1103,8 +1065,13 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         };
       });
       setStations(mapped);
+      setStationsError(null);
     } catch (err: any) {
-      console.warn("[Supabase] Station fetch failed, using mock data:", err?.message);
+      console.warn("[Supabase] Station fetch failed:", err?.message);
+      setStations([]);
+      setStationsError(
+        "Could not load stations. Please check your connection and refresh.",
+      );
     }
   }, []);
 
@@ -1127,7 +1094,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     () =>
       deviceTypeNames && deviceTypeNames.length > 0
         ? ["All", ...deviceTypeNames, "Available", "Occupied"]
-        : [...FILTERS],
+        : [...BASE_FILTERS],
     [deviceTypeNames],
   );
 
@@ -1695,7 +1662,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     return stations.filter((s) => {
       if (filter === "All") return true;
       if (filter === "Available" || filter === "Occupied") return s.status === filter;
-      return s.type === filter;
+      return (s.deviceTypeName ?? s.type) === filter;
     });
   }, [stations, filter]);
 
@@ -1752,6 +1719,15 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       />
 
       {/* Grid */}
+      {booted && stationsError ? (
+        <div className="mt-12 flex flex-col items-center gap-3 text-center">
+          <AlertCircle className="h-8 w-8 text-muted-foreground" />
+          <p className="max-w-sm text-sm text-muted-foreground">{stationsError}</p>
+          <Button variant="outline" size="sm" onClick={() => void refetchStations()}>
+            Retry
+          </Button>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {!booted
           ? Array.from({ length: 8 }).map((_, i) => <StationCardSkeleton key={i} />)
@@ -1779,10 +1755,13 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               </motion.div>
             ))}
       </div>
+      )}
 
-      {booted && filtered.length === 0 && (
+      {booted && !stationsError && filtered.length === 0 && (
         <div className="mt-12 text-center text-sm text-muted-foreground">
-          No stations match this filter.
+          {stations.length === 0
+            ? "No stations yet. Add stations in Settings to get started."
+            : "No stations match this filter."}
         </div>
       )}
     </>
