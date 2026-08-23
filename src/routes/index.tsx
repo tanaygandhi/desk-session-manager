@@ -1047,6 +1047,48 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [addItemsFor, setAddItemsFor] = useState<string | null>(null);
   const [playersFor, setPlayersFor] = useState<string | null>(null);
   const [activeInvoice, setActiveInvoice] = useState<InvoiceRecord | null>(null);
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
+  const [invoiceFetch, setInvoiceFetch] = useState<{
+    loading: boolean;
+    error: string | null;
+    empty: boolean;
+    retry: (() => void) | null;
+  }>({ loading: false, error: null, empty: false, retry: null });
+
+  const showInvoice = (invoice: InvoiceRecord) => {
+    setActiveInvoice(invoice);
+    setInvoiceFetch({ loading: false, error: null, empty: false, retry: null });
+    setInvoiceOpen(true);
+  };
+
+  /** Opens the receipt dialog around an async lookup, with retry on failure. */
+  const openInvoiceAsync = (loader: () => Promise<InvoiceRecord | null>) => {
+    const run = () => {
+      setActiveInvoice(null);
+      setInvoiceOpen(true);
+      setInvoiceFetch({ loading: true, error: null, empty: false, retry: null });
+      void (async () => {
+        try {
+          const invoice = await loader();
+          if (!invoice) {
+            setInvoiceFetch({ loading: false, error: null, empty: true, retry: run });
+            return;
+          }
+          setActiveInvoice(invoice);
+          setInvoiceFetch({ loading: false, error: null, empty: false, retry: null });
+        } catch (err) {
+          console.error("[Supabase] Invoice lookup failed:", err);
+          setInvoiceFetch({
+            loading: false,
+            error: (err as Error)?.message || "Could not load the receipt",
+            empty: false,
+            retry: run,
+          });
+        }
+      })();
+    };
+    run();
+  };
   const invoiceSeq = useRef(42);
   const [shiftOpen, setShiftOpen] = useState(false);
   const [shift, setShift] = useState<ShiftState | null>(null);
