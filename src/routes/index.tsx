@@ -2735,10 +2735,14 @@ type QuickSaleMethod = "Cash" | "UPI" | "Free";
 function FnbQuickSalePanel({
   stations,
   onUpdateFnb,
+  sessionIdFor,
 }: {
   stations: Station[];
   onUpdateFnb: (stationId: string, items: FnbItem[]) => void;
+  sessionIdFor?: (stationId: string) => string;
 }) {
+  const { menu, loading: menuLoading, error: menuError, reload } = useFnbMenu();
+  const [busy, setBusy] = useState(false);
   const [view, setView] = useState<"menu" | "checkout" | "done">("menu");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<"All" | MenuCategory>("All");
@@ -2751,10 +2755,15 @@ function FnbQuickSalePanel({
   const attachedStation = occupied.find((s) => s.id === attachTo);
   const used = usedStock(stations);
 
+  const categories: ("All" | MenuCategory)[] = [
+    "All",
+    ...Array.from(new Set(menu.map((m) => m.category))),
+  ];
+
   const availableFor = (name: string) =>
     Math.max(0, menuStock(name) - (used[name] ?? 0) - (cart[name] ?? 0));
 
-  const visible = FNB_MENU.filter(
+  const visible = menu.filter(
     (m) =>
       (category === "All" || m.category === category) &&
       m.name.toLowerCase().includes(query.trim().toLowerCase()),
@@ -2763,8 +2772,9 @@ function FnbQuickSalePanel({
   const cartLines = Object.entries(cart)
     .filter(([, q]) => q > 0)
     .map(([name, qty]) => {
-      const unit = FNB_MENU.find((m) => m.name === name)?.unit ?? 0;
-      return { name, qty, unit, total: unit * qty };
+      const entry = menu.find((m) => m.name === name);
+      const unit = entry?.unit ?? 0;
+      return { name, qty, unit, total: unit * qty, id: entry?.id ?? "", stock: entry?.stock ?? 0, category: entry?.category ?? "Other" };
     });
   const cartCount = cartLines.reduce((a, l) => a + l.qty, 0);
   const cartTotal = cartLines.reduce((a, l) => a + l.total, 0);
@@ -2790,37 +2800,63 @@ function FnbQuickSalePanel({
     setView("menu");
   };
 
-  const confirm = () => {
-    if (cartLines.length === 0) return;
-    if (attachedStation) {
-      const existing = attachedStation.fnb ?? [];
-      const merged: FnbItem[] = [...existing.map((i) => ({ ...i }))];
-      for (const line of cartLines) {
-        const hit = merged.find((i) => i.name === line.name);
-        if (hit) {
-          hit.qty += line.qty;
-          hit.price = hit.qty * line.unit;
-        } else {
-          merged.push({ name: line.name, qty: line.qty, price: line.total });
+  const confirm = async () => {
+    if (cartLines.length === 0 || busy) return;
+    setBusy(true);
+    try {
+      if (attachedStation) {
+        const sessionId = sessionIdFor?.(attachedStation.id) ?? attachedStation.id;
+        for (const line of cartLines) {
+          if (!line.id) throw new Error(`${line.name} is missing from the menu`);
+          await addSessionOrder(sessionId, line.id, line.qty);
         }
+        const existing = attachedStation.fnb ?? [];
+        const merged: FnbItem[] = [...existing.map((i) => ({ ...i }))];
+        for (const line of cartLines) {
+          const hit = merged.find((i) => i.name === line.name);
+          if (hit) {
+            hit.qty += line.qty;
+            hit.price = hit.qty * line.unit;
+          } else {
+            merged.push({ name: line.name, qty: line.qty, price: line.total });
+          }
+        }
+        onUpdateFnb(attachedStation.id, merged);
+        setReceipt({ total: cartTotal, method: null, station: attachedStation.name });
+        toast.success(`₹${cartTotal} added to ${attachedStation.name}`);
+      } else {
+        await recordStandaloneSale(
+          cartLines.map((l) => ({
+            id: l.id,
+            name: l.name,
+            category: l.category,
+            quantity: l.qty,
+            price: l.unit,
+            currentStock: l.stock,
+          })),
+          method.toLowerCase() as "cash" | "upi" | "card",
+        );
+        setReceipt({ total: cartTotal, method });
+        toast.success("Order complete!", { description: `₹${cartTotal} (${method})` });
       }
-      onUpdateFnb(attachedStation.id, merged);
-      setReceipt({ total: cartTotal, method: null, station: attachedStation.name });
-      toast.success(`₹${cartTotal} added to ${attachedStation.name}`);
-    } else {
-      setReceipt({ total: cartTotal, method });
-      toast.success(`Sale complete — ₹${cartTotal} (${method})`);
+      track("fnb_checkout", {
+        item_count: cartLines.length,
+        total: cartTotal,
+        payment_method: attachedStation ? null : method,
+        attached_to_session: !!attachedStation,
+        items: cartLines.map((l) => ({ name: l.name, qty: l.qty, price: l.total })),
+      });
+      setCart({});
+      setView("done");
+      await reload();
+    } catch (err) {
+      console.error("[Supabase] F&B checkout failed:", err);
+      toast.error((err as Error)?.message || "Could not complete the order");
+    } finally {
+      setBusy(false);
     }
-    track("fnb_checkout", {
-      item_count: cartLines.length,
-      total: cartTotal,
-      payment_method: attachedStation ? null : method,
-      attached_to_session: !!attachedStation,
-      items: cartLines.map((l) => ({ name: l.name, qty: l.qty, price: l.total })),
-    });
-    setCart({});
-    setView("done");
   };
+
 
   if (view === "done" && receipt) {
     return (
