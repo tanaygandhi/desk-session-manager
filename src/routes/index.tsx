@@ -1567,19 +1567,23 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 
     // Invoice generation is additive: billing already completed above.
     const sessionId = sessionIds.current[stationId] ?? stationId;
-    const local = buildLocalInvoice(
+    const shape = buildLocalInvoice(
       billed,
       amount,
       method,
       cafeProfile,
       nextInvoiceNumber(),
     );
-    generateInvoice(sessionId)
-      .then((result) => setActiveInvoice(normalizeInvoice(result, local)))
-      .catch((err) => {
-        console.warn("[Supabase] Invoice generation failed:", err?.message);
-        setActiveInvoice(local);
-      });
+    void (async () => {
+      try {
+        const created = await generateInvoiceForSession(sessionId);
+        const detail = await fetchInvoiceDetail(created.invoice_id);
+        setActiveInvoice(normalizeInvoice(detail, shape));
+      } catch (err) {
+        console.error("[Supabase] Invoice generation failed:", err);
+        toast.error((err as Error)?.message || "Could not generate the invoice");
+      }
+    })();
   };
 
 
