@@ -628,11 +628,11 @@ const BILLING_LABELS: Record<BillingKey, string> = {
   happy: "Happy Hour",
 };
 
-const RIG_SLOTS: { key: RigSlotKey; label: string; price: string }[] = [
-  { key: "30", label: "30 min", price: "₹130" },
-  { key: "60", label: "1 hr", price: "₹250" },
-  { key: "90", label: "1.5 hr", price: "₹375" },
-  { key: "120", label: "2 hr", price: "₹500" },
+const RIG_SLOTS: { key: RigSlotKey; label: string }[] = [
+  { key: "30", label: "30 min" },
+  { key: "60", label: "1 hr" },
+  { key: "90", label: "1.5 hr" },
+  { key: "120", label: "2 hr" },
 ];
 
 function isHappyHourActive(d: Date = new Date()): boolean {
@@ -883,6 +883,8 @@ interface Station {
   isPaused?: boolean;
   pausedAt?: Date | null;
   totalPausedSeconds?: number;
+  /** Per-unit price snapshotted onto the session row when it started. */
+  ratePrice?: number;
 }
 
 interface Player {
@@ -891,12 +893,6 @@ interface Player {
   isPrimary: boolean;
 }
 
-const RIG_PRICE: Record<string, number> = {
-  "Rig 30 min": 130,
-  "Rig 1 hr": 250,
-  "Rig 1.5 hr": 375,
-  "Rig 2 hr": 500,
-};
 
 function menuStock(name: string): number {
   return FNB_MENU.find((m) => m.name === name)?.stock ?? Infinity;
@@ -925,14 +921,59 @@ const RIG_SLOT_LABEL: Record<string, string> = {
   "Rig 2 hr": "2 hr slot",
 };
 
-function calcCharge(billing: string | undefined, startedAt: number | undefined, now: number): number {
+/** Find the tenant rate card that matches a billing label (case-insensitive). */
+function rateCardFor(label: string | undefined, rateCards: RateCard[] = []): RateCard | null {
+  if (!label) return null;
+  const wanted = label.trim().toLowerCase();
+  return rateCards.find((c) => c.label.trim().toLowerCase() === wanted) ?? null;
+}
+
+/**
+ * Per-unit price actually charged: the session's snapshotted `rate_price` first,
+ * else the tenant's live rate card for that label. Never a hardcoded constant.
+ */
+function resolveUnitPrice(
+  label: string | undefined,
+  ratePrice: number | undefined,
+  rateCards: RateCard[] = [],
+): number | null {
+  if (typeof ratePrice === "number" && Number.isFinite(ratePrice) && ratePrice > 0) return ratePrice;
+  const card = rateCardFor(label, rateCards);
+  return card && Number.isFinite(card.pricePerUnit) ? card.pricePerUnit : null;
+}
+
+/** Block size in minutes, or null when the rate is a flat/fixed charge (rig slots). */
+function blockMinutesFor(label: string, unit?: string): number | null {
+  if (label.startsWith("Rig ")) return null;
+  const u = (unit ?? "").toLowerCase();
+  if (u.includes("fixed") || u.includes("slot") || u.includes("session")) return null;
+  const m = u.match(/(\d+)\s*min/);
+  if (m) return Number(m[1]);
+  if (u.includes("hour")) return 60;
+  if (/\b30\b/.test(label)) return 30;
+  return 60;
+}
+
+function calcCharge(
+  billing: string | undefined,
+  startedAt: number | undefined,
+  now: number,
+  opts: { ratePrice?: number; rateCards?: RateCard[] } = {},
+): number {
   if (!billing || !startedAt) return 0;
-  if (billing.startsWith("Rig ")) return RIG_PRICE[billing] ?? 0;
+  const cards = opts.rateCards ?? [];
+  const price = resolveUnitPrice(billing, opts.ratePrice, cards);
+  if (price == null) return 0;
+  const block = blockMinutesFor(billing, rateCardFor(billing, cards)?.unit);
+  if (block == null) return price; // flat slot price
   const mins = Math.max(0, (now - startedAt) / 60000);
-  if (billing === "Regular 60") return Math.max(1, Math.ceil(mins / 60)) * 60;
-  if (billing === "Regular 30") return Math.max(1, Math.ceil(mins / 30)) * 50;
-  if (billing === "Happy Hour") return Math.max(1, Math.ceil(mins / 60)) * 40;
-  return 0;
+  return Math.max(1, Math.ceil(mins / block)) * price;
+}
+
+/** Live time charge for a station, using its stored rate price / live rate cards. */
+function stationTimeCharge(station: Station, now: number, rateCards: RateCard[] = []): number {
+  const start = station.startedAt ? effectiveStart(station, now) : undefined;
+  return calcCharge(station.billing, start, now, { ratePrice: station.ratePrice, rateCards });
 }
 
 function fnbTotal(items?: FnbItem[]): number {
@@ -1126,6 +1167,10 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
           customer: active?.customer_name ?? undefined,
           startedAt: active?.started_at ? new Date(active.started_at).getTime() : undefined,
           billing: active?.rate_label ?? undefined,
+          ratePrice:
+            active?.rate_price != null && Number.isFinite(Number(active.rate_price))
+              ? Number(active.rate_price)
+              : undefined,
           totalPausedSeconds: Number(active?.total_paused_seconds ?? 0),
         };
       });
@@ -1636,6 +1681,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       method,
       cafeProfile,
       nextInvoiceNumber(),
+      rateCards,
     );
     openInvoiceAsync(async () => {
       const created = await generateInvoiceForSession(sessionId);
@@ -1822,6 +1868,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                 <StationCard
                   station={s}
                   now={now}
+                  rateCards={rateCards}
                   playerCount={1 + (sessionPlayers[s.id]?.length ?? 0)}
                   onClick={() => setSelected(s)}
                   onEnd={() => handleEnd(s.id, s.name)}
@@ -2059,6 +2106,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
           {selected?.status === "Available" ? (
             <StartSessionForm
               station={selected}
+              rateCards={rateCards}
               onCancel={() => setSelected(null)}
               onStart={handleStart}
               plans={plans}
@@ -2067,6 +2115,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
             <SessionDetails
               key={selected.id}
               station={selected}
+              rateCards={rateCards}
               sessionId={sessionIds.current[selected.id] ?? selected.id}
               now={now}
               players={sessionPlayers[selected.id] ?? []}
@@ -4182,8 +4231,10 @@ function StartSessionForm({
   onCancel,
   onStart,
   plans = MOCK_PLANS,
+  rateCards = [],
 }: {
   station: Station;
+  rateCards?: RateCard[];
   onCancel: () => void;
   onStart: (
     id: string,
@@ -4284,6 +4335,15 @@ function StartSessionForm({
       setLookupDone(true);
       setLooking(false);
     }
+  };
+
+  /** Price label for a billing option, straight from the tenant's rate cards. */
+  const priceLabelFor = (label: string): string => {
+    const price = resolveUnitPrice(label, undefined, rateCards);
+    if (price == null) return "Rate not set";
+    const block = blockMinutesFor(label, rateCardFor(label, rateCards)?.unit);
+    if (block == null) return `₹${price}`;
+    return block === 60 ? `₹${price}/hr` : `₹${price}/${block} min`;
   };
 
   const submit = () => {
@@ -4485,6 +4545,7 @@ function StartSessionForm({
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {RIG_SLOTS.map((slot) => {
                 const active = rigSlot === slot.key;
+                const slotPrice = resolveUnitPrice(`Rig ${slot.label}`, undefined, rateCards);
                 return (
                   <button
                     key={slot.key}
@@ -4510,7 +4571,7 @@ function StartSessionForm({
                           : "text-muted-foreground",
                       )}
                     >
-                      {slot.price}
+                      {slotPrice != null ? `₹${slotPrice}` : "Rate not set"}
                     </span>
                   </button>
                 );
@@ -4534,6 +4595,9 @@ function StartSessionForm({
               >
                 <RadioGroupItem id="bill-reg60" value="reg60" />
                 <span>Regular (60 min blocks)</span>
+                <span className="ml-auto text-xs font-medium tabular-nums text-muted-foreground">
+                  {priceLabelFor("Regular 60")}
+                </span>
               </label>
               <label
                 htmlFor="bill-reg30"
@@ -4541,6 +4605,9 @@ function StartSessionForm({
               >
                 <RadioGroupItem id="bill-reg30" value="reg30" />
                 <span>Regular (30 min blocks)</span>
+                <span className="ml-auto text-xs font-medium tabular-nums text-muted-foreground">
+                  {priceLabelFor("Regular 30")}
+                </span>
               </label>
               <label
                 htmlFor="bill-happy"
@@ -4548,8 +4615,11 @@ function StartSessionForm({
               >
                 <RadioGroupItem id="bill-happy" value="happy" />
                 <span>Happy Hour</span>
+                <span className="ml-auto text-xs font-medium tabular-nums text-muted-foreground">
+                  {priceLabelFor("Happy Hour")}
+                </span>
                 {happyActive && (
-                  <Badge className="ml-auto rounded-full border-transparent bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-900 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-300">
+                  <Badge className="rounded-full border-transparent bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-900 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-300">
                     Active
                   </Badge>
                 )}
@@ -4587,8 +4657,10 @@ function SessionDetails({
   customer = null,
   plan = null,
   loyalty = DEFAULT_LOYALTY,
+  rateCards = [],
 }: {
   station: Station;
+  rateCards?: RateCard[];
   sessionId?: string;
   now: number;
   players?: Player[];
@@ -4708,7 +4780,10 @@ function SessionDetails({
   const DeviceIcon = accent.icon;
   const isRig = !!station.billing?.startsWith("Rig ");
   const adjustedStart = station.startedAt ? effectiveStart(station, now) : undefined;
-  const sessionCharge = calcCharge(station.billing, adjustedStart, now);
+  const sessionCharge = calcCharge(station.billing, adjustedStart, now, {
+    ratePrice: station.ratePrice,
+    rateCards,
+  });
   const fnbCharge = sessionFnbTotal(station);
   const pausedMinutes = station.pausedAt
     ? Math.max(0, Math.round((now - station.pausedAt.getTime()) / 60000))
@@ -5672,6 +5747,7 @@ function PlayersModal({
 function StationCard({
   station,
   now,
+  rateCards = [],
   playerCount = 1,
   onClick,
   onEnd,
@@ -5682,6 +5758,7 @@ function StationCard({
 }: {
   station: Station;
   now: number;
+  rateCards?: RateCard[];
   playerCount?: number;
   onClick: () => void;
   onEnd: () => void;
@@ -5694,6 +5771,8 @@ function StationCard({
   const Icon = accent.icon;
   const occupied = station.status === "Occupied";
   const paused = occupied && !!station.isPaused;
+  const liveTotal =
+    stationTimeCharge(station, now, rateCards) + fnbTotal(station.fnb);
 
   return (
     <Card
@@ -5785,9 +5864,17 @@ function StationCard({
               <span>Players: {playerCount}</span>
             </div>
           )}
-          <div className="pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <span className="inline-flex rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
               {station.billing}
+            </span>
+            <span className="text-right">
+              <span className="block text-[10px] uppercase tracking-wide text-muted-foreground">
+                Running total
+              </span>
+              <span className="block font-mono text-sm font-semibold tabular-nums text-foreground">
+                ₹{liveTotal}
+              </span>
             </span>
           </div>
 
@@ -7174,11 +7261,17 @@ function buildLocalInvoice(
   method: string,
   profile: CafeProfile,
   invoiceNumber: string,
+  rateCards: RateCard[] = [],
 ): InvoiceRecord {
   const now = Date.now();
   const adjustedStart = station?.startedAt ? effectiveStart(station, now) : undefined;
   const minutes = adjustedStart ? Math.max(0, Math.round((now - adjustedStart) / 60000)) : 0;
-  const timeCharge = station ? calcCharge(station.billing, adjustedStart, now) : 0;
+  const timeCharge = station
+    ? calcCharge(station.billing, adjustedStart, now, {
+        ratePrice: station.ratePrice,
+        rateCards,
+      })
+    : 0;
   const lines: InvoiceLine[] = [];
   if (station?.billing) {
     lines.push({
