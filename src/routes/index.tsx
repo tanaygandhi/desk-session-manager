@@ -7299,6 +7299,17 @@ function SessionHistoryView({
                           <span className="w-20 shrink-0 text-right font-mono tabular-nums">
                             {money(e.total)}
                           </span>
+                          {e.sessionId && (
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-7 w-7 shrink-0"
+                              aria-label={`View receipt for ${e.stationName}`}
+                              onClick={() => void openReceiptFor(e)}
+                            >
+                              <Receipt className="h-4 w-4" />
+                            </Button>
+                          )}
                         </div>
                         <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
                           <span>{e.deviceType}</span>
