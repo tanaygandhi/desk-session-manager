@@ -1989,7 +1989,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                   <MotionWrapper id="sessions">
                     <SessionHistoryView
                       log={sessionLog}
-                      onOpenInvoice={(inv) => setActiveInvoice(inv)}
+                      onOpenInvoice={showInvoice}
+                      onOpenInvoiceAsync={openInvoiceAsync}
                     />
                   </MotionWrapper>
                 ) : activeNav === "bookings" ? (
