@@ -4880,7 +4880,10 @@ function SessionDetails({
               <Button variant="ghost" onClick={onClose}>
                 Cancel
               </Button>
-              <Button onClick={() => setView("bill")} size="lg" className="bg-emerald-600 text-white hover:bg-emerald-700"><Receipt className="mr-1.5 h-4 w-4" />Generate Bill</Button>
+              <Button onClick={() => setView("bill")} size="lg" className="bg-emerald-600 text-white hover:bg-emerald-700">
+                <Receipt className="mr-1.5 h-4 w-4" />
+                Generate Bill
+              </Button>
             </div>
           </DialogFooter>
         </div>
