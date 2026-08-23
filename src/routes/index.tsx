@@ -178,7 +178,24 @@ import {
 } from "@/features/stations/api";
 import { startSession, stopSession } from "@/services/sessions";
 import { listRateCards } from "@/services/rate-cards";
-import { generateInvoice, listInvoices } from "@/services/invoices";
+import { listInvoices } from "@/services/invoices";
+import {
+  fetchInvoiceDetail,
+  fetchInvoiceForSession,
+  generateInvoiceForSession,
+} from "@/features/invoices/api";
+import {
+  FNB_MENU,
+  
+  menuItemId,
+  useFnbMenu,
+  type MenuCategory,
+} from "@/features/fnb/menu-store";
+import {
+  addSessionOrder,
+  fetchSessionOrders,
+  recordStandaloneSale,
+} from "@/features/fnb/api";
 import { searchCustomerByPhone, listCustomers, createCustomer } from "@/services/customers";
 import {
   listMembershipPlans,
@@ -315,6 +332,8 @@ const PLACEHOLDER_TITLES: Record<Exclude<NavKey, "stations" | "settings" | "rewa
 
 interface SessionLogEntry {
   id: string;
+  /** Supabase session uuid, when the session was persisted. */
+  sessionId?: string;
   stationName: string;
   deviceType: DeviceType;
   customer: string;
@@ -539,8 +558,12 @@ function invoiceStatusClass(status: InvoiceStatus): string {
 /** Map a Supabase invoice row/RPC payload onto the local receipt shape. */
 function normalizeInvoice(raw: any, fallback: InvoiceRecord): InvoiceRecord {
   if (!raw) return fallback;
-  const row = Array.isArray(raw) ? raw[0] : raw;
-  if (!row || typeof row !== "object") return fallback;
+  const payload = Array.isArray(raw) ? raw[0] : raw;
+  if (!payload || typeof payload !== "object") return fallback;
+  // get_invoice_detail returns { invoice, line_items }
+  const row = payload.invoice
+    ? { ...payload.invoice, line_items: payload.line_items, gstin: payload.invoice.business_gstin }
+    : payload;
   const lines = Array.isArray(row.lines ?? row.line_items)
     ? (row.lines ?? row.line_items).map((l: any) => ({
         label: String(l.label ?? l.item_name ?? l.description ?? "Item"),
@@ -873,24 +896,6 @@ const RIG_PRICE: Record<string, number> = {
   "Rig 1.5 hr": 375,
   "Rig 2 hr": 500,
 };
-
-type MenuCategory = "Beverages" | "Snacks" | "Combos";
-
-const FNB_MENU: { name: string; unit: number; stock: number; category: MenuCategory }[] = [
-  { name: "Cold Coffee", unit: 80, stock: 12, category: "Beverages" },
-  { name: "Iced Tea", unit: 90, stock: 8, category: "Beverages" },
-  { name: "Masala Chai", unit: 30, stock: 20, category: "Beverages" },
-  { name: "Coke", unit: 40, stock: 6, category: "Beverages" },
-  { name: "Red Bull", unit: 120, stock: 10, category: "Beverages" },
-  { name: "Water Bottle", unit: 20, stock: 24, category: "Beverages" },
-  { name: "Maggi", unit: 50, stock: 5, category: "Snacks" },
-  { name: "Veg Sandwich", unit: 90, stock: 3, category: "Snacks" },
-  { name: "French Fries", unit: 120, stock: 0, category: "Snacks" },
-  { name: "Chips & Dip", unit: 60, stock: 8, category: "Snacks" },
-  { name: "Garlic Bread", unit: 80, stock: 4, category: "Snacks" },
-  { name: "Gamer Combo", unit: 150, stock: 10, category: "Combos" },
-  { name: "Snack Pack", unit: 100, stock: 6, category: "Combos" },
-];
 
 function menuStock(name: string): number {
   return FNB_MENU.find((m) => m.name === name)?.stock ?? Infinity;
@@ -1464,6 +1469,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     setSessionLog((prev) => [
       {
         id: `log-${endedAt}-${station.id}`,
+        sessionId: sessionIds.current[station.id] ?? undefined,
         stationName: station.name,
         deviceType: station.type,
         customer: station.customer ?? "Walk-in",
@@ -1568,19 +1574,23 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 
     // Invoice generation is additive: billing already completed above.
     const sessionId = sessionIds.current[stationId] ?? stationId;
-    const local = buildLocalInvoice(
+    const shape = buildLocalInvoice(
       billed,
       amount,
       method,
       cafeProfile,
       nextInvoiceNumber(),
     );
-    generateInvoice(sessionId)
-      .then((result) => setActiveInvoice(normalizeInvoice(result, local)))
-      .catch((err) => {
-        console.warn("[Supabase] Invoice generation failed:", err?.message);
-        setActiveInvoice(local);
-      });
+    void (async () => {
+      try {
+        const created = await generateInvoiceForSession(sessionId);
+        const detail = await fetchInvoiceDetail(created.invoice_id);
+        setActiveInvoice(normalizeInvoice(detail, shape));
+      } catch (err) {
+        console.error("[Supabase] Invoice generation failed:", err);
+        toast.error((err as Error)?.message || "Could not generate the invoice");
+      }
+    })();
   };
 
 
@@ -1931,7 +1941,11 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                   </MotionWrapper>
                 ) : activeNav === "fnb" ? (
                   <MotionWrapper id="fnb">
-                    <FnbQuickSalePanel stations={stations} onUpdateFnb={handleUpdateFnb} />
+                    <FnbQuickSalePanel
+                      stations={stations}
+                      onUpdateFnb={handleUpdateFnb}
+                      sessionIdFor={(id) => sessionIds.current[id] ?? id}
+                    />
                   </MotionWrapper>
                 ) : activeNav === "sessions" ? (
                   <MotionWrapper id="sessions">
@@ -2001,6 +2015,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
             <SessionDetails
               key={selected.id}
               station={selected}
+              sessionId={sessionIds.current[selected.id] ?? selected.id}
               now={now}
               players={sessionPlayers[selected.id] ?? []}
               onResume={() => handleResume(selected.id)}
@@ -2712,22 +2727,30 @@ function RewardsView({
   );
 }
 
-const FNB_CATEGORIES: { key: "All" | MenuCategory; icon: ComponentType<{ className?: string }> }[] = [
-  { key: "All", icon: LayoutGrid },
-  { key: "Beverages", icon: Coffee },
-  { key: "Snacks", icon: Sandwich },
-  { key: "Combos", icon: Package },
-];
+const CATEGORY_ICONS: Record<string, ComponentType<{ className?: string }>> = {
+  All: LayoutGrid,
+  Beverages: Coffee,
+  Snacks: Sandwich,
+  Combos: Package,
+};
+
+function categoryIcon(key: string): ComponentType<{ className?: string }> {
+  return CATEGORY_ICONS[key] ?? Package;
+}
 
 type QuickSaleMethod = "Cash" | "UPI" | "Free";
 
 function FnbQuickSalePanel({
   stations,
   onUpdateFnb,
+  sessionIdFor,
 }: {
   stations: Station[];
   onUpdateFnb: (stationId: string, items: FnbItem[]) => void;
+  sessionIdFor?: (stationId: string) => string;
 }) {
+  const { menu, loading: menuLoading, error: menuError, reload } = useFnbMenu();
+  const [busy, setBusy] = useState(false);
   const [view, setView] = useState<"menu" | "checkout" | "done">("menu");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<"All" | MenuCategory>("All");
@@ -2740,10 +2763,15 @@ function FnbQuickSalePanel({
   const attachedStation = occupied.find((s) => s.id === attachTo);
   const used = usedStock(stations);
 
+  const categories: ("All" | MenuCategory)[] = [
+    "All",
+    ...Array.from(new Set(menu.map((m) => m.category))),
+  ];
+
   const availableFor = (name: string) =>
     Math.max(0, menuStock(name) - (used[name] ?? 0) - (cart[name] ?? 0));
 
-  const visible = FNB_MENU.filter(
+  const visible = menu.filter(
     (m) =>
       (category === "All" || m.category === category) &&
       m.name.toLowerCase().includes(query.trim().toLowerCase()),
@@ -2752,8 +2780,9 @@ function FnbQuickSalePanel({
   const cartLines = Object.entries(cart)
     .filter(([, q]) => q > 0)
     .map(([name, qty]) => {
-      const unit = FNB_MENU.find((m) => m.name === name)?.unit ?? 0;
-      return { name, qty, unit, total: unit * qty };
+      const entry = menu.find((m) => m.name === name);
+      const unit = entry?.unit ?? 0;
+      return { name, qty, unit, total: unit * qty, id: entry?.id ?? "", stock: entry?.stock ?? 0, category: entry?.category ?? "Other" };
     });
   const cartCount = cartLines.reduce((a, l) => a + l.qty, 0);
   const cartTotal = cartLines.reduce((a, l) => a + l.total, 0);
@@ -2779,37 +2808,63 @@ function FnbQuickSalePanel({
     setView("menu");
   };
 
-  const confirm = () => {
-    if (cartLines.length === 0) return;
-    if (attachedStation) {
-      const existing = attachedStation.fnb ?? [];
-      const merged: FnbItem[] = [...existing.map((i) => ({ ...i }))];
-      for (const line of cartLines) {
-        const hit = merged.find((i) => i.name === line.name);
-        if (hit) {
-          hit.qty += line.qty;
-          hit.price = hit.qty * line.unit;
-        } else {
-          merged.push({ name: line.name, qty: line.qty, price: line.total });
+  const confirm = async () => {
+    if (cartLines.length === 0 || busy) return;
+    setBusy(true);
+    try {
+      if (attachedStation) {
+        const sessionId = sessionIdFor?.(attachedStation.id) ?? attachedStation.id;
+        for (const line of cartLines) {
+          if (!line.id) throw new Error(`${line.name} is missing from the menu`);
+          await addSessionOrder(sessionId, line.id, line.qty);
         }
+        const existing = attachedStation.fnb ?? [];
+        const merged: FnbItem[] = [...existing.map((i) => ({ ...i }))];
+        for (const line of cartLines) {
+          const hit = merged.find((i) => i.name === line.name);
+          if (hit) {
+            hit.qty += line.qty;
+            hit.price = hit.qty * line.unit;
+          } else {
+            merged.push({ name: line.name, qty: line.qty, price: line.total });
+          }
+        }
+        onUpdateFnb(attachedStation.id, merged);
+        setReceipt({ total: cartTotal, method: null, station: attachedStation.name });
+        toast.success(`₹${cartTotal} added to ${attachedStation.name}`);
+      } else {
+        await recordStandaloneSale(
+          cartLines.map((l) => ({
+            id: l.id,
+            name: l.name,
+            category: l.category,
+            quantity: l.qty,
+            price: l.unit,
+            currentStock: l.stock,
+          })),
+          method.toLowerCase() as "cash" | "upi" | "card",
+        );
+        setReceipt({ total: cartTotal, method });
+        toast.success("Order complete!", { description: `₹${cartTotal} (${method})` });
       }
-      onUpdateFnb(attachedStation.id, merged);
-      setReceipt({ total: cartTotal, method: null, station: attachedStation.name });
-      toast.success(`₹${cartTotal} added to ${attachedStation.name}`);
-    } else {
-      setReceipt({ total: cartTotal, method });
-      toast.success(`Sale complete — ₹${cartTotal} (${method})`);
+      track("fnb_checkout", {
+        item_count: cartLines.length,
+        total: cartTotal,
+        payment_method: attachedStation ? null : method,
+        attached_to_session: !!attachedStation,
+        items: cartLines.map((l) => ({ name: l.name, qty: l.qty, price: l.total })),
+      });
+      setCart({});
+      setView("done");
+      await reload();
+    } catch (err) {
+      console.error("[Supabase] F&B checkout failed:", err);
+      toast.error((err as Error)?.message || "Could not complete the order");
+    } finally {
+      setBusy(false);
     }
-    track("fnb_checkout", {
-      item_count: cartLines.length,
-      total: cartTotal,
-      payment_method: attachedStation ? null : method,
-      attached_to_session: !!attachedStation,
-      items: cartLines.map((l) => ({ name: l.name, qty: l.qty, price: l.total })),
-    });
-    setCart({});
-    setView("done");
   };
+
 
   if (view === "done" && receipt) {
     return (
@@ -2914,7 +2969,12 @@ function FnbQuickSalePanel({
           </div>
         )}
 
-        <Button className="mt-6 w-full" size="lg" onClick={confirm} disabled={cartLines.length === 0}>
+        <Button
+          className="mt-6 w-full"
+          size="lg"
+          onClick={() => void confirm()}
+          disabled={cartLines.length === 0 || busy}
+        >
           {attachedStation ? "Add to session" : `Confirm — ₹${cartTotal}`}
         </Button>
       </div>
@@ -2957,10 +3017,11 @@ function FnbQuickSalePanel({
       </div>
 
       <div className="mb-5 flex flex-wrap gap-2">
-        {FNB_CATEGORIES.map(({ key, icon: Icon }) => {
+        {categories.map((key) => {
+          const Icon = categoryIcon(key);
           const active = category === key;
           const count =
-            key === "All" ? FNB_MENU.length : FNB_MENU.filter((m) => m.category === key).length;
+            key === "All" ? menu.length : menu.filter((m) => m.category === key).length;
           return (
             <button
               key={key}
@@ -3007,6 +3068,26 @@ function FnbQuickSalePanel({
 
       <div className="flex gap-6">
         <div className="min-w-0 flex-1">
+          {menuError && (
+            <div className="mb-4 flex items-center justify-between rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm">
+              <span className="text-destructive">{menuError}</span>
+              <Button size="sm" variant="outline" onClick={() => void reload()}>
+                Retry
+              </Button>
+            </div>
+          )}
+          {menuLoading && (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+              {Array.from({ length: 8 }).map((_, i) => (
+                <div key={i} className="h-24 animate-pulse rounded-xl bg-muted" />
+              ))}
+            </div>
+          )}
+          {!menuLoading && !menuError && menu.length === 0 && (
+            <div className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
+              No menu items yet. Add items to your F&amp;B menu to start selling.
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {visible.map((m, index) => {
               const inCart = cart[m.name] ?? 0;
@@ -4201,6 +4282,7 @@ type SplitPayment = { method: "cash" | "upi" | "card"; amount: number };
 
 function SessionDetails({
   station,
+  sessionId,
   now,
   players = [],
   onResume,
@@ -4214,6 +4296,7 @@ function SessionDetails({
   loyalty = DEFAULT_LOYALTY,
 }: {
   station: Station;
+  sessionId?: string;
   now: number;
   players?: Player[];
   onResume?: () => void;
@@ -4273,18 +4356,58 @@ function SessionDetails({
     if (!name) return;
     const menu = FNB_MENU.find((m) => m.name === name);
     if (!menu) return;
-    const existing = items.find((i) => i.name === name);
-    if (existing) {
-      setQty(name, existing.qty + 1);
-    } else {
-      if (availableFor(name) <= 0) {
-        toast.error(`${name} is out of stock`);
-        return;
-      }
-      onUpdateFnb([...items, { name, qty: 1, price: menu.unit }]);
+    if (!items.find((i) => i.name === name) && availableFor(name) <= 0) {
+      toast.error(`${name} is out of stock`);
+      return;
     }
     setAddItem("");
+    const itemId = menuItemId(name);
+    if (!sessionId || !itemId) {
+      toast.error("Could not add this item to the session");
+      return;
+    }
+    void addSessionOrder(sessionId, itemId, 1)
+      .then(() => {
+        const existing = items.find((i) => i.name === name);
+        if (existing) setQty(name, existing.qty + 1);
+        else onUpdateFnb([...items, { name, qty: 1, price: menu.unit }]);
+        toast.success(`${name} added`);
+      })
+      .catch((err: Error) => {
+        console.error("[Supabase] add_session_order failed:", err);
+        toast.error(err?.message || `Could not add ${name}`);
+      });
   };
+
+  // Hydrate the running F&B total from persisted session orders.
+  useEffect(() => {
+    if (!sessionId) return;
+    let active = true;
+    void fetchSessionOrders(sessionId)
+      .then((rows) => {
+        if (!active || rows.length === 0) return;
+        const merged: FnbItem[] = [];
+        for (const r of rows) {
+          const hit = merged.find((i) => i.name === r.item_name);
+          if (hit) {
+            hit.qty += Number(r.quantity ?? 0);
+            hit.price += Number(r.line_total ?? 0);
+          } else {
+            merged.push({
+              name: r.item_name,
+              qty: Number(r.quantity ?? 0),
+              price: Number(r.line_total ?? 0),
+            });
+          }
+        }
+        onUpdateFnb(merged);
+      })
+      .catch((err) => console.error("[Supabase] session_orders fetch failed:", err));
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionId]);
 
 
 
@@ -4942,6 +5065,7 @@ function AddItemsModal({
   onDone: () => void;
   sessionId: string;
 }) {
+  const { menu, loading: menuLoading, error: menuError, reload } = useFnbMenu();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<"All" | MenuCategory>("All");
   const items = station.fnb ?? [];
@@ -4953,15 +5077,15 @@ function AddItemsModal({
   };
 
   const persist = (name: string, qty: number) => {
-    try {
-      supabase
-        .rpc("add_session_order", { p_session_id: sessionId, p_item_id: name, p_quantity: qty })
-        .then(({ error }: { error: unknown }) => {
-          if (error) console.warn("[Supabase] add_session_order failed, using local state:", error);
-        });
-    } catch (err) {
-      console.warn("[Supabase] add_session_order failed, using local state:", err);
+    const itemId = menuItemId(name);
+    if (!itemId) {
+      toast.error(`${name} is missing from the menu`);
+      return;
     }
+    void addSessionOrder(sessionId, itemId, qty).catch((err: Error) => {
+      console.error("[Supabase] add_session_order failed:", err);
+      toast.error(err?.message || `Could not add ${name}`);
+    });
   };
 
   const setQty = (name: string, qty: number) => {
@@ -4980,17 +5104,21 @@ function AddItemsModal({
         items.map((i) => (i.name === name ? { ...i, qty: capped, price: unitPrice(i) * capped } : i)),
       );
     } else {
-      const unit = FNB_MENU.find((m) => m.name === name)?.unit ?? 0;
+      const unit = menu.find((m) => m.name === name)?.unit ?? 0;
       onUpdateFnb([...items, { name, qty: capped, price: unit * capped }]);
     }
     if (capped > (existing?.qty ?? 0)) persist(name, 1);
   };
 
-  const visible = FNB_MENU.filter(
+  const visible = menu.filter(
     (m) =>
       (category === "All" || m.category === category) &&
       m.name.toLowerCase().includes(query.trim().toLowerCase()),
   );
+  const modalCategories: ("All" | MenuCategory)[] = [
+    "All",
+    ...Array.from(new Set(menu.map((m) => m.category))),
+  ];
   const tabTotal = sessionFnbTotal(station);
 
   return (
@@ -5011,7 +5139,7 @@ function AddItemsModal({
         </div>
 
         <div className="flex flex-wrap gap-1.5">
-          {(["All", "Beverages", "Snacks", "Combos"] as const).map((c) => (
+          {modalCategories.map((c) => (
             <button
               key={c}
               type="button"
@@ -5027,6 +5155,16 @@ function AddItemsModal({
             </button>
           ))}
         </div>
+
+        {menuError && (
+          <div className="flex items-center justify-between rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs">
+            <span className="text-destructive">{menuError}</span>
+            <Button size="sm" variant="outline" onClick={() => void reload()}>
+              Retry
+            </Button>
+          </div>
+        )}
+        {menuLoading && <div className="h-24 animate-pulse rounded-lg bg-muted" />}
 
         <div className="max-h-56 space-y-1 overflow-y-auto pr-1">
           {visible.map((m) => {
@@ -7052,6 +7190,38 @@ function SessionHistoryView({
 }) {
   const [query, setQuery] = useState("");
 
+  const openReceiptFor = async (entry: SessionLogEntry) => {
+    if (!entry.sessionId) return;
+    try {
+      const summary = await fetchInvoiceForSession(entry.sessionId);
+      if (!summary) {
+        toast.error("No invoice was generated for this session");
+        return;
+      }
+      const detail = await fetchInvoiceDetail(summary.id);
+      const fallback: InvoiceRecord = {
+        id: summary.id,
+        invoice_number: summary.invoice_number,
+        business_name: "",
+        customer_name: entry.customer,
+        issued_at: new Date(entry.endedAt).toISOString(),
+        station_label: entry.stationName,
+        lines: [],
+        subtotal: entry.total,
+        discount: 0,
+        tax: 0,
+        tax_label: "Tax",
+        total: Number(summary.total ?? entry.total),
+        payment_method: entry.paymentMethod,
+        status: (summary.status as InvoiceStatus) ?? "issued",
+      };
+      onOpenInvoice(normalizeInvoice(detail, fallback));
+    } catch (err) {
+      console.error("[Supabase] Invoice lookup failed:", err);
+      toast.error((err as Error)?.message || "Could not load the receipt");
+    }
+  };
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return log;
@@ -7161,6 +7331,17 @@ function SessionHistoryView({
                           <span className="w-20 shrink-0 text-right font-mono tabular-nums">
                             {money(e.total)}
                           </span>
+                          {e.sessionId && (
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-7 w-7 shrink-0"
+                              aria-label={`View receipt for ${e.stationName}`}
+                              onClick={() => void openReceiptFor(e)}
+                            >
+                              <Receipt className="h-4 w-4" />
+                            </Button>
+                          )}
                         </div>
                         <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
                           <span>{e.deviceType}</span>
