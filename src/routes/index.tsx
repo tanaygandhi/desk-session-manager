@@ -1467,6 +1467,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     setSessionLog((prev) => [
       {
         id: `log-${endedAt}-${station.id}`,
+        sessionId: sessionIds.current[station.id] ?? undefined,
         stationName: station.name,
         deviceType: station.type,
         customer: station.customer ?? "Walk-in",
