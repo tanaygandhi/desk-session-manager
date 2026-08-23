@@ -2112,10 +2112,75 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!activeInvoice} onOpenChange={(o) => !o && setActiveInvoice(null)}>
+      <Dialog
+        open={invoiceOpen}
+        onOpenChange={(o) => {
+          if (o) return;
+          setInvoiceOpen(false);
+          setActiveInvoice(null);
+          setInvoiceFetch({ loading: false, error: null, empty: false, retry: null });
+        }}
+      >
         <DialogContent className="max-h-[90vh] overflow-y-auto p-0 sm:max-w-md">
-          {activeInvoice && (
-            <InvoiceReceipt invoice={activeInvoice} onClose={() => setActiveInvoice(null)} />
+          {activeInvoice ? (
+            <InvoiceReceipt
+              invoice={activeInvoice}
+              onClose={() => {
+                setInvoiceOpen(false);
+                setActiveInvoice(null);
+              }}
+            />
+          ) : (
+            <div className="p-6">
+              <DialogHeader>
+                <DialogTitle>
+                  {invoiceFetch.loading
+                    ? "Loading receipt…"
+                    : invoiceFetch.empty
+                      ? "No receipt found"
+                      : "Receipt unavailable"}
+                </DialogTitle>
+              </DialogHeader>
+
+              {invoiceFetch.loading ? (
+                <div className="mt-5 space-y-3">
+                  <div className="h-5 w-1/2 animate-pulse rounded bg-muted" />
+                  <div className="h-3 w-2/3 animate-pulse rounded bg-muted" />
+                  <div className="h-24 animate-pulse rounded-lg bg-muted" />
+                  <div className="h-3 w-1/3 animate-pulse rounded bg-muted" />
+                </div>
+              ) : (
+                <>
+                  <p className="mt-3 text-sm text-muted-foreground">
+                    {invoiceFetch.empty
+                      ? "No invoice was generated for this session yet. It may still be processing, or the session was closed without billing."
+                      : invoiceFetch.error}
+                  </p>
+                  <div className="mt-5 flex justify-end gap-2">
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        setInvoiceOpen(false);
+                        setInvoiceFetch({
+                          loading: false,
+                          error: null,
+                          empty: false,
+                          retry: null,
+                        });
+                      }}
+                    >
+                      Close
+                    </Button>
+                    {invoiceFetch.retry && (
+                      <Button onClick={() => invoiceFetch.retry?.()}>
+                        <RefreshCw className="mr-2 h-4 w-4" />
+                        Try again
+                      </Button>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
           )}
         </DialogContent>
       </Dialog>
