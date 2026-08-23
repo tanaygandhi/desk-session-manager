@@ -1763,12 +1763,18 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       )}
 
       {booted && !stationsError && filtered.length === 0 && (
-        <div className="mt-12 text-center text-sm text-muted-foreground">
-          {stations.length === 0
-            ? "No stations yet. Add stations in Settings to get started."
-            : "No stations match this filter."}
-        </div>
+        stations.length === 0 ? (
+          <EmptyStationsState
+            onRefresh={() => refetchStations()}
+            onGoToSettings={() => setActiveNav("settings")}
+          />
+        ) : (
+          <div className="mt-12 text-center text-sm text-muted-foreground">
+            No stations match this filter.
+          </div>
+        )
       )}
+
     </>
   );
 
