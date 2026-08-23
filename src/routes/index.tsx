@@ -186,7 +186,7 @@ import {
 } from "@/features/invoices/api";
 import {
   FNB_MENU,
-  loadFnbMenu,
+  
   menuItemId,
   useFnbMenu,
   type MenuCategory,
