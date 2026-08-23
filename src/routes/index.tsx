@@ -3055,6 +3055,26 @@ function FnbQuickSalePanel({
 
       <div className="flex gap-6">
         <div className="min-w-0 flex-1">
+          {menuError && (
+            <div className="mb-4 flex items-center justify-between rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm">
+              <span className="text-destructive">{menuError}</span>
+              <Button size="sm" variant="outline" onClick={() => void reload()}>
+                Retry
+              </Button>
+            </div>
+          )}
+          {menuLoading && (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+              {Array.from({ length: 8 }).map((_, i) => (
+                <div key={i} className="h-24 animate-pulse rounded-xl bg-muted" />
+              ))}
+            </div>
+          )}
+          {!menuLoading && !menuError && menu.length === 0 && (
+            <div className="rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
+              No menu items yet. Add items to your F&amp;B menu to start selling.
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {visible.map((m, index) => {
               const inCart = cart[m.name] ?? 0;
