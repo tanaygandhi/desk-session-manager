@@ -20,6 +20,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Receipt,
+  RefreshCw,
   MapPin,
   Eye,
   EyeOff,
@@ -1047,6 +1048,48 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [addItemsFor, setAddItemsFor] = useState<string | null>(null);
   const [playersFor, setPlayersFor] = useState<string | null>(null);
   const [activeInvoice, setActiveInvoice] = useState<InvoiceRecord | null>(null);
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
+  const [invoiceFetch, setInvoiceFetch] = useState<{
+    loading: boolean;
+    error: string | null;
+    empty: boolean;
+    retry: (() => void) | null;
+  }>({ loading: false, error: null, empty: false, retry: null });
+
+  const showInvoice = (invoice: InvoiceRecord) => {
+    setActiveInvoice(invoice);
+    setInvoiceFetch({ loading: false, error: null, empty: false, retry: null });
+    setInvoiceOpen(true);
+  };
+
+  /** Opens the receipt dialog around an async lookup, with retry on failure. */
+  const openInvoiceAsync = (loader: () => Promise<InvoiceRecord | null>) => {
+    const run = () => {
+      setActiveInvoice(null);
+      setInvoiceOpen(true);
+      setInvoiceFetch({ loading: true, error: null, empty: false, retry: null });
+      void (async () => {
+        try {
+          const invoice = await loader();
+          if (!invoice) {
+            setInvoiceFetch({ loading: false, error: null, empty: true, retry: run });
+            return;
+          }
+          setActiveInvoice(invoice);
+          setInvoiceFetch({ loading: false, error: null, empty: false, retry: null });
+        } catch (err) {
+          console.error("[Supabase] Invoice lookup failed:", err);
+          setInvoiceFetch({
+            loading: false,
+            error: (err as Error)?.message || "Could not load the receipt",
+            empty: false,
+            retry: run,
+          });
+        }
+      })();
+    };
+    run();
+  };
   const invoiceSeq = useRef(42);
   const [shiftOpen, setShiftOpen] = useState(false);
   const [shift, setShift] = useState<ShiftState | null>(null);
@@ -1581,16 +1624,11 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       cafeProfile,
       nextInvoiceNumber(),
     );
-    void (async () => {
-      try {
-        const created = await generateInvoiceForSession(sessionId);
-        const detail = await fetchInvoiceDetail(created.invoice_id);
-        setActiveInvoice(normalizeInvoice(detail, shape));
-      } catch (err) {
-        console.error("[Supabase] Invoice generation failed:", err);
-        toast.error((err as Error)?.message || "Could not generate the invoice");
-      }
-    })();
+    openInvoiceAsync(async () => {
+      const created = await generateInvoiceForSession(sessionId);
+      const detail = await fetchInvoiceDetail(created.invoice_id);
+      return normalizeInvoice(detail, shape);
+    });
   };
 
 
@@ -1951,7 +1989,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                   <MotionWrapper id="sessions">
                     <SessionHistoryView
                       log={sessionLog}
-                      onOpenInvoice={(inv) => setActiveInvoice(inv)}
+                      onOpenInvoice={showInvoice}
+                      onOpenInvoiceAsync={openInvoiceAsync}
                     />
                   </MotionWrapper>
                 ) : activeNav === "bookings" ? (
@@ -2075,10 +2114,75 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!activeInvoice} onOpenChange={(o) => !o && setActiveInvoice(null)}>
+      <Dialog
+        open={invoiceOpen}
+        onOpenChange={(o) => {
+          if (o) return;
+          setInvoiceOpen(false);
+          setActiveInvoice(null);
+          setInvoiceFetch({ loading: false, error: null, empty: false, retry: null });
+        }}
+      >
         <DialogContent className="max-h-[90vh] overflow-y-auto p-0 sm:max-w-md">
-          {activeInvoice && (
-            <InvoiceReceipt invoice={activeInvoice} onClose={() => setActiveInvoice(null)} />
+          {activeInvoice ? (
+            <InvoiceReceipt
+              invoice={activeInvoice}
+              onClose={() => {
+                setInvoiceOpen(false);
+                setActiveInvoice(null);
+              }}
+            />
+          ) : (
+            <div className="p-6">
+              <DialogHeader>
+                <DialogTitle>
+                  {invoiceFetch.loading
+                    ? "Loading receipt…"
+                    : invoiceFetch.empty
+                      ? "No receipt found"
+                      : "Receipt unavailable"}
+                </DialogTitle>
+              </DialogHeader>
+
+              {invoiceFetch.loading ? (
+                <div className="mt-5 space-y-3">
+                  <div className="h-5 w-1/2 animate-pulse rounded bg-muted" />
+                  <div className="h-3 w-2/3 animate-pulse rounded bg-muted" />
+                  <div className="h-24 animate-pulse rounded-lg bg-muted" />
+                  <div className="h-3 w-1/3 animate-pulse rounded bg-muted" />
+                </div>
+              ) : (
+                <>
+                  <p className="mt-3 text-sm text-muted-foreground">
+                    {invoiceFetch.empty
+                      ? "No invoice was generated for this session yet. It may still be processing, or the session was closed without billing."
+                      : invoiceFetch.error}
+                  </p>
+                  <div className="mt-5 flex justify-end gap-2">
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        setInvoiceOpen(false);
+                        setInvoiceFetch({
+                          loading: false,
+                          error: null,
+                          empty: false,
+                          retry: null,
+                        });
+                      }}
+                    >
+                      Close
+                    </Button>
+                    {invoiceFetch.retry && (
+                      <Button onClick={() => invoiceFetch.retry?.()}>
+                        <RefreshCw className="mr-2 h-4 w-4" />
+                        Try again
+                      </Button>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
           )}
         </DialogContent>
       </Dialog>
@@ -3093,29 +3197,47 @@ function FnbQuickSalePanel({
               const inCart = cart[m.name] ?? 0;
               const left = availableFor(m.name);
               const soldOut = menuStock(m.name) - (used[m.name] ?? 0) <= 0;
+              const maxedInCart = !soldOut && left <= 0;
+              const disabled = soldOut || maxedInCart;
+              const lowStock = !disabled && left <= 3;
               return (
                 <motion.div
                   key={m.name}
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: index * 0.03 }}
-                  whileHover={soldOut ? undefined : { scale: 1.02 }}
-                  whileTap={soldOut ? undefined : { scale: 0.98 }}
+                  whileHover={disabled ? undefined : { scale: 1.02 }}
+                  whileTap={disabled ? undefined : { scale: 0.98 }}
                 >
                   <button
                     type="button"
-                    disabled={soldOut}
+                    disabled={disabled}
                     onClick={() => add(m.name)}
+                    title={
+                      soldOut
+                        ? `${m.name} is out of stock`
+                        : maxedInCart
+                          ? `All remaining ${m.name} is already in the cart`
+                          : undefined
+                    }
                     className={cn(
                       "relative h-full w-full rounded-xl border border-border bg-card p-4 text-left transition-all",
-                      soldOut
+                      disabled
                         ? "cursor-not-allowed opacity-50"
                         : "hover:border-foreground/30 hover:shadow-md",
+                      lowStock && "border-amber-500/50",
                     )}
                   >
-                    {soldOut && (
-                      <span className="absolute right-2 top-2 rotate-6 rounded-md bg-destructive/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-destructive">
-                        Out of stock
+                    {(soldOut || maxedInCart) && (
+                      <span
+                        className={cn(
+                          "absolute right-2 top-2 rotate-6 rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
+                          soldOut
+                            ? "bg-destructive/15 text-destructive"
+                            : "bg-amber-500/15 text-amber-600 dark:text-amber-400",
+                        )}
+                      >
+                        {soldOut ? "Out of stock" : "Max in cart"}
                       </span>
                     )}
                     {inCart > 0 && (
@@ -3125,8 +3247,23 @@ function FnbQuickSalePanel({
                     )}
                     <div className="text-sm font-medium">{m.name}</div>
                     <div className="mt-1 text-base font-semibold tabular-nums text-primary">₹{m.unit}</div>
-                    <div className="mt-1 text-xs text-muted-foreground tabular-nums">
-                      {soldOut ? "—" : `${left} left`}
+                    <div
+                      className={cn(
+                        "mt-1 text-xs tabular-nums",
+                        soldOut
+                          ? "text-destructive"
+                          : lowStock || maxedInCart
+                            ? "text-amber-600 dark:text-amber-400"
+                            : "text-muted-foreground",
+                      )}
+                    >
+                      {soldOut
+                        ? "Out of stock"
+                        : maxedInCart
+                          ? "All stock in cart"
+                          : lowStock
+                            ? `Only ${left} left`
+                            : `${left} left`}
                     </div>
                   </button>
                 </motion.div>
@@ -5173,12 +5310,29 @@ function AddItemsModal({
             return (
               <div
                 key={m.name}
-                className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 text-sm"
+                className={cn(
+                  "flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm",
+                  left <= 0
+                    ? "border-destructive/40 bg-destructive/5 opacity-70"
+                    : left <= 3
+                      ? "border-amber-500/50"
+                      : "border-border",
+                )}
               >
                 <div className="min-w-0">
                   <div className="truncate font-medium">{m.name}</div>
-                  <div className="text-xs text-muted-foreground">
-                    ₹{m.unit} · {left <= 0 ? "out of stock" : `${left} left`}
+                  <div
+                    className={cn(
+                      "text-xs",
+                      left <= 0
+                        ? "text-destructive"
+                        : left <= 3
+                          ? "text-amber-600 dark:text-amber-400"
+                          : "text-muted-foreground",
+                    )}
+                  >
+                    ₹{m.unit} ·{" "}
+                    {left <= 0 ? "Out of stock" : left <= 3 ? `Only ${left} left` : `${left} left`}
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
@@ -7184,23 +7338,22 @@ function InvoicesView({ onOpen }: { onOpen: (invoice: InvoiceRecord) => void }) 
 function SessionHistoryView({
   log,
   onOpenInvoice,
+  onOpenInvoiceAsync,
 }: {
   log: SessionLogEntry[];
   onOpenInvoice: (invoice: InvoiceRecord) => void;
+  onOpenInvoiceAsync: (loader: () => Promise<InvoiceRecord | null>) => void;
 }) {
   const [query, setQuery] = useState("");
   const [stationFilter, setStationFilter] = useState("all");
   const [paymentFilter, setPaymentFilter] = useState("all");
   const [receiptFilter, setReceiptFilter] = useState("all");
 
-  const openReceiptFor = async (entry: SessionLogEntry) => {
+  const openReceiptFor = (entry: SessionLogEntry) => {
     if (!entry.sessionId) return;
-    try {
-      const summary = await fetchInvoiceForSession(entry.sessionId);
-      if (!summary) {
-        toast.error("No invoice was generated for this session");
-        return;
-      }
+    onOpenInvoiceAsync(async () => {
+      const summary = await fetchInvoiceForSession(entry.sessionId!);
+      if (!summary) return null;
       const detail = await fetchInvoiceDetail(summary.id);
       const fallback: InvoiceRecord = {
         id: summary.id,
@@ -7218,11 +7371,8 @@ function SessionHistoryView({
         payment_method: entry.paymentMethod,
         status: (summary.status as InvoiceStatus) ?? "issued",
       };
-      onOpenInvoice(normalizeInvoice(detail, fallback));
-    } catch (err) {
-      console.error("[Supabase] Invoice lookup failed:", err);
-      toast.error((err as Error)?.message || "Could not load the receipt");
-    }
+      return normalizeInvoice(detail, fallback);
+    });
   };
 
   const stationOptions = useMemo(
@@ -7412,7 +7562,7 @@ function SessionHistoryView({
                               variant="ghost"
                               className="h-7 w-7 shrink-0"
                               aria-label={`View receipt for ${e.stationName}`}
-                              onClick={() => void openReceiptFor(e)}
+                              onClick={() => openReceiptFor(e)}
                             >
                               <Receipt className="h-4 w-4" />
                             </Button>
