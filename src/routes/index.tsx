@@ -3197,29 +3197,47 @@ function FnbQuickSalePanel({
               const inCart = cart[m.name] ?? 0;
               const left = availableFor(m.name);
               const soldOut = menuStock(m.name) - (used[m.name] ?? 0) <= 0;
+              const maxedInCart = !soldOut && left <= 0;
+              const disabled = soldOut || maxedInCart;
+              const lowStock = !disabled && left <= 3;
               return (
                 <motion.div
                   key={m.name}
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: index * 0.03 }}
-                  whileHover={soldOut ? undefined : { scale: 1.02 }}
-                  whileTap={soldOut ? undefined : { scale: 0.98 }}
+                  whileHover={disabled ? undefined : { scale: 1.02 }}
+                  whileTap={disabled ? undefined : { scale: 0.98 }}
                 >
                   <button
                     type="button"
-                    disabled={soldOut}
+                    disabled={disabled}
                     onClick={() => add(m.name)}
+                    title={
+                      soldOut
+                        ? `${m.name} is out of stock`
+                        : maxedInCart
+                          ? `All remaining ${m.name} is already in the cart`
+                          : undefined
+                    }
                     className={cn(
                       "relative h-full w-full rounded-xl border border-border bg-card p-4 text-left transition-all",
-                      soldOut
+                      disabled
                         ? "cursor-not-allowed opacity-50"
                         : "hover:border-foreground/30 hover:shadow-md",
+                      lowStock && "border-amber-500/50",
                     )}
                   >
-                    {soldOut && (
-                      <span className="absolute right-2 top-2 rotate-6 rounded-md bg-destructive/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-destructive">
-                        Out of stock
+                    {(soldOut || maxedInCart) && (
+                      <span
+                        className={cn(
+                          "absolute right-2 top-2 rotate-6 rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
+                          soldOut
+                            ? "bg-destructive/15 text-destructive"
+                            : "bg-amber-500/15 text-amber-600 dark:text-amber-400",
+                        )}
+                      >
+                        {soldOut ? "Out of stock" : "Max in cart"}
                       </span>
                     )}
                     {inCart > 0 && (
@@ -3229,8 +3247,23 @@ function FnbQuickSalePanel({
                     )}
                     <div className="text-sm font-medium">{m.name}</div>
                     <div className="mt-1 text-base font-semibold tabular-nums text-primary">₹{m.unit}</div>
-                    <div className="mt-1 text-xs text-muted-foreground tabular-nums">
-                      {soldOut ? "—" : `${left} left`}
+                    <div
+                      className={cn(
+                        "mt-1 text-xs tabular-nums",
+                        soldOut
+                          ? "text-destructive"
+                          : lowStock || maxedInCart
+                            ? "text-amber-600 dark:text-amber-400"
+                            : "text-muted-foreground",
+                      )}
+                    >
+                      {soldOut
+                        ? "Out of stock"
+                        : maxedInCart
+                          ? "All stock in cart"
+                          : lowStock
+                            ? `Only ${left} left`
+                            : `${left} left`}
                     </div>
                   </button>
                 </motion.div>
