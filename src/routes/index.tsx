@@ -556,8 +556,12 @@ function invoiceStatusClass(status: InvoiceStatus): string {
 /** Map a Supabase invoice row/RPC payload onto the local receipt shape. */
 function normalizeInvoice(raw: any, fallback: InvoiceRecord): InvoiceRecord {
   if (!raw) return fallback;
-  const row = Array.isArray(raw) ? raw[0] : raw;
-  if (!row || typeof row !== "object") return fallback;
+  const payload = Array.isArray(raw) ? raw[0] : raw;
+  if (!payload || typeof payload !== "object") return fallback;
+  // get_invoice_detail returns { invoice, line_items }
+  const row = payload.invoice
+    ? { ...payload.invoice, line_items: payload.line_items, gstin: payload.invoice.business_gstin }
+    : payload;
   const lines = Array.isArray(row.lines ?? row.line_items)
     ? (row.lines ?? row.line_items).map((l: any) => ({
         label: String(l.label ?? l.item_name ?? l.description ?? "Item"),
