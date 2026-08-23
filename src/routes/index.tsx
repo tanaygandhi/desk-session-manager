@@ -1623,16 +1623,11 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       cafeProfile,
       nextInvoiceNumber(),
     );
-    void (async () => {
-      try {
-        const created = await generateInvoiceForSession(sessionId);
-        const detail = await fetchInvoiceDetail(created.invoice_id);
-        setActiveInvoice(normalizeInvoice(detail, shape));
-      } catch (err) {
-        console.error("[Supabase] Invoice generation failed:", err);
-        toast.error((err as Error)?.message || "Could not generate the invoice");
-      }
-    })();
+    openInvoiceAsync(async () => {
+      const created = await generateInvoiceForSession(sessionId);
+      const detail = await fetchInvoiceDetail(created.invoice_id);
+      return normalizeInvoice(detail, shape);
+    });
   };
 
 
