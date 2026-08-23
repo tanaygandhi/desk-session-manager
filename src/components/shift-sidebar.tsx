@@ -396,18 +396,28 @@ export function ShiftSidebar({
             <DialogTitle>End shift?</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
-            This will generate a shift summary.
+            This will close the shift and generate a summary.
           </p>
+          <div className="space-y-1.5">
+            <Label htmlFor="shift-notes">Notes (optional)</Label>
+            <Textarea
+              id="shift-notes"
+              value={endNotes}
+              onChange={(e) => setEndNotes(e.target.value)}
+              placeholder="Handover notes, cash variance…"
+            />
+          </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirmEnd(false)}>
               Cancel
             </Button>
-            <Button variant="destructive" onClick={handleEnd}>
-              End shift
+            <Button variant="destructive" onClick={() => void handleEnd()} disabled={busy}>
+              {busy ? "Ending…" : "End shift"}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
 
     </>
   );
