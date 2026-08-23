@@ -2012,6 +2012,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
             <SessionDetails
               key={selected.id}
               station={selected}
+              sessionId={sessionIds.current[selected.id] ?? selected.id}
               now={now}
               players={sessionPlayers[selected.id] ?? []}
               onResume={() => handleResume(selected.id)}
