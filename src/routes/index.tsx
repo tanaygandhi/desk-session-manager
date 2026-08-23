@@ -5511,8 +5511,16 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
     const email = (form.querySelector("#email") as HTMLInputElement | null)?.value ?? "";
     const password = (form.querySelector("#password") as HTMLInputElement | null)?.value ?? "";
     try {
-      if (mode === "signup") await signUpWithEmail(email, password);
-      else await signInWithEmail(email, password);
+      if (mode === "signup") {
+        const result = await signUpWithEmail(email, password);
+        if (!result?.session) {
+          // Email confirmation required — do not enter the dashboard yet.
+          setPendingEmail(email);
+          track("user_signed_up", { method: "email", confirmation_required: true });
+          toast.success("Check your email to confirm your account");
+          return;
+        }
+      } else await signInWithEmail(email, password);
       toast.success(mode === "signin" ? "Welcome back" : "Account created");
       identify(email || "owner@wagmi", { name: email || "WAGMI Gaming", role: "owner" });
       track("user_logged_in", { method: "email" });
@@ -5747,6 +5755,17 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
             <span className="text-xs uppercase tracking-widest text-muted-foreground">or</span>
             <div className="h-px flex-1 bg-border" />
           </div>
+
+          {mode === "signup" && pendingEmail && (
+            <div className="mb-4 rounded-lg border border-border bg-muted/40 p-4 text-sm">
+              <div className="font-medium text-foreground">Check your email!</div>
+              <p className="mt-1 text-muted-foreground">
+                We sent a confirmation link to{" "}
+                <span className="font-medium text-foreground">{pendingEmail}</span>. Click it to
+                get started.
+              </p>
+            </div>
+          )}
 
           <form onSubmit={handleAuthSubmit} className="space-y-3">
             {mode === "signup" && (
