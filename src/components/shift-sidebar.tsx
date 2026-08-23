@@ -363,12 +363,13 @@ export function ShiftSidebar({
               <div className="flex-1 overflow-y-auto p-4">
                 {tab === "shift" ? (
                   <ShiftTab
-                    shift={shift}
+                    shift={liveShift ?? (dbShift ? shift : null)}
                     summary={summary}
-                    onStartShift={() => {
-                      setSummary(null);
-                      onStartShift();
-                    }}
+                    loading={loading}
+                    error={error}
+                    busy={busy}
+                    onRetry={() => void load()}
+                    onStartShift={() => void handleStart()}
                     onRequestEnd={() => setConfirmEnd(true)}
                     onDismissSummary={() => setSummary(null)}
                   />
