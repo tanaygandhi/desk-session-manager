@@ -7189,6 +7189,9 @@ function SessionHistoryView({
   onOpenInvoice: (invoice: InvoiceRecord) => void;
 }) {
   const [query, setQuery] = useState("");
+  const [stationFilter, setStationFilter] = useState("all");
+  const [paymentFilter, setPaymentFilter] = useState("all");
+  const [receiptFilter, setReceiptFilter] = useState("all");
 
   const openReceiptFor = async (entry: SessionLogEntry) => {
     if (!entry.sessionId) return;
