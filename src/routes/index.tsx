@@ -4279,6 +4279,7 @@ type SplitPayment = { method: "cash" | "upi" | "card"; amount: number };
 
 function SessionDetails({
   station,
+  sessionId,
   now,
   players = [],
   onResume,
@@ -4292,6 +4293,7 @@ function SessionDetails({
   loyalty = DEFAULT_LOYALTY,
 }: {
   station: Station;
+  sessionId?: string;
   now: number;
   players?: Player[];
   onResume?: () => void;
