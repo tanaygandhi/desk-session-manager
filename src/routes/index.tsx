@@ -5136,7 +5136,7 @@ function AddItemsModal({
         </div>
 
         <div className="flex flex-wrap gap-1.5">
-          {(["All", "Beverages", "Snacks", "Combos"] as const).map((c) => (
+          {modalCategories.map((c) => (
             <button
               key={c}
               type="button"
@@ -5152,6 +5152,16 @@ function AddItemsModal({
             </button>
           ))}
         </div>
+
+        {menuError && (
+          <div className="flex items-center justify-between rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs">
+            <span className="text-destructive">{menuError}</span>
+            <Button size="sm" variant="outline" onClick={() => void reload()}>
+              Retry
+            </Button>
+          </div>
+        )}
+        {menuLoading && <div className="h-24 animate-pulse rounded-lg bg-muted" />}
 
         <div className="max-h-56 space-y-1 overflow-y-auto pr-1">
           {visible.map((m) => {
