@@ -628,11 +628,11 @@ const BILLING_LABELS: Record<BillingKey, string> = {
   happy: "Happy Hour",
 };
 
-const RIG_SLOTS: { key: RigSlotKey; label: string; price: string }[] = [
-  { key: "30", label: "30 min", price: "₹130" },
-  { key: "60", label: "1 hr", price: "₹250" },
-  { key: "90", label: "1.5 hr", price: "₹375" },
-  { key: "120", label: "2 hr", price: "₹500" },
+const RIG_SLOTS: { key: RigSlotKey; label: string }[] = [
+  { key: "30", label: "30 min" },
+  { key: "60", label: "1 hr" },
+  { key: "90", label: "1.5 hr" },
+  { key: "120", label: "2 hr" },
 ];
 
 function isHappyHourActive(d: Date = new Date()): boolean {
@@ -883,6 +883,8 @@ interface Station {
   isPaused?: boolean;
   pausedAt?: Date | null;
   totalPausedSeconds?: number;
+  /** Per-unit price snapshotted onto the session row when it started. */
+  ratePrice?: number;
 }
 
 interface Player {
@@ -891,12 +893,6 @@ interface Player {
   isPrimary: boolean;
 }
 
-const RIG_PRICE: Record<string, number> = {
-  "Rig 30 min": 130,
-  "Rig 1 hr": 250,
-  "Rig 1.5 hr": 375,
-  "Rig 2 hr": 500,
-};
 
 function menuStock(name: string): number {
   return FNB_MENU.find((m) => m.name === name)?.stock ?? Infinity;
@@ -925,14 +921,59 @@ const RIG_SLOT_LABEL: Record<string, string> = {
   "Rig 2 hr": "2 hr slot",
 };
 
-function calcCharge(billing: string | undefined, startedAt: number | undefined, now: number): number {
+/** Find the tenant rate card that matches a billing label (case-insensitive). */
+function rateCardFor(label: string | undefined, rateCards: RateCard[] = []): RateCard | null {
+  if (!label) return null;
+  const wanted = label.trim().toLowerCase();
+  return rateCards.find((c) => c.label.trim().toLowerCase() === wanted) ?? null;
+}
+
+/**
+ * Per-unit price actually charged: the session's snapshotted `rate_price` first,
+ * else the tenant's live rate card for that label. Never a hardcoded constant.
+ */
+function resolveUnitPrice(
+  label: string | undefined,
+  ratePrice: number | undefined,
+  rateCards: RateCard[] = [],
+): number | null {
+  if (typeof ratePrice === "number" && Number.isFinite(ratePrice) && ratePrice > 0) return ratePrice;
+  const card = rateCardFor(label, rateCards);
+  return card && Number.isFinite(card.pricePerUnit) ? card.pricePerUnit : null;
+}
+
+/** Block size in minutes, or null when the rate is a flat/fixed charge (rig slots). */
+function blockMinutesFor(label: string, unit?: string): number | null {
+  if (label.startsWith("Rig ")) return null;
+  const u = (unit ?? "").toLowerCase();
+  if (u.includes("fixed") || u.includes("slot") || u.includes("session")) return null;
+  const m = u.match(/(\d+)\s*min/);
+  if (m) return Number(m[1]);
+  if (u.includes("hour")) return 60;
+  if (/\b30\b/.test(label)) return 30;
+  return 60;
+}
+
+function calcCharge(
+  billing: string | undefined,
+  startedAt: number | undefined,
+  now: number,
+  opts: { ratePrice?: number; rateCards?: RateCard[] } = {},
+): number {
   if (!billing || !startedAt) return 0;
-  if (billing.startsWith("Rig ")) return RIG_PRICE[billing] ?? 0;
+  const cards = opts.rateCards ?? [];
+  const price = resolveUnitPrice(billing, opts.ratePrice, cards);
+  if (price == null) return 0;
+  const block = blockMinutesFor(billing, rateCardFor(billing, cards)?.unit);
+  if (block == null) return price; // flat slot price
   const mins = Math.max(0, (now - startedAt) / 60000);
-  if (billing === "Regular 60") return Math.max(1, Math.ceil(mins / 60)) * 60;
-  if (billing === "Regular 30") return Math.max(1, Math.ceil(mins / 30)) * 50;
-  if (billing === "Happy Hour") return Math.max(1, Math.ceil(mins / 60)) * 40;
-  return 0;
+  return Math.max(1, Math.ceil(mins / block)) * price;
+}
+
+/** Live time charge for a station, using its stored rate price / live rate cards. */
+function stationTimeCharge(station: Station, now: number, rateCards: RateCard[] = []): number {
+  const start = station.startedAt ? effectiveStart(station, now) : undefined;
+  return calcCharge(station.billing, start, now, { ratePrice: station.ratePrice, rateCards });
 }
 
 function fnbTotal(items?: FnbItem[]): number {
@@ -1126,6 +1167,10 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
           customer: active?.customer_name ?? undefined,
           startedAt: active?.started_at ? new Date(active.started_at).getTime() : undefined,
           billing: active?.rate_label ?? undefined,
+          ratePrice:
+            active?.rate_price != null && Number.isFinite(Number(active.rate_price))
+              ? Number(active.rate_price)
+              : undefined,
           totalPausedSeconds: Number(active?.total_paused_seconds ?? 0),
         };
       });
