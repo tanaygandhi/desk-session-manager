@@ -4205,6 +4205,56 @@ function StartSessionForm({
   const [foundCustomer, setFoundCustomer] = useState<CustomerRecord | null>(null);
   const [lookupDone, setLookupDone] = useState(false);
   const [looking, setLooking] = useState(false);
+  const [customerResults, setCustomerResults] = useState<any[]>([]);
+  const [showCustomerDropdown, setShowCustomerDropdown] = useState(false);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchField, setSearchField] = useState<"phone" | "name">("phone");
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
+  const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  const handleCustomerSearch = (query: string, field: "phone" | "name" = "phone") => {
+    if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+    if (query.length < 2) {
+      setCustomerResults([]);
+      setShowCustomerDropdown(false);
+      return;
+    }
+    setSearchField(field);
+    setSearchLoading(true);
+    searchTimeoutRef.current = setTimeout(async () => {
+      try {
+        const results = await searchCustomers(query);
+        setCustomerResults(results);
+        setShowCustomerDropdown(results.length > 0);
+      } catch (e) {
+        console.error("Customer search failed:", e);
+        setCustomerResults([]);
+        setShowCustomerDropdown(false);
+      } finally {
+        setSearchLoading(false);
+      }
+    }, 300);
+  };
+
+  const selectCustomer = (row: any) => {
+    const record: CustomerRecord = {
+      id: row.id,
+      customer_name_enc: row.customer_name_enc,
+      customer_phone_enc: row.customer_phone_enc ?? null,
+      loyalty_points: row.loyalty_points ?? 0,
+      total_sessions: row.total_sessions ?? 0,
+      last_visit: row.last_visit ?? null,
+      active_membership_id: row.active_membership_id ?? null,
+      plan_name: row.membership_plan_name ?? row.plan_name ?? null,
+    };
+    setFoundCustomer(record);
+    setSelectedCustomerId(record.id);
+    if (record.customer_name_enc) setName(record.customer_name_enc);
+    if (record.customer_phone_enc) setPhone(record.customer_phone_enc);
+    setCustomerResults([]);
+    setShowCustomerDropdown(false);
+    setLookupDone(true);
+  };
 
   const memberPlan = planForCustomer(foundCustomer, plans);
 
