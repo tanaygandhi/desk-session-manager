@@ -2719,12 +2719,16 @@ function RewardsView({
   );
 }
 
-const FNB_CATEGORIES: { key: "All" | MenuCategory; icon: ComponentType<{ className?: string }> }[] = [
-  { key: "All", icon: LayoutGrid },
-  { key: "Beverages", icon: Coffee },
-  { key: "Snacks", icon: Sandwich },
-  { key: "Combos", icon: Package },
-];
+const CATEGORY_ICONS: Record<string, ComponentType<{ className?: string }>> = {
+  All: LayoutGrid,
+  Beverages: Coffee,
+  Snacks: Sandwich,
+  Combos: Package,
+};
+
+function categoryIcon(key: string): ComponentType<{ className?: string }> {
+  return CATEGORY_ICONS[key] ?? Package;
+}
 
 type QuickSaleMethod = "Cash" | "UPI" | "Free";
 
