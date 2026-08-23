@@ -178,7 +178,24 @@ import {
 } from "@/features/stations/api";
 import { startSession, stopSession } from "@/services/sessions";
 import { listRateCards } from "@/services/rate-cards";
-import { generateInvoice, listInvoices } from "@/services/invoices";
+import { listInvoices } from "@/services/invoices";
+import {
+  fetchInvoiceDetail,
+  fetchInvoiceForSession,
+  generateInvoiceForSession,
+} from "@/features/invoices/api";
+import {
+  FNB_MENU,
+  loadFnbMenu,
+  menuItemId,
+  useFnbMenu,
+  type MenuCategory,
+} from "@/features/fnb/menu-store";
+import {
+  addSessionOrder,
+  fetchSessionOrders,
+  recordStandaloneSale,
+} from "@/features/fnb/api";
 import { searchCustomerByPhone, listCustomers, createCustomer } from "@/services/customers";
 import {
   listMembershipPlans,
