@@ -16,6 +16,15 @@ export async function searchCustomerByName(nameIdx: string) {
   return data;
 }
 
+export async function searchCustomers(query: string, limit = 10) {
+  const { data, error } = await supabase.rpc("search_customers", {
+    p_query: query,
+    p_limit: limit,
+  });
+  if (error) throw error;
+  return data ?? [];
+}
+
 export async function listCustomers(limit = 100) {
   const { data, error } = await supabase
     .from("customers")
