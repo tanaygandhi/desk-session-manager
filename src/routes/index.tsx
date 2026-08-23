@@ -6121,8 +6121,10 @@ const WIZ_STEPS = [
   { n: 1, label: "You" },
   { n: 2, label: "Business" },
   { n: 3, label: "Customize" },
-  { n: 4, label: "Done" },
+  { n: 4, label: "Stations" },
+  { n: 5, label: "Done" },
 ];
+
 
 function slugify(value: string): string {
   return value
