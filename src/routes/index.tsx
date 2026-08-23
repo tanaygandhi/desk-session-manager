@@ -5827,6 +5827,9 @@ function StationCard({
   const paused = occupied && !!station.isPaused;
   const liveTotal =
     stationTimeCharge(station, now, rateCards) + fnbTotal(station.fnb);
+  const rateRecalculated = occupied && isRateRecalculated(station, rateCards);
+  const nextBlock = occupied && !paused ? nextBlockInfo(station, now, rateCards) : null;
+
 
   return (
     <Card
