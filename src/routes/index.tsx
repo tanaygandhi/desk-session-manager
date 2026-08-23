@@ -4968,6 +4968,30 @@ function SessionDetails({
             />
           </div>
 
+          {isRateRecalculated(station, rateCards) && (
+            <div className="mb-4 flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>
+                No rate price was stored for this session — charges are recalculated from the
+                current “{station.billing}” rate card.
+              </span>
+            </div>
+          )}
+          {(() => {
+            const nb = station.isPaused ? null : nextBlockInfo(station, now, rateCards);
+            return nb ? (
+              <div className="mb-4 flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground tabular-nums">
+                <Timer className="h-3.5 w-3.5" />
+                <span>
+                  Next {nb.block}-min block starts at {formatTime(nb.at)} · in{" "}
+                  {formatCountdown(nb.secondsLeft)}
+                </span>
+              </div>
+            ) : null;
+          })()}
+
+
+
           {station.isPaused && (
             <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
               <span className="font-medium text-amber-700 dark:text-amber-300">
