@@ -6581,8 +6581,12 @@ function OnboardingWizard({ onDone }: { onDone: () => void }) {
             </div>
           )}
 
-          {/* Step 4 — Summary */}
-          {step === 4 && (
+          {/* Step 4 — Your Stations */}
+          {step === 4 && <StationSetupStep onContinue={() => setStep(5)} />}
+
+          {/* Step 5 — Summary */}
+          {step === 5 && (
+
             <div className="text-center">
               <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-emerald-500/15 text-emerald-500 animate-scale-in">
                 <Check className="h-8 w-8" strokeWidth={3} />
