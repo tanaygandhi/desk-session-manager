@@ -7225,16 +7225,31 @@ function SessionHistoryView({
     }
   };
 
+  const stationOptions = useMemo(
+    () => Array.from(new Set(log.map((e) => e.stationName))).sort(),
+    [log],
+  );
+  const paymentOptions = useMemo(
+    () => Array.from(new Set(log.map((e) => e.paymentMethod))).sort(),
+    [log],
+  );
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return log;
-    return log.filter(
-      (e) =>
+    return log.filter((e) => {
+      if (stationFilter !== "all" && e.stationName !== stationFilter) return false;
+      if (paymentFilter !== "all" && e.paymentMethod !== paymentFilter) return false;
+      if (receiptFilter === "with" && !e.sessionId) return false;
+      if (receiptFilter === "without" && e.sessionId) return false;
+      if (!q) return true;
+      return (
         e.customer.toLowerCase().includes(q) ||
         e.stationName.toLowerCase().includes(q) ||
-        e.paymentMethod.toLowerCase().includes(q),
-    );
-  }, [log, query]);
+        e.paymentMethod.toLowerCase().includes(q) ||
+        (e.phone ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [log, query, stationFilter, paymentFilter, receiptFilter]);
 
   const groups = useMemo(() => {
     const map = new Map<string, SessionLogEntry[]>();
