@@ -197,7 +197,7 @@ import {
   fetchSessionOrders,
   recordStandaloneSale,
 } from "@/features/fnb/api";
-import { searchCustomerByPhone, listCustomers, createCustomer } from "@/services/customers";
+import { searchCustomerByPhone, searchCustomers, listCustomers, createCustomer } from "@/services/customers";
 import {
   listMembershipPlans,
   assignMembership,
@@ -4205,6 +4205,56 @@ function StartSessionForm({
   const [foundCustomer, setFoundCustomer] = useState<CustomerRecord | null>(null);
   const [lookupDone, setLookupDone] = useState(false);
   const [looking, setLooking] = useState(false);
+  const [customerResults, setCustomerResults] = useState<any[]>([]);
+  const [showCustomerDropdown, setShowCustomerDropdown] = useState(false);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchField, setSearchField] = useState<"phone" | "name">("phone");
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
+  const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  const handleCustomerSearch = (query: string, field: "phone" | "name" = "phone") => {
+    if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+    if (query.length < 2) {
+      setCustomerResults([]);
+      setShowCustomerDropdown(false);
+      return;
+    }
+    setSearchField(field);
+    setSearchLoading(true);
+    searchTimeoutRef.current = setTimeout(async () => {
+      try {
+        const results = await searchCustomers(query);
+        setCustomerResults(results);
+        setShowCustomerDropdown(results.length > 0);
+      } catch (e) {
+        console.error("Customer search failed:", e);
+        setCustomerResults([]);
+        setShowCustomerDropdown(false);
+      } finally {
+        setSearchLoading(false);
+      }
+    }, 300);
+  };
+
+  const selectCustomer = (row: any) => {
+    const record: CustomerRecord = {
+      id: row.id,
+      customer_name_enc: row.customer_name_enc,
+      customer_phone_enc: row.customer_phone_enc ?? null,
+      loyalty_points: row.loyalty_points ?? 0,
+      total_sessions: row.total_sessions ?? 0,
+      last_visit: row.last_visit ?? null,
+      active_membership_id: row.active_membership_id ?? null,
+      plan_name: row.membership_plan_name ?? row.plan_name ?? null,
+    };
+    setFoundCustomer(record);
+    setSelectedCustomerId(record.id);
+    if (record.customer_name_enc) setName(record.customer_name_enc);
+    if (record.customer_phone_enc) setPhone(record.customer_phone_enc);
+    setCustomerResults([]);
+    setShowCustomerDropdown(false);
+    setLookupDone(true);
+  };
 
   const memberPlan = planForCustomer(foundCustomer, plans);
 
@@ -4271,14 +4321,61 @@ function StartSessionForm({
               value={phone}
               onChange={(e) => {
                 setPhone(e.target.value);
+                setSelectedCustomerId(null);
+                setFoundCustomer(null);
                 setLookupDone(false);
+                handleCustomerSearch(e.target.value, "phone");
                 if (e.target.value.replace(/\D/g, "").length >= 10) runLookup(e.target.value);
               }}
-              onBlur={(e) => runLookup(e.target.value)}
+              onBlur={() => {
+                setTimeout(() => setShowCustomerDropdown(false), 150);
+              }}
               placeholder="10-digit phone"
               inputMode="tel"
               className="pl-9"
             />
+            {searchLoading && searchField === "phone" && (
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+                …
+              </span>
+            )}
+            {showCustomerDropdown && searchField === "phone" && (
+              <ul className="absolute z-50 mt-1 max-h-64 w-full overflow-auto rounded-lg border border-border bg-white shadow-lg dark:bg-zinc-900">
+                {customerResults.map((row: any) => (
+                  <li key={row.id}>
+                    <button
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        selectCustomer(row);
+                      }}
+                      className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-muted"
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium">
+                          {row.customer_name_enc}
+                        </span>
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {row.customer_phone_enc ?? "—"}
+                        </span>
+                      </span>
+                      <span className="flex shrink-0 items-center gap-1.5">
+                        {row.membership_plan_name && (
+                          <Badge className="rounded-full border-transparent bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
+                            {row.membership_plan_name}
+                          </Badge>
+                        )}
+                        {typeof row.loyalty_points === "number" && (
+                          <span className="text-[11px] text-muted-foreground">
+                            ⭐ {row.loyalty_points} pts
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
           {looking && <p className="text-xs text-muted-foreground">Searching…</p>}
           {foundCustomer && (
@@ -4326,10 +4423,56 @@ function StartSessionForm({
             onChange={(e) => {
               setName(e.target.value);
               if (errors.name) setErrors((p) => ({ ...p, name: undefined }));
+              setSelectedCustomerId(null);
+              setFoundCustomer(null);
+              handleCustomerSearch(e.target.value, "name");
+            }}
+            onBlur={() => {
+              setTimeout(() => setShowCustomerDropdown(false), 150);
             }}
             placeholder="e.g. Rahul M"
             autoFocus
           />
+          {searchLoading && searchField === "name" && (
+            <p className="text-xs text-muted-foreground">Searching…</p>
+          )}
+          {showCustomerDropdown && searchField === "name" && (
+            <ul className="z-50 mt-1 max-h-64 overflow-auto rounded-lg border border-border bg-white shadow-lg dark:bg-zinc-900">
+              {customerResults.map((row: any) => (
+                <li key={row.id}>
+                  <button
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      selectCustomer(row);
+                    }}
+                    className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-muted"
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium">
+                        {row.customer_name_enc}
+                      </span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {row.customer_phone_enc ?? "—"}
+                      </span>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-1.5">
+                      {row.membership_plan_name && (
+                        <Badge className="rounded-full border-transparent bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
+                          {row.membership_plan_name}
+                        </Badge>
+                      )}
+                      {typeof row.loyalty_points === "number" && (
+                        <span className="text-[11px] text-muted-foreground">
+                          ⭐ {row.loyalty_points} pts
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           {errors.name && (
             <p className="text-xs text-destructive">{errors.name}</p>
           )}
