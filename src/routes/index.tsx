@@ -5310,12 +5310,29 @@ function AddItemsModal({
             return (
               <div
                 key={m.name}
-                className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 text-sm"
+                className={cn(
+                  "flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm",
+                  left <= 0
+                    ? "border-destructive/40 bg-destructive/5 opacity-70"
+                    : left <= 3
+                      ? "border-amber-500/50"
+                      : "border-border",
+                )}
               >
                 <div className="min-w-0">
                   <div className="truncate font-medium">{m.name}</div>
-                  <div className="text-xs text-muted-foreground">
-                    ₹{m.unit} · {left <= 0 ? "out of stock" : `${left} left`}
+                  <div
+                    className={cn(
+                      "text-xs",
+                      left <= 0
+                        ? "text-destructive"
+                        : left <= 3
+                          ? "text-amber-600 dark:text-amber-400"
+                          : "text-muted-foreground",
+                    )}
+                  >
+                    ₹{m.unit} ·{" "}
+                    {left <= 0 ? "Out of stock" : left <= 3 ? `Only ${left} left` : `${left} left`}
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
