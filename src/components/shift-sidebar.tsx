@@ -48,6 +48,14 @@ import {
   type StationOption,
 } from "@/features/bookings/api";
 import { useAuth } from "@/features/auth/auth-provider";
+import {
+  endShiftRpc,
+  fetchActiveShift,
+  startShiftRpc,
+  subscribeShift,
+  type DbShift,
+  type ShiftSummaryPayload,
+} from "@/features/shifts/api";
 
 
 export interface ShiftState {
