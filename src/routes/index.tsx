@@ -5922,8 +5922,24 @@ function StationCard({
             </div>
           )}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <span className="inline-flex rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-              {station.billing}
+            <span className="flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                {station.billing}
+              </span>
+              {rateRecalculated && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-900 dark:bg-amber-500/15 dark:text-amber-300">
+                      <AlertTriangle className="h-3 w-3" />
+                      Live rate
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    No price was stored on this session — billing is recalculated from the current
+                    rate card for “{station.billing}”.
+                  </TooltipContent>
+                </Tooltip>
+              )}
             </span>
             <span className="text-right">
               <span className="block text-[10px] uppercase tracking-wide text-muted-foreground">
@@ -5934,6 +5950,16 @@ function StationCard({
               </span>
             </span>
           </div>
+          {nextBlock && (
+            <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums">
+              <Timer className="h-3.5 w-3.5" />
+              <span>
+                Next {nextBlock.block}-min block at {formatTime(nextBlock.at)} · in{" "}
+                {formatCountdown(nextBlock.secondsLeft)}
+              </span>
+            </div>
+          )}
+
 
           <div className="flex items-center gap-1.5 pt-1">
             <Tooltip>
