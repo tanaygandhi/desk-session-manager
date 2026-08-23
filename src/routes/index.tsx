@@ -4321,14 +4321,61 @@ function StartSessionForm({
               value={phone}
               onChange={(e) => {
                 setPhone(e.target.value);
+                setSelectedCustomerId(null);
+                setFoundCustomer(null);
                 setLookupDone(false);
+                handleCustomerSearch(e.target.value, "phone");
                 if (e.target.value.replace(/\D/g, "").length >= 10) runLookup(e.target.value);
               }}
-              onBlur={(e) => runLookup(e.target.value)}
+              onBlur={() => {
+                setTimeout(() => setShowCustomerDropdown(false), 150);
+              }}
               placeholder="10-digit phone"
               inputMode="tel"
               className="pl-9"
             />
+            {searchLoading && searchField === "phone" && (
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+                …
+              </span>
+            )}
+            {showCustomerDropdown && searchField === "phone" && (
+              <ul className="absolute z-50 mt-1 max-h-64 w-full overflow-auto rounded-lg border border-border bg-white shadow-lg dark:bg-zinc-900">
+                {customerResults.map((row: any) => (
+                  <li key={row.id}>
+                    <button
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        selectCustomer(row);
+                      }}
+                      className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-muted"
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium">
+                          {row.customer_name_enc}
+                        </span>
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {row.customer_phone_enc ?? "—"}
+                        </span>
+                      </span>
+                      <span className="flex shrink-0 items-center gap-1.5">
+                        {row.membership_plan_name && (
+                          <Badge className="rounded-full border-transparent bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
+                            {row.membership_plan_name}
+                          </Badge>
+                        )}
+                        {typeof row.loyalty_points === "number" && (
+                          <span className="text-[11px] text-muted-foreground">
+                            ⭐ {row.loyalty_points} pts
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
           {looking && <p className="text-xs text-muted-foreground">Searching…</p>}
           {foundCustomer && (
