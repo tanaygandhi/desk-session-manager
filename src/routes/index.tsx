@@ -639,8 +639,6 @@ export const Route = createFileRoute("/")({
   component: RouteRoot,
 });
 
-const ONBOARDING_KEY = "byob_onboarding_complete";
-
 function RouteRoot() {
   const {
     user,
@@ -650,23 +648,37 @@ function RouteRoot() {
     profileLoading,
   } = useAuth();
   const [demoAuthed, setDemoAuthed] = useState(false);
-  const [needsOnboarding, setNeedsOnboarding] = useState(false);
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const done = window.localStorage.getItem(ONBOARDING_KEY) === "true";
-    if (done) setNeedsOnboarding(false);
-  }, []);
+  const userId = user?.id;
 
-  // Real signal from Cloud: authenticated but no profile row yet.
-  useEffect(() => {
-    if (isNewUser) setNeedsOnboarding(true);
-  }, [isNewUser]);
+  // Onboarding is needed when:
+  // 1. User is authenticated (has a user object)
+  // 2. Profile check is complete (profileLoading = false)
+  // 3. No profile exists (isNewUser = true)
+  // 4. User hasn't completed onboarding in this browser session (per-user key)
+  const onboardingKey = userId ? `byob_onboarding_complete_${userId}` : null;
+  const onboardingDoneInBrowser = onboardingKey
+    ? typeof window !== "undefined" &&
+      window.localStorage.getItem(onboardingKey) === "true"
+    : false;
+
+  // The real signal: authenticated but no profile row, and hasn't completed onboarding locally
+  const needsOnboarding =
+    Boolean(userId) && !profileLoading && isNewUser && !onboardingDoneInBrowser;
 
   const authed = Boolean(user) || demoAuthed;
 
+  // One-time cleanup of the stale global onboarding key from before this fix.
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      window.localStorage.removeItem("byob_onboarding_complete");
+    }
+  }, []);
 
-  if ((authLoading || (Boolean(user) && profileLoading && !needsOnboarding)) && !demoAuthed)
+  // Show loading spinner while auth or profile is resolving.
+  // Keep loading while profileLoading is true (even if user exists) to prevent
+  // the dashboard from flashing before we know if onboarding is needed.
+  if ((authLoading || (Boolean(user) && profileLoading)) && !demoAuthed)
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <div
@@ -680,26 +692,26 @@ function RouteRoot() {
   if (!authed)
     return (
       <LoginScreen
-        onAuthed={(isNewUser) => {
+        onAuthed={() => {
           setDemoAuthed(true);
-          const alreadyDone =
-            typeof window !== "undefined" &&
-            window.localStorage.getItem(ONBOARDING_KEY) === "true";
-          setNeedsOnboarding(isNewUser && !alreadyDone);
+          // The real isNewUser from the auth context drives onboarding via
+          // the needsOnboarding computed value above.
         }}
       />
     );
+
   if (needsOnboarding)
     return (
       <OnboardingWizard
         onDone={() => {
-          if (typeof window !== "undefined") {
-            window.localStorage.setItem(ONBOARDING_KEY, "true");
+          if (typeof window !== "undefined" && onboardingKey) {
+            window.localStorage.setItem(onboardingKey, "true");
           }
-          setNeedsOnboarding(false);
+          // The profile refresh inside OnboardingWizard makes isNewUser false.
         }}
       />
     );
+
   return (
     <Dashboard
       onLogout={() => {
