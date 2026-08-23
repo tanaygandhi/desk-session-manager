@@ -197,7 +197,7 @@ import {
   fetchSessionOrders,
   recordStandaloneSale,
 } from "@/features/fnb/api";
-import { searchCustomerByPhone, listCustomers, createCustomer } from "@/services/customers";
+import { searchCustomerByPhone, searchCustomers, listCustomers, createCustomer } from "@/services/customers";
 import {
   listMembershipPlans,
   assignMembership,
