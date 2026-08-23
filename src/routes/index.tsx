@@ -4353,18 +4353,58 @@ function SessionDetails({
     if (!name) return;
     const menu = FNB_MENU.find((m) => m.name === name);
     if (!menu) return;
-    const existing = items.find((i) => i.name === name);
-    if (existing) {
-      setQty(name, existing.qty + 1);
-    } else {
-      if (availableFor(name) <= 0) {
-        toast.error(`${name} is out of stock`);
-        return;
-      }
-      onUpdateFnb([...items, { name, qty: 1, price: menu.unit }]);
+    if (!items.find((i) => i.name === name) && availableFor(name) <= 0) {
+      toast.error(`${name} is out of stock`);
+      return;
     }
     setAddItem("");
+    const itemId = menuItemId(name);
+    if (!sessionId || !itemId) {
+      toast.error("Could not add this item to the session");
+      return;
+    }
+    void addSessionOrder(sessionId, itemId, 1)
+      .then(() => {
+        const existing = items.find((i) => i.name === name);
+        if (existing) setQty(name, existing.qty + 1);
+        else onUpdateFnb([...items, { name, qty: 1, price: menu.unit }]);
+        toast.success(`${name} added`);
+      })
+      .catch((err: Error) => {
+        console.error("[Supabase] add_session_order failed:", err);
+        toast.error(err?.message || `Could not add ${name}`);
+      });
   };
+
+  // Hydrate the running F&B total from persisted session orders.
+  useEffect(() => {
+    if (!sessionId) return;
+    let active = true;
+    void fetchSessionOrders(sessionId)
+      .then((rows) => {
+        if (!active || rows.length === 0) return;
+        const merged: FnbItem[] = [];
+        for (const r of rows) {
+          const hit = merged.find((i) => i.name === r.item_name);
+          if (hit) {
+            hit.qty += Number(r.quantity ?? 0);
+            hit.price += Number(r.line_total ?? 0);
+          } else {
+            merged.push({
+              name: r.item_name,
+              qty: Number(r.quantity ?? 0),
+              price: Number(r.line_total ?? 0),
+            });
+          }
+        }
+        onUpdateFnb(merged);
+      })
+      .catch((err) => console.error("[Supabase] session_orders fetch failed:", err));
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionId]);
 
 
 
