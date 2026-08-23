@@ -568,8 +568,8 @@ function ShiftTab({
           <p className="mt-1 text-xs text-muted-foreground">
             Start a shift to track sessions and collections.
           </p>
-          <Button className="mt-4" onClick={onStartShift}>
-            Start Shift
+          <Button className="mt-4" onClick={onStartShift} disabled={busy}>
+            {busy ? "Starting…" : "Start Shift"}
           </Button>
         </div>
       </div>
