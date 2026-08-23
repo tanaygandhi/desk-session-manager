@@ -7190,6 +7190,38 @@ function SessionHistoryView({
 }) {
   const [query, setQuery] = useState("");
 
+  const openReceiptFor = async (entry: SessionLogEntry) => {
+    if (!entry.sessionId) return;
+    try {
+      const summary = await fetchInvoiceForSession(entry.sessionId);
+      if (!summary) {
+        toast.error("No invoice was generated for this session");
+        return;
+      }
+      const detail = await fetchInvoiceDetail(summary.id);
+      const fallback: InvoiceRecord = {
+        id: summary.id,
+        invoice_number: summary.invoice_number,
+        business_name: "",
+        customer_name: entry.customer,
+        issued_at: new Date(entry.endedAt).toISOString(),
+        station_label: entry.stationName,
+        lines: [],
+        subtotal: entry.total,
+        discount: 0,
+        tax: 0,
+        tax_label: "Tax",
+        total: Number(summary.total ?? entry.total),
+        payment_method: entry.paymentMethod,
+        status: (summary.status as InvoiceStatus) ?? "issued",
+      };
+      onOpenInvoice(normalizeInvoice(detail, fallback));
+    } catch (err) {
+      console.error("[Supabase] Invoice lookup failed:", err);
+      toast.error((err as Error)?.message || "Could not load the receipt");
+    }
+  };
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return log;
