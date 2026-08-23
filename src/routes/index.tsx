@@ -5429,6 +5429,7 @@ const LOGIN_FEATURES: {
 function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [showPassword, setShowPassword] = useState(false);
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
   const [pinOpen, setPinOpen] = useState(false);
   const [slide, setSlide] = useState(0);
   const [digits, setDigits] = useState<string[]>(["", "", "", ""]);
