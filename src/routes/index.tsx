@@ -5457,10 +5457,20 @@ function SessionDetails({
                   </span>
                   <span className="tabular-nums">−₹{discountValue}</span>
                 </div>
+                <div className="flex justify-between border-t border-border/60 pt-1.5">
+                  <span className="text-muted-foreground">Taxable amount</span>
+                  <span className="tabular-nums">₹{netAmount.toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">
+                    {taxLabel || "Tax"} ({effectiveTaxRate}%)
+                  </span>
+                  <span className="tabular-nums">+₹{taxAmount.toFixed(2)}</span>
+                </div>
               </div>
               <div className="mt-3 border-t border-border pt-3">
                 <div className="text-xs uppercase tracking-wider text-muted-foreground">
-                  Collect via {method}
+                  Collect via {method} · incl. {taxLabel || "tax"}
                 </div>
                 {method === "Split" ? (
                   <div className="mt-1 space-y-1 text-sm">
