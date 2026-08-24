@@ -5849,6 +5849,7 @@ function StationCard({
   station,
   now,
   rateCards = [],
+  graceMinutes = 0,
   playerCount = 1,
   onClick,
   onEnd,
@@ -5860,6 +5861,7 @@ function StationCard({
   station: Station;
   now: number;
   rateCards?: RateCard[];
+  graceMinutes?: number;
   playerCount?: number;
   onClick: () => void;
   onEnd: () => void;
@@ -5873,9 +5875,10 @@ function StationCard({
   const occupied = station.status === "Occupied";
   const paused = occupied && !!station.isPaused;
   const liveTotal =
-    stationTimeCharge(station, now, rateCards) + fnbTotal(station.fnb);
+    stationTimeCharge(station, now, rateCards, graceMinutes) + fnbTotal(station.fnb);
   const rateRecalculated = occupied && isRateRecalculated(station, rateCards);
-  const nextBlock = occupied && !paused ? nextBlockInfo(station, now, rateCards) : null;
+  const nextBlock =
+    occupied && !paused ? nextBlockInfo(station, now, rateCards, graceMinutes) : null;
 
 
   return (
