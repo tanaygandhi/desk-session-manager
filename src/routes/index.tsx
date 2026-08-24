@@ -1946,6 +1946,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                   station={s}
                   now={now}
                   rateCards={rateCards}
+                  graceMinutes={cafeProfile.gracePeriodMinutes}
                   playerCount={1 + (sessionPlayers[s.id]?.length ?? 0)}
                   onClick={() => setSelected(s)}
                   onEnd={() => handleEnd(s.id, s.name)}
