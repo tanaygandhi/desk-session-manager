@@ -4892,10 +4892,15 @@ function SessionDetails({
       ? Math.max(0, Math.min(pointsBalance, Math.floor(Number(redeemPts) || 0)))
       : 0;
   const redeemValue = Math.round(redeemPoints * loyalty.pointValue);
-  const finalAmount = Math.max(
+  /** Pre-tax amount owed after all discounts. */
+  const netAmount = Math.max(
     0,
     total - discountValue - memberDiscount - redeemValue,
   );
+  const effectiveTaxRate = Math.max(0, Number(taxRate) || 0);
+  const taxAmount = Math.round(((netAmount * effectiveTaxRate) / 100) * 100) / 100;
+  /** What the customer actually pays — tax inclusive. */
+  const finalAmount = Math.round((netAmount + taxAmount) * 100) / 100;
   const splitTotal = splitPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
   const splitRemaining = Math.round((finalAmount - splitTotal) * 100) / 100;
   const splitValid = method !== "Split" || (splitPayments.length > 0 && splitRemaining === 0);
