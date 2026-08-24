@@ -1107,10 +1107,16 @@ export function StaffTab({
     setEditing(null);
   };
 
-  const resetPin = (m: StaffMember) => {
+  const resetPin = async (m: StaffMember) => {
     const pin = randomPin();
-    setStaff((prev) => prev.map((s) => (s.id === m.id ? { ...s, pin } : s)));
-    toast.success(`New PIN for ${m.name}`, { description: `PIN: ${pin}` });
+    try {
+      await api.resetStaffPin(m.id, pin);
+      setStaff((prev) => prev.map((s) => (s.id === m.id ? { ...s, pin } : s)));
+      toast.success(`New PIN for ${m.name}`, { description: `PIN: ${pin}` });
+    } catch (err) {
+      console.warn("[Supabase] PIN reset failed:", (err as Error)?.message);
+      toast.error("Could not reset PIN", { description: "Please try again" });
+    }
   };
 
   const confirmDelete = async () => {

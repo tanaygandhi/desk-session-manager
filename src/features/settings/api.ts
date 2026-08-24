@@ -70,6 +70,7 @@ export async function saveTenantProfile(profile: CafeProfile): Promise<void> {
       happy_hour_end: profile.happyHourEnd,
       happy_hour_days: profile.happyHourDays,
       grace_period_minutes: profile.gracePeriodMinutes,
+      business_type: profile.businessType,
     })
     .eq("id", tenant.id);
   if (error) throw error;
@@ -149,7 +150,9 @@ export async function createStation(input: {
 }): Promise<void> {
   const deviceTypeId =
     input.deviceTypeId !== undefined ? input.deviceTypeId : await deviceTypeIdFor(input.type);
+  const tenant = await fetchTenant();
   const { error } = await supabase.from("stations").insert({
+    tenant_id: tenant?.id,
     name: input.name,
     device_type_id: deviceTypeId,
     sort_order: input.sortOrder,
@@ -217,7 +220,9 @@ export async function fetchRateCards(): Promise<RateCard[]> {
 }
 
 export async function createRateCard(card: RateCard, sortOrder: number): Promise<void> {
+  const tenant = await fetchTenant();
   const { error } = await supabase.from("rate_cards").insert({
+    tenant_id: tenant?.id,
     label: card.label,
     description: card.description,
     price_per_unit: card.pricePerUnit,
@@ -286,14 +291,25 @@ export async function fetchStaff(): Promise<StaffMember[]> {
   }));
 }
 
+/**
+ * Uses the create_staff_member RPC so the PIN is hashed server-side with
+ * pgcrypto — a raw table insert can't safely produce pin_hash from the client.
+ */
 export async function createStaff(member: StaffMember): Promise<void> {
-  const cols = await resolveStaffColumns();
-  const { error } = await supabase.from("staff_pins").insert({
-    [cols.name]: member.name,
-    role: member.role === "owner" ? "manager" : member.role,
-    phone: member.phone || null,
-    [cols.active]: member.active,
-    pin_hash: "",
+  const { error } = await supabase.rpc("create_staff_member", {
+    p_name: member.name,
+    p_role: member.role === "owner" ? "manager" : member.role,
+    p_pin: member.pin,
+    p_phone: member.phone || null,
+  });
+  if (error) throw error;
+}
+
+/** Uses the reset_staff_pin RPC so the new PIN is hashed server-side. */
+export async function resetStaffPin(id: string, newPin: string): Promise<void> {
+  const { error } = await supabase.rpc("reset_staff_pin", {
+    p_staff_id: id,
+    p_new_pin: newPin,
   });
   if (error) throw error;
 }
@@ -361,9 +377,10 @@ export async function fetchServices(): Promise<Service[]> {
 }
 
 export async function createServiceCategory(name: string, sortOrder: number): Promise<void> {
+  const tenant = await fetchTenant();
   const { error } = await supabase
     .from("service_categories")
-    .insert({ name, sort_order: sortOrder });
+    .insert({ tenant_id: tenant?.id, name, sort_order: sortOrder });
   if (error) throw error;
 }
 
@@ -378,7 +395,9 @@ export async function deleteServiceCategory(id: string): Promise<void> {
 }
 
 export async function createService(svc: Service): Promise<void> {
+  const tenant = await fetchTenant();
   const { error } = await supabase.from("services").insert({
+    tenant_id: tenant?.id,
     name: svc.name,
     price: svc.price,
     description: svc.description ?? null,
