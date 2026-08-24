@@ -4736,9 +4736,15 @@ function SessionDetails({
   plan = null,
   loyalty = DEFAULT_LOYALTY,
   rateCards = [],
+  graceMinutes = 0,
+  taxRate = 0,
+  taxLabel = "Tax",
 }: {
   station: Station;
   rateCards?: RateCard[];
+  graceMinutes?: number;
+  taxRate?: number;
+  taxLabel?: string;
   sessionId?: string;
   now: number;
   players?: Player[];
