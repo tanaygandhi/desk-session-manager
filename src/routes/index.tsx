@@ -7429,6 +7429,7 @@ function buildLocalInvoice(
     ? calcCharge(station.billing, adjustedStart, now, {
         ratePrice: station.ratePrice,
         rateCards,
+        graceMinutes: profile.gracePeriodMinutes,
       })
     : 0;
   const lines: InvoiceLine[] = [];
