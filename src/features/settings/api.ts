@@ -42,6 +42,10 @@ export function tenantToProfile(t: Row, fallback: CafeProfile): CafeProfile {
     happyHourStart: t.happy_hour_start ?? fallback.happyHourStart,
     happyHourEnd: t.happy_hour_end ?? fallback.happyHourEnd,
     happyHourDays: Array.isArray(t.happy_hour_days) ? t.happy_hour_days : fallback.happyHourDays,
+    gracePeriodMinutes:
+      t.grace_period_minutes != null
+        ? Number(t.grace_period_minutes)
+        : fallback.gracePeriodMinutes,
   };
 }
 
