@@ -30,6 +30,7 @@ export async function startSession(params: {
       rate_card_id: params.rate_card_id ?? null,
       rate_label: params.rate_label ?? null,
       rate_price: params.rate_price ?? null,
+      customer_name: params.customer_name ?? null,
       status: "active",
     })
     .select("*, station:stations(id, name, device_type:device_types(name))")

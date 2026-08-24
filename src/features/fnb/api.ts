@@ -81,8 +81,13 @@ export async function recordStandaloneSale(
   lines: StandaloneCartLine[],
   paymentMethod: "cash" | "upi" | "card",
 ): Promise<void> {
+  const profile = await supabase.from("profiles").select("tenant_id").single();
+  if (profile.error) throw profile.error;
+  const tenantId = (profile.data as { tenant_id: string }).tenant_id;
+
   for (const line of lines) {
     const { error } = await supabase.from("session_orders").insert({
+      tenant_id: tenantId,
       item_id: line.id,
       item_name: line.name,
       item_category: line.category,
