@@ -4867,6 +4867,7 @@ function SessionDetails({
   const sessionCharge = calcCharge(station.billing, adjustedStart, now, {
     ratePrice: station.ratePrice,
     rateCards,
+    graceMinutes,
   });
   const fnbCharge = sessionFnbTotal(station);
   const pausedMinutes = station.pausedAt
