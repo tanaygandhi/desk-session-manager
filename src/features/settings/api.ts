@@ -69,6 +69,7 @@ export async function saveTenantProfile(profile: CafeProfile): Promise<void> {
       happy_hour_start: profile.happyHourStart,
       happy_hour_end: profile.happyHourEnd,
       happy_hour_days: profile.happyHourDays,
+      grace_period_minutes: profile.gracePeriodMinutes,
     })
     .eq("id", tenant.id);
   if (error) throw error;
