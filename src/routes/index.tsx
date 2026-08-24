@@ -981,11 +981,18 @@ function blockMinutesFor(label: string, unit?: string): number | null {
   return 60;
 }
 
+/** Clamp helper so grace never goes negative / silly-large. */
+function normalizeGrace(graceMinutes?: number): number {
+  const g = Number(graceMinutes);
+  if (!Number.isFinite(g) || g <= 0) return 0;
+  return Math.min(30, g);
+}
+
 function calcCharge(
   billing: string | undefined,
   startedAt: number | undefined,
   now: number,
-  opts: { ratePrice?: number; rateCards?: RateCard[] } = {},
+  opts: { ratePrice?: number; rateCards?: RateCard[]; graceMinutes?: number } = {},
 ): number {
   if (!billing || !startedAt) return 0;
   const cards = opts.rateCards ?? [];
@@ -994,13 +1001,25 @@ function calcCharge(
   const block = blockMinutesFor(billing, rateCardFor(billing, cards)?.unit);
   if (block == null) return price; // flat slot price
   const mins = Math.max(0, (now - startedAt) / 60000);
-  return Math.max(1, Math.ceil(mins / block)) * price;
+  const grace = normalizeGrace(opts.graceMinutes);
+  // Mirrors the stop-session Edge Function exactly.
+  const blocks = Math.max(1, Math.ceil(Math.max(0, mins - grace) / block));
+  return blocks * price;
 }
 
 /** Live time charge for a station, using its stored rate price / live rate cards. */
-function stationTimeCharge(station: Station, now: number, rateCards: RateCard[] = []): number {
+function stationTimeCharge(
+  station: Station,
+  now: number,
+  rateCards: RateCard[] = [],
+  graceMinutes = 0,
+): number {
   const start = station.startedAt ? effectiveStart(station, now) : undefined;
-  return calcCharge(station.billing, start, now, { ratePrice: station.ratePrice, rateCards });
+  return calcCharge(station.billing, start, now, {
+    ratePrice: station.ratePrice,
+    rateCards,
+    graceMinutes,
+  });
 }
 
 /**
@@ -1011,6 +1030,7 @@ function nextBlockInfo(
   station: Station,
   now: number,
   rateCards: RateCard[] = [],
+  graceMinutes = 0,
 ): { block: number; at: number; secondsLeft: number } | null {
   if (!station.billing || !station.startedAt) return null;
   const price = resolveUnitPrice(station.billing, station.ratePrice, rateCards);
@@ -1018,10 +1038,11 @@ function nextBlockInfo(
   const block = blockMinutesFor(station.billing, rateCardFor(station.billing, rateCards)?.unit);
   if (block == null) return null;
   const start = effectiveStart(station, now);
+  const graceMs = normalizeGrace(graceMinutes) * 60000;
   const elapsedMs = Math.max(0, now - start);
   const blockMs = block * 60000;
-  const blocksUsed = Math.max(1, Math.ceil(elapsedMs / blockMs));
-  const at = start + blocksUsed * blockMs;
+  const blocksUsed = Math.max(1, Math.ceil(Math.max(0, elapsedMs - graceMs) / blockMs));
+  const at = start + graceMs + blocksUsed * blockMs;
   return { block, at, secondsLeft: Math.max(0, Math.round((at - now) / 1000)) };
 }
 
@@ -1925,6 +1946,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                   station={s}
                   now={now}
                   rateCards={rateCards}
+                  graceMinutes={cafeProfile.gracePeriodMinutes}
                   playerCount={1 + (sessionPlayers[s.id]?.length ?? 0)}
                   onClick={() => setSelected(s)}
                   onEnd={() => handleEnd(s.id, s.name)}
@@ -2172,6 +2194,9 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               key={selected.id}
               station={selected}
               rateCards={rateCards}
+              graceMinutes={cafeProfile.gracePeriodMinutes}
+              taxRate={Number(cafeProfile.taxRate) || 0}
+              taxLabel={cafeProfile.taxLabel}
               sessionId={sessionIds.current[selected.id] ?? selected.id}
               now={now}
               players={sessionPlayers[selected.id] ?? []}
@@ -4714,9 +4739,15 @@ function SessionDetails({
   plan = null,
   loyalty = DEFAULT_LOYALTY,
   rateCards = [],
+  graceMinutes = 0,
+  taxRate = 0,
+  taxLabel = "Tax",
 }: {
   station: Station;
   rateCards?: RateCard[];
+  graceMinutes?: number;
+  taxRate?: number;
+  taxLabel?: string;
   sessionId?: string;
   now: number;
   players?: Player[];
@@ -4839,6 +4870,7 @@ function SessionDetails({
   const sessionCharge = calcCharge(station.billing, adjustedStart, now, {
     ratePrice: station.ratePrice,
     rateCards,
+    graceMinutes,
   });
   const fnbCharge = sessionFnbTotal(station);
   const pausedMinutes = station.pausedAt
@@ -4863,10 +4895,15 @@ function SessionDetails({
       ? Math.max(0, Math.min(pointsBalance, Math.floor(Number(redeemPts) || 0)))
       : 0;
   const redeemValue = Math.round(redeemPoints * loyalty.pointValue);
-  const finalAmount = Math.max(
+  /** Pre-tax amount owed after all discounts. */
+  const netAmount = Math.max(
     0,
     total - discountValue - memberDiscount - redeemValue,
   );
+  const effectiveTaxRate = Math.max(0, Number(taxRate) || 0);
+  const taxAmount = Math.round(((netAmount * effectiveTaxRate) / 100) * 100) / 100;
+  /** What the customer actually pays — tax inclusive. */
+  const finalAmount = Math.round((netAmount + taxAmount) * 100) / 100;
   const splitTotal = splitPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
   const splitRemaining = Math.round((finalAmount - splitTotal) * 100) / 100;
   const splitValid = method !== "Split" || (splitPayments.length > 0 && splitRemaining === 0);
@@ -5423,10 +5460,20 @@ function SessionDetails({
                   </span>
                   <span className="tabular-nums">−₹{discountValue}</span>
                 </div>
+                <div className="flex justify-between border-t border-border/60 pt-1.5">
+                  <span className="text-muted-foreground">Taxable amount</span>
+                  <span className="tabular-nums">₹{netAmount.toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">
+                    {taxLabel || "Tax"} ({effectiveTaxRate}%)
+                  </span>
+                  <span className="tabular-nums">+₹{taxAmount.toFixed(2)}</span>
+                </div>
               </div>
               <div className="mt-3 border-t border-border pt-3">
                 <div className="text-xs uppercase tracking-wider text-muted-foreground">
-                  Collect via {method}
+                  Collect via {method} · incl. {taxLabel || "tax"}
                 </div>
                 {method === "Split" ? (
                   <div className="mt-1 space-y-1 text-sm">
@@ -5828,6 +5875,7 @@ function StationCard({
   station,
   now,
   rateCards = [],
+  graceMinutes = 0,
   playerCount = 1,
   onClick,
   onEnd,
@@ -5839,6 +5887,7 @@ function StationCard({
   station: Station;
   now: number;
   rateCards?: RateCard[];
+  graceMinutes?: number;
   playerCount?: number;
   onClick: () => void;
   onEnd: () => void;
@@ -5852,9 +5901,10 @@ function StationCard({
   const occupied = station.status === "Occupied";
   const paused = occupied && !!station.isPaused;
   const liveTotal =
-    stationTimeCharge(station, now, rateCards) + fnbTotal(station.fnb);
+    stationTimeCharge(station, now, rateCards, graceMinutes) + fnbTotal(station.fnb);
   const rateRecalculated = occupied && isRateRecalculated(station, rateCards);
-  const nextBlock = occupied && !paused ? nextBlockInfo(station, now, rateCards) : null;
+  const nextBlock =
+    occupied && !paused ? nextBlockInfo(station, now, rateCards, graceMinutes) : null;
 
 
   return (
@@ -7379,6 +7429,7 @@ function buildLocalInvoice(
     ? calcCharge(station.billing, adjustedStart, now, {
         ratePrice: station.ratePrice,
         rateCards,
+        graceMinutes: profile.gracePeriodMinutes,
       })
     : 0;
   const lines: InvoiceLine[] = [];

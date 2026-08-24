@@ -42,6 +42,10 @@ export function tenantToProfile(t: Row, fallback: CafeProfile): CafeProfile {
     happyHourStart: t.happy_hour_start ?? fallback.happyHourStart,
     happyHourEnd: t.happy_hour_end ?? fallback.happyHourEnd,
     happyHourDays: Array.isArray(t.happy_hour_days) ? t.happy_hour_days : fallback.happyHourDays,
+    gracePeriodMinutes:
+      t.grace_period_minutes != null
+        ? Number(t.grace_period_minutes)
+        : fallback.gracePeriodMinutes,
   };
 }
 
@@ -65,6 +69,7 @@ export async function saveTenantProfile(profile: CafeProfile): Promise<void> {
       happy_hour_start: profile.happyHourStart,
       happy_hour_end: profile.happyHourEnd,
       happy_hour_days: profile.happyHourDays,
+      grace_period_minutes: profile.gracePeriodMinutes,
     })
     .eq("id", tenant.id);
   if (error) throw error;
