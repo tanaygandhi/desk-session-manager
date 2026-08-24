@@ -981,11 +981,18 @@ function blockMinutesFor(label: string, unit?: string): number | null {
   return 60;
 }
 
+/** Clamp helper so grace never goes negative / silly-large. */
+function normalizeGrace(graceMinutes?: number): number {
+  const g = Number(graceMinutes);
+  if (!Number.isFinite(g) || g <= 0) return 0;
+  return Math.min(30, g);
+}
+
 function calcCharge(
   billing: string | undefined,
   startedAt: number | undefined,
   now: number,
-  opts: { ratePrice?: number; rateCards?: RateCard[] } = {},
+  opts: { ratePrice?: number; rateCards?: RateCard[]; graceMinutes?: number } = {},
 ): number {
   if (!billing || !startedAt) return 0;
   const cards = opts.rateCards ?? [];
@@ -994,13 +1001,25 @@ function calcCharge(
   const block = blockMinutesFor(billing, rateCardFor(billing, cards)?.unit);
   if (block == null) return price; // flat slot price
   const mins = Math.max(0, (now - startedAt) / 60000);
-  return Math.max(1, Math.ceil(mins / block)) * price;
+  const grace = normalizeGrace(opts.graceMinutes);
+  // Mirrors the stop-session Edge Function exactly.
+  const blocks = Math.max(1, Math.ceil(Math.max(0, mins - grace) / block));
+  return blocks * price;
 }
 
 /** Live time charge for a station, using its stored rate price / live rate cards. */
-function stationTimeCharge(station: Station, now: number, rateCards: RateCard[] = []): number {
+function stationTimeCharge(
+  station: Station,
+  now: number,
+  rateCards: RateCard[] = [],
+  graceMinutes = 0,
+): number {
   const start = station.startedAt ? effectiveStart(station, now) : undefined;
-  return calcCharge(station.billing, start, now, { ratePrice: station.ratePrice, rateCards });
+  return calcCharge(station.billing, start, now, {
+    ratePrice: station.ratePrice,
+    rateCards,
+    graceMinutes,
+  });
 }
 
 /**
@@ -1011,6 +1030,7 @@ function nextBlockInfo(
   station: Station,
   now: number,
   rateCards: RateCard[] = [],
+  graceMinutes = 0,
 ): { block: number; at: number; secondsLeft: number } | null {
   if (!station.billing || !station.startedAt) return null;
   const price = resolveUnitPrice(station.billing, station.ratePrice, rateCards);
@@ -1018,10 +1038,11 @@ function nextBlockInfo(
   const block = blockMinutesFor(station.billing, rateCardFor(station.billing, rateCards)?.unit);
   if (block == null) return null;
   const start = effectiveStart(station, now);
+  const graceMs = normalizeGrace(graceMinutes) * 60000;
   const elapsedMs = Math.max(0, now - start);
   const blockMs = block * 60000;
-  const blocksUsed = Math.max(1, Math.ceil(elapsedMs / blockMs));
-  const at = start + blocksUsed * blockMs;
+  const blocksUsed = Math.max(1, Math.ceil(Math.max(0, elapsedMs - graceMs) / blockMs));
+  const at = start + graceMs + blocksUsed * blockMs;
   return { block, at, secondsLeft: Math.max(0, Math.round((at - now) / 1000)) };
 }
 
