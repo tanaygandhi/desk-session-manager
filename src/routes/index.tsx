@@ -4294,10 +4294,22 @@ function SettingsPage({
           </div>
 
           <div className="mt-6">
-            <Button variant="ghost" size="sm" onClick={onReset} className="text-muted-foreground">
-              <RotateCcw className="mr-2 h-3.5 w-3.5" />
-              Reset to Default
-            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={onReset}
+                  className="text-muted-foreground"
+                >
+                  <RotateCcw className="mr-2 h-3.5 w-3.5" />
+                  Reset to Default
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="right" className="max-w-56">
+                Restores the original module list and order. Your data stays untouched.
+              </TooltipContent>
+            </Tooltip>
           </div>
         </TabsContent>
 
