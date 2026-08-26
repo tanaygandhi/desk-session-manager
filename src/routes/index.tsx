@@ -4257,18 +4257,35 @@ function SettingsPage({
 
                   <div className="shrink-0">
                     {def.locked ? (
-                      <div
-                        className="grid h-8 w-8 place-items-center rounded-md text-muted-foreground"
-                        aria-label="Locked"
-                      >
-                        <Lock className="h-4 w-4" />
-                      </div>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <div
+                            className="grid h-8 w-8 place-items-center rounded-md text-muted-foreground"
+                            aria-label="Locked"
+                          >
+                            <Lock className="h-4 w-4" />
+                          </div>
+                        </TooltipTrigger>
+                        <TooltipContent side="left" className="max-w-56">
+                          {def.label} is a core module and can’t be turned off or reordered.
+                        </TooltipContent>
+                      </Tooltip>
                     ) : (
-                      <Switch
-                        checked={m.enabled}
-                        onCheckedChange={(v) => onToggle(m.key, v)}
-                        aria-label={`Toggle ${def.label}`}
-                      />
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <div>
+                            <Switch
+                              checked={m.enabled}
+                              onCheckedChange={(v) => onToggle(m.key, v)}
+                              aria-label={`Toggle ${def.label}`}
+                            />
+                          </div>
+                        </TooltipTrigger>
+                        <TooltipContent side="left" className="max-w-56">
+                          {m.enabled ? "Hide" : "Show"} “{def.label}” in the sidebar and mobile
+                          nav. Turning it off doesn’t delete any data.
+                        </TooltipContent>
+                      </Tooltip>
                     )}
                   </div>
                 </div>
