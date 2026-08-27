@@ -4801,7 +4801,7 @@ function SessionDetails({
   plan?: MembershipPlan | null;
   loyalty?: LoyaltySettings;
 }) {
-  const [view, setView] = useState<"details" | "bill">("details");
+  const [view, setView] = useState<"details" | "bill">(initialView);
   const [method, setMethod] = useState<PayMethod>("Cash");
   const [discount, setDiscount] = useState("0");
   const [discountMode, setDiscountMode] = useState<"fixed" | "percent">("fixed");
@@ -5245,7 +5245,7 @@ function SessionDetails({
               onClick={onCancelSession}
               className="text-destructive hover:bg-destructive/10 hover:text-destructive"
             >
-              Cancel Session
+              Cancel Session (no charge)
             </Button>
             <div className="flex gap-2">
               <Button variant="ghost" onClick={onClose}>
