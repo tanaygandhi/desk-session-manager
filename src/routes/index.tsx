@@ -5907,7 +5907,7 @@ function StationCard({
   graceMinutes = 0,
   playerCount = 1,
   onClick,
-  onEnd,
+  onBill,
   onPause,
   onResume,
   onAddItem,
@@ -6123,15 +6123,15 @@ function StationCard({
             </Tooltip>
           </div>
           <Button
-            variant="outline"
             size="sm"
-            className="mt-1 w-full text-xs"
+            className="mt-1 w-full bg-emerald-600 text-xs text-white hover:bg-emerald-700"
             onClick={(e) => {
               e.stopPropagation();
-              onEnd();
+              onBill();
             }}
           >
-            End Session
+            <Receipt className="mr-1.5 h-3.5 w-3.5" />
+            Generate Bill
           </Button>
         </div>
       ) : (
