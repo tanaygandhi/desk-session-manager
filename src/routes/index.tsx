@@ -4765,6 +4765,7 @@ function SessionDetails({
   sessionId,
   now,
   players = [],
+  initialView = "details",
   onResume,
   onClose,
   onUpdateFnb,
