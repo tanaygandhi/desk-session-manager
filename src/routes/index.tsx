@@ -1141,6 +1141,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [booted, setBooted] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [selected, setSelected] = useState<Station | null>(null);
+  const [detailsInitialView, setDetailsInitialView] = useState<"details" | "bill">("details");
   const [activeNav, setActiveNav] = useState<NavKey>("stations");
   const [sessionLog, setSessionLog] = useState<SessionLogEntry[]>(MOCK_SESSION_LOG);
 
@@ -1948,8 +1949,14 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                   rateCards={rateCards}
                   graceMinutes={cafeProfile.gracePeriodMinutes}
                   playerCount={1 + (sessionPlayers[s.id]?.length ?? 0)}
-                  onClick={() => setSelected(s)}
-                  onEnd={() => handleEnd(s.id, s.name)}
+                  onClick={() => {
+                    setDetailsInitialView("details");
+                    setSelected(s);
+                  }}
+                  onBill={() => {
+                    setDetailsInitialView("bill");
+                    setSelected(s);
+                  }}
                   onPause={() => handlePause(s.id)}
                   onResume={() => handleResume(s.id)}
                   onAddItem={() => setAddItemsFor(s.id)}
@@ -2191,8 +2198,9 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
             />
           ) : selected ? (
             <SessionDetails
-              key={selected.id}
+              key={`${selected.id}-${detailsInitialView}`}
               station={selected}
+              initialView={detailsInitialView}
               rateCards={rateCards}
               graceMinutes={cafeProfile.gracePeriodMinutes}
               taxRate={Number(cafeProfile.taxRate) || 0}
@@ -4758,6 +4766,7 @@ function SessionDetails({
   sessionId,
   now,
   players = [],
+  initialView = "details",
   onResume,
   onClose,
   onUpdateFnb,
@@ -4780,6 +4789,7 @@ function SessionDetails({
   sessionId?: string;
   now: number;
   players?: Player[];
+  initialView?: "details" | "bill";
   onResume?: () => void;
   onClose: () => void;
   onUpdateFnb: (items: FnbItem[]) => void;
@@ -4794,7 +4804,7 @@ function SessionDetails({
   plan?: MembershipPlan | null;
   loyalty?: LoyaltySettings;
 }) {
-  const [view, setView] = useState<"details" | "bill">("details");
+  const [view, setView] = useState<"details" | "bill">(initialView);
   const [method, setMethod] = useState<PayMethod>("Cash");
   const [discount, setDiscount] = useState("0");
   const [discountMode, setDiscountMode] = useState<"fixed" | "percent">("fixed");
@@ -5238,7 +5248,7 @@ function SessionDetails({
               onClick={onCancelSession}
               className="text-destructive hover:bg-destructive/10 hover:text-destructive"
             >
-              Cancel Session
+              Cancel Session (no charge)
             </Button>
             <div className="flex gap-2">
               <Button variant="ghost" onClick={onClose}>
@@ -5907,7 +5917,7 @@ function StationCard({
   graceMinutes = 0,
   playerCount = 1,
   onClick,
-  onEnd,
+  onBill,
   onPause,
   onResume,
   onAddItem,
@@ -5919,7 +5929,7 @@ function StationCard({
   graceMinutes?: number;
   playerCount?: number;
   onClick: () => void;
-  onEnd: () => void;
+  onBill: () => void;
   onPause?: () => void;
   onResume?: () => void;
   onAddItem?: () => void;
@@ -6123,15 +6133,15 @@ function StationCard({
             </Tooltip>
           </div>
           <Button
-            variant="outline"
             size="sm"
-            className="mt-1 w-full text-xs"
+            className="mt-1 w-full bg-emerald-600 text-xs text-white hover:bg-emerald-700"
             onClick={(e) => {
               e.stopPropagation();
-              onEnd();
+              onBill();
             }}
           >
-            End Session
+            <Receipt className="mr-1.5 h-3.5 w-3.5" />
+            Generate Bill
           </Button>
         </div>
       ) : (
