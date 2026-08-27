@@ -4788,6 +4788,7 @@ function SessionDetails({
   sessionId?: string;
   now: number;
   players?: Player[];
+  initialView?: "details" | "bill";
   onResume?: () => void;
   onClose: () => void;
   onUpdateFnb: (items: FnbItem[]) => void;
