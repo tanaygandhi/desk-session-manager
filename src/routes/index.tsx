@@ -2198,8 +2198,9 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
             />
           ) : selected ? (
             <SessionDetails
-              key={selected.id}
+              key={`${selected.id}-${detailsInitialView}`}
               station={selected}
+              initialView={detailsInitialView}
               rateCards={rateCards}
               graceMinutes={cafeProfile.gracePeriodMinutes}
               taxRate={Number(cafeProfile.taxRate) || 0}
