@@ -1141,6 +1141,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [booted, setBooted] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [selected, setSelected] = useState<Station | null>(null);
+  const [detailsInitialView, setDetailsInitialView] = useState<"details" | "bill">("details");
   const [activeNav, setActiveNav] = useState<NavKey>("stations");
   const [sessionLog, setSessionLog] = useState<SessionLogEntry[]>(MOCK_SESSION_LOG);
 
