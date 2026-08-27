@@ -5919,7 +5919,7 @@ function StationCard({
   graceMinutes?: number;
   playerCount?: number;
   onClick: () => void;
-  onEnd: () => void;
+  onBill: () => void;
   onPause?: () => void;
   onResume?: () => void;
   onAddItem?: () => void;
