@@ -1948,8 +1948,14 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                   rateCards={rateCards}
                   graceMinutes={cafeProfile.gracePeriodMinutes}
                   playerCount={1 + (sessionPlayers[s.id]?.length ?? 0)}
-                  onClick={() => setSelected(s)}
-                  onEnd={() => handleEnd(s.id, s.name)}
+                  onClick={() => {
+                    setDetailsInitialView("details");
+                    setSelected(s);
+                  }}
+                  onBill={() => {
+                    setDetailsInitialView("bill");
+                    setSelected(s);
+                  }}
                   onPause={() => handlePause(s.id)}
                   onResume={() => handleResume(s.id)}
                   onAddItem={() => setAddItemsFor(s.id)}
