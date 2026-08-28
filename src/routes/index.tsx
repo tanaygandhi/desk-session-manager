@@ -283,7 +283,7 @@ function MobileBottomNav({
   );
 }
 
-type NavKey = "stations" | "sessions" | "bookings" | "fnb" | "analytics" | "settings" | "staff" | "rewards";
+type NavKey = "stations" | "sessions" | "bookings" | "fnb" | "analytics" | "invoices" | "settings" | "staff" | "rewards";
 
 interface NavItem {
   key: NavKey;
