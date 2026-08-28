@@ -329,6 +329,7 @@ const PLACEHOLDER_TITLES: Record<Exclude<NavKey, "stations" | "settings" | "rewa
   bookings: "Bookings",
   fnb: "F&B Orders",
   analytics: "Analytics",
+  invoices: "Invoices",
   staff: "Staff",
 };
 
