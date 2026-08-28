@@ -283,7 +283,7 @@ function MobileBottomNav({
   );
 }
 
-type NavKey = "stations" | "sessions" | "bookings" | "fnb" | "analytics" | "settings" | "staff" | "rewards";
+type NavKey = "stations" | "sessions" | "bookings" | "fnb" | "analytics" | "invoices" | "settings" | "staff" | "rewards";
 
 interface NavItem {
   key: NavKey;
@@ -307,10 +307,11 @@ const MODULE_DEFS: Record<ModuleKey, ModuleDef> = {
   bookings: { key: "bookings", label: "Bookings", icon: Calendar, description: "Booking management and calendar" },
   fnb: { key: "fnb", label: "F&B", icon: Coffee, description: "Food & beverage orders and inventory" },
   analytics: { key: "analytics", label: "Analytics", icon: BarChart3, description: "Revenue charts, utilization, and insights" },
+  invoices: { key: "invoices", label: "Invoices", icon: Receipt, description: "View and manage invoices" },
   staff: { key: "staff", label: "Staff", icon: Users, description: "Team management and access control" },
 };
 
-const DEFAULT_MODULE_ORDER: ModuleKey[] = ["stations", "sessions", "bookings", "fnb", "analytics", "staff"];
+const DEFAULT_MODULE_ORDER: ModuleKey[] = ["stations", "sessions", "bookings", "fnb", "analytics", "invoices", "staff"];
 
 interface ModuleState {
   key: ModuleKey;
@@ -328,6 +329,7 @@ const PLACEHOLDER_TITLES: Record<Exclude<NavKey, "stations" | "settings" | "rewa
   bookings: "Bookings",
   fnb: "F&B Orders",
   analytics: "Analytics",
+  invoices: "Invoices",
   staff: "Staff",
 };
 
@@ -2137,6 +2139,10 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                       onOpenInvoice={showInvoice}
                       onOpenInvoiceAsync={openInvoiceAsync}
                     />
+                  </MotionWrapper>
+                ) : activeNav === "invoices" ? (
+                  <MotionWrapper id="invoices">
+                    <InvoicesView onOpen={showInvoice} />
                   </MotionWrapper>
                 ) : activeNav === "bookings" ? (
                   <MotionWrapper id="bookings">
