@@ -1480,6 +1480,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               phone: phone || undefined,
               startedAt: Date.now(),
               billing: billingLabel,
+              ratePrice: startRatePrice,
             }
           : s,
       ),
