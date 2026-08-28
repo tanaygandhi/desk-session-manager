@@ -2140,6 +2140,10 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                       onOpenInvoiceAsync={openInvoiceAsync}
                     />
                   </MotionWrapper>
+                ) : activeNav === "invoices" ? (
+                  <MotionWrapper id="invoices">
+                    <InvoicesView onOpen={showInvoice} />
+                  </MotionWrapper>
                 ) : activeNav === "bookings" ? (
                   <MotionWrapper id="bookings">
                     <BookingsView />
