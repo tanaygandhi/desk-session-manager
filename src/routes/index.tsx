@@ -1416,16 +1416,30 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     stationName: string,
     found?: CustomerRecord | null,
   ) => {
+    // Snapshot the price we are about to persist so the optimistic UI matches the DB row.
+    const startRatePriceRaw = rateCards.find((r) => r.label === billingLabel)?.pricePerUnit;
+    const startRatePrice =
+      typeof startRatePriceRaw === "number" && Number.isFinite(startRatePriceRaw) && startRatePriceRaw > 0
+        ? startRatePriceRaw
+        : undefined;
+
     // Persist to Supabase (non-blocking); local state is the source of truth for the UI.
     startSession({
       station_id: stationId,
       billing_mode: "time",
       rate_label: billingLabel,
-      rate_price: rateCards.find((r) => r.label === billingLabel)?.pricePerUnit,
+      rate_price: startRatePrice,
       customer_name: customer,
     })
       .then((row: any) => {
         if (row?.id) sessionIds.current[stationId] = String(row.id);
+        // Reconcile the optimistic price with what the DB actually stored.
+        const stored = row?.rate_price;
+        if (stored != null && Number.isFinite(Number(stored))) {
+          setStations((prev) =>
+            prev.map((s) => (s.id === stationId ? { ...s, ratePrice: Number(stored) } : s)),
+          );
+        }
         return setStationStatus(stationId, "occupied");
       })
       .catch((err) => {
