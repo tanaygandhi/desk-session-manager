@@ -81,7 +81,15 @@ export async function recordStandaloneSale(
   lines: StandaloneCartLine[],
   paymentMethod: "cash" | "upi" | "card",
 ): Promise<void> {
-  const profile = await supabase.from("profiles").select("tenant_id").single();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) throw new Error("Not authenticated");
+  const profile = await supabase
+    .from("profiles")
+    .select("tenant_id")
+    .eq("id", user.id)
+    .single();
   if (profile.error) throw profile.error;
   const tenantId = (profile.data as { tenant_id: string }).tenant_id;
 

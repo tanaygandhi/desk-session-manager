@@ -18,7 +18,15 @@ export async function startSession(params: {
   rate_price?: number;
   customer_name?: string;
 }) {
-  const profile = await supabase.from("profiles").select("tenant_id").single();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) throw new Error("Not authenticated");
+  const profile = await supabase
+    .from("profiles")
+    .select("tenant_id")
+    .eq("id", user.id)
+    .single();
   if (profile.error) throw profile.error;
 
   const { data, error } = await supabase

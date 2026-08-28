@@ -36,7 +36,16 @@ export async function listCustomers(limit = 100) {
 }
 
 export async function createCustomer(name: string, phone?: string, email?: string) {
-  const profile = await supabase.from("profiles").select("tenant_id").single();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) throw new Error("Not authenticated");
+  const profile = await supabase
+    .from("profiles")
+    .select("tenant_id")
+    .eq("id", user.id)
+    .single();
+  if (profile.error) throw profile.error;
   const { data, error } = await supabase
     .from("customers")
     .insert({
