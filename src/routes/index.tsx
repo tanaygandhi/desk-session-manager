@@ -307,10 +307,11 @@ const MODULE_DEFS: Record<ModuleKey, ModuleDef> = {
   bookings: { key: "bookings", label: "Bookings", icon: Calendar, description: "Booking management and calendar" },
   fnb: { key: "fnb", label: "F&B", icon: Coffee, description: "Food & beverage orders and inventory" },
   analytics: { key: "analytics", label: "Analytics", icon: BarChart3, description: "Revenue charts, utilization, and insights" },
+  invoices: { key: "invoices", label: "Invoices", icon: Receipt, description: "View and manage invoices" },
   staff: { key: "staff", label: "Staff", icon: Users, description: "Team management and access control" },
 };
 
-const DEFAULT_MODULE_ORDER: ModuleKey[] = ["stations", "sessions", "bookings", "fnb", "analytics", "staff"];
+const DEFAULT_MODULE_ORDER: ModuleKey[] = ["stations", "sessions", "bookings", "fnb", "analytics", "invoices", "staff"];
 
 interface ModuleState {
   key: ModuleKey;
