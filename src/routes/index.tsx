@@ -3747,6 +3747,7 @@ function AnalyticsView() {
   const [loading, setLoading] = useState(true);
   const [denied, setDenied] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -3770,7 +3771,7 @@ function AnalyticsView() {
     return () => {
       active = false;
     };
-  }, [range]);
+  }, [range, reloadKey]);
 
   const stats = data?.stats ?? [];
   const trend = data?.trend ?? [];
