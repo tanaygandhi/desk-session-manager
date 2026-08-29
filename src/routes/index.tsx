@@ -4154,7 +4154,8 @@ function PeakHoursCard({ data }: { data: { hour: string; sessions: number }[] })
 
 
 function StatCardTile({ stat }: { stat: StatCard }) {
-  const positive = stat.change >= 0;
+  const change = stat.change;
+  const positive = (change ?? 0) >= 0;
   return (
     <Card className="transition-shadow hover:shadow-md">
       <CardContent className="p-6">
@@ -4165,22 +4166,24 @@ function StatCardTile({ stat }: { stat: StatCard }) {
             </div>
             <div className="mt-1 text-sm text-muted-foreground">{stat.label}</div>
           </div>
-          <span
-            className={cn(
-              "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium",
-              positive
-                ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                : "bg-red-500/10 text-red-600 dark:text-red-400",
-            )}
-          >
-            {positive ? (
-              <ArrowUpRight className="h-3 w-3" />
-            ) : (
-              <ArrowDownRight className="h-3 w-3" />
-            )}
-            {positive ? "+" : ""}
-            {stat.change.toFixed(1)}%
-          </span>
+          {change != null && (
+            <span
+              className={cn(
+                "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium",
+                positive
+                  ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                  : "bg-red-500/10 text-red-600 dark:text-red-400",
+              )}
+            >
+              {positive ? (
+                <ArrowUpRight className="h-3 w-3" />
+              ) : (
+                <ArrowDownRight className="h-3 w-3" />
+              )}
+              {positive ? "+" : ""}
+              {change.toFixed(1)}%
+            </span>
+          )}
         </div>
       </CardContent>
     </Card>
