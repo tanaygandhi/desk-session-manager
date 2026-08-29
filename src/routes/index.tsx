@@ -179,7 +179,7 @@ import {
   transferStationRpc,
   subscribeStations,
 } from "@/features/stations/api";
-import { startSession, stopSession } from "@/services/sessions";
+import { startSession, stopSession, getTodayRevenue } from "@/services/sessions";
 import { listRateCards } from "@/services/rate-cards";
 import { listInvoices } from "@/services/invoices";
 import {
@@ -1314,6 +1314,27 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     };
   }, []);
 
+  // Today's revenue (toolbar badge) from real completed sessions; refreshes periodically.
+  const [todayRevenue, setTodayRevenue] = useState<number | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    const load = () => {
+      getTodayRevenue()
+        .then((total) => {
+          if (!cancelled) setTodayRevenue(total);
+        })
+        .catch((err) => {
+          console.warn("[Supabase] Today revenue fetch failed:", err?.message);
+        });
+    };
+    load();
+    const interval = setInterval(load, 60_000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, []);
+
   /* ---- Customers, membership & loyalty ---- */
   const [customers, setCustomers] = useState<CustomerRecord[]>(MOCK_CUSTOMERS);
   const [plans, setPlans] = useState<MembershipPlan[]>(MOCK_PLANS);
@@ -1926,6 +1947,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 
       <StationStatBar
         stations={stations}
+        todayRevenue={todayRevenue}
         shiftActive={!!shift}
         onToggleShift={() => setShiftOpen((v) => !v)}
         onTransfer={() => {
@@ -2497,11 +2519,13 @@ function SidebarItem({
 
 function StationStatBar({
   stations,
+  todayRevenue,
   shiftActive,
   onToggleShift,
   onTransfer,
 }: {
   stations: Station[];
+  todayRevenue?: number | null;
   shiftActive?: boolean;
   onToggleShift?: () => void;
   onTransfer?: () => void;
@@ -2542,7 +2566,11 @@ function StationStatBar({
             Revenue
           </span>
           <span className="text-sm font-semibold tabular-nums">
-            {showRevenue ? "₹12,450" : "₹*****"}
+            {showRevenue
+              ? todayRevenue != null
+                ? `₹${todayRevenue.toLocaleString("en-IN")}`
+                : "…"
+              : "₹*****"}
           </span>
           {showRevenue ? (
             <EyeOff className="h-4 w-4 text-muted-foreground" />

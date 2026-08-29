@@ -62,6 +62,21 @@ export async function stopSession(params: {
   return data.session;
 }
 
+export async function getTodayRevenue(): Promise<number> {
+  const startOfDay = new Date();
+  startOfDay.setHours(0, 0, 0, 0);
+  const { data, error } = await supabase
+    .from("sessions")
+    .select("total_charged")
+    .eq("status", "completed")
+    .gte("ended_at", startOfDay.toISOString());
+  if (error) throw error;
+  return (data ?? []).reduce(
+    (sum, row: any) => sum + Number(row.total_charged ?? 0),
+    0,
+  );
+}
+
 export async function listCompletedSessions(limit = 100) {
   const { data, error } = await supabase
     .from("sessions")
