@@ -159,6 +159,11 @@ import {
 } from "@/features/auth/auth-provider";
 import { runWelcomeSequence, shouldShowWelcome } from "@/features/welcome/welcome-toast";
 import { BookingsView } from "@/features/bookings/bookings-view";
+import {
+  fetchAnalytics,
+  AnalyticsPermissionError,
+  type AnalyticsData,
+} from "@/features/analytics/api";
 import { provisionTenant } from "@/features/onboarding/provision";
 import {
   EmptyStationsState,
@@ -3596,7 +3601,8 @@ function PlaceholderView({ title }: { title: string }) {
 type StatCard = {
   label: string;
   value: string;
-  change: number; // percentage
+  /** Percentage change vs prior period; null hides the badge. */
+  change: number | null;
 };
 
 type RangeKey = "1d" | "7d" | "30d" | "90d";
@@ -3615,86 +3621,9 @@ const RANGE_LABEL: Record<RangeKey, string> = {
   "90d": "last 90 days",
 };
 
-const STATS_BY_RANGE: Record<RangeKey, StatCard[]> = {
-  "1d": [
-    { label: "Revenue", value: "₹12,480", change: 12.4 },
-    { label: "Sessions", value: "34", change: 5.2 },
-    { label: "Avg Session Time", value: "1h 24m", change: -3.1 },
-    { label: "Station Utilization", value: "67%", change: 8.9 },
-    { label: "New Customers", value: "23", change: 15.0 },
-    { label: "F&B Revenue", value: "₹3,210", change: -2.4 },
-  ],
-  "7d": [
-    { label: "Revenue", value: "₹77,380", change: 9.8 },
-    { label: "Sessions", value: "218", change: 6.4 },
-    { label: "Avg Session Time", value: "1h 31m", change: 1.2 },
-    { label: "Station Utilization", value: "71%", change: 4.5 },
-    { label: "New Customers", value: "142", change: 11.7 },
-    { label: "F&B Revenue", value: "₹19,540", change: 3.1 },
-  ],
-  "30d": [
-    { label: "Revenue", value: "₹3,24,650", change: 18.2 },
-    { label: "Sessions", value: "912", change: 12.9 },
-    { label: "Avg Session Time", value: "1h 28m", change: 0.6 },
-    { label: "Station Utilization", value: "69%", change: 6.1 },
-    { label: "New Customers", value: "487", change: 22.4 },
-    { label: "F&B Revenue", value: "₹82,110", change: 7.8 },
-  ],
-  "90d": [
-    { label: "Revenue", value: "₹9,86,200", change: 24.6 },
-    { label: "Sessions", value: "2,784", change: 19.3 },
-    { label: "Avg Session Time", value: "1h 26m", change: -0.9 },
-    { label: "Station Utilization", value: "68%", change: 5.4 },
-    { label: "New Customers", value: "1,392", change: 28.1 },
-    { label: "F&B Revenue", value: "₹2,41,880", change: 11.2 },
-  ],
-};
+// Stats, revenue trend, and device mix are loaded from Supabase rollup tables
+// (see src/features/analytics/api.ts). The remaining sections below are mock.
 
-const TREND_BY_RANGE: Record<RangeKey, { label: string; revenue: number }[]> = {
-  "1d": [
-    { label: "12a", revenue: 200 }, { label: "3a", revenue: 120 },
-    { label: "6a", revenue: 80 }, { label: "9a", revenue: 620 },
-    { label: "12p", revenue: 1450 }, { label: "3p", revenue: 2100 },
-    { label: "6p", revenue: 3800 }, { label: "9p", revenue: 4110 },
-  ],
-  "7d": [
-    { label: "Mon", revenue: 8200 }, { label: "Tue", revenue: 9450 },
-    { label: "Wed", revenue: 7800 }, { label: "Thu", revenue: 10200 },
-    { label: "Fri", revenue: 13400 }, { label: "Sat", revenue: 15800 },
-    { label: "Sun", revenue: 12480 },
-  ],
-  "30d": Array.from({ length: 30 }, (_, i) => ({
-    label: `${i + 1}`,
-    revenue: Math.round(8000 + Math.sin(i / 3) * 3000 + (i % 7 === 5 || i % 7 === 6 ? 4000 : 0) + Math.random() * 1500),
-  })),
-  "90d": Array.from({ length: 13 }, (_, i) => ({
-    label: `W${i + 1}`,
-    revenue: Math.round(58000 + Math.sin(i / 2) * 12000 + Math.random() * 8000),
-  })),
-};
-
-const DEVICE_MIX_BY_RANGE: Record<RangeKey, { device: string; sessions: number }[]> = {
-  "1d": [
-    { device: "PS5", sessions: 12 },
-    { device: "PC", sessions: 18 },
-    { device: "Racing Rig", sessions: 4 },
-  ],
-  "7d": [
-    { device: "PS5", sessions: 42 },
-    { device: "PC", sessions: 58 },
-    { device: "Racing Rig", sessions: 18 },
-  ],
-  "30d": [
-    { device: "PS5", sessions: 178 },
-    { device: "PC", sessions: 246 },
-    { device: "Racing Rig", sessions: 74 },
-  ],
-  "90d": [
-    { device: "PS5", sessions: 542 },
-    { device: "PC", sessions: 748 },
-    { device: "Racing Rig", sessions: 221 },
-  ],
-};
 
 const CHART_BLUE = "#3b82f6";
 const CHART_INDIGO = "#6366f1";
@@ -3814,9 +3743,38 @@ const PEAK_HOURS: Record<RangeKey, { hour: string; sessions: number }[]> = (() =
 
 function AnalyticsView() {
   const [range, setRange] = useState<RangeKey>("7d");
-  const stats = STATS_BY_RANGE[range];
-  const trend = TREND_BY_RANGE[range];
-  const deviceMix = DEVICE_MIX_BY_RANGE[range];
+  const [data, setData] = useState<AnalyticsData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [denied, setDenied] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setDenied(false);
+    setLoadError(null);
+    fetchAnalytics(range)
+      .then((res) => {
+        if (!active) return;
+        setData(res);
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        setData(null);
+        if (err instanceof AnalyticsPermissionError) setDenied(true);
+        else setLoadError((err as Error)?.message ?? "Could not load analytics");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [range]);
+
+  const stats = data?.stats ?? [];
+  const trend = data?.trend ?? [];
+  const deviceMix = data?.deviceMix ?? [];
   const trendTitle =
     range === "1d" ? "Revenue — Today (hourly)"
     : range === "7d" ? "Revenue — Last 7 Days"
@@ -3858,6 +3816,47 @@ function AnalyticsView() {
           })}
         </div>
       </div>
+      {denied ? (
+        <Card>
+          <CardContent className="flex flex-col items-center gap-2 py-16 text-center">
+            <Lock className="h-8 w-8 text-muted-foreground/60" />
+            <h2 className="text-base font-semibold">Analytics is only available to owners and managers</h2>
+            <p className="max-w-sm text-sm text-muted-foreground">
+              Ask a workspace owner to upgrade your role if you need access.
+            </p>
+          </CardContent>
+        </Card>
+      ) : loadError ? (
+        <Card>
+          <CardContent className="flex flex-col items-center gap-2 py-16 text-center">
+            <AlertTriangle className="h-8 w-8 text-muted-foreground/60" />
+            <h2 className="text-base font-semibold">Couldn't load analytics</h2>
+            <p className="max-w-sm text-sm text-muted-foreground">{loadError}</p>
+          </CardContent>
+        </Card>
+      ) : loading ? (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <Card key={i}>
+              <CardContent className="p-6">
+                <div className="h-9 w-28 animate-pulse rounded bg-muted" />
+                <div className="mt-2 h-4 w-20 animate-pulse rounded bg-muted" />
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      ) : data?.isEmpty ? (
+        <Card>
+          <CardContent className="flex flex-col items-center gap-2 py-16 text-center">
+            <BarChart3 className="h-8 w-8 text-muted-foreground/60" />
+            <h2 className="text-base font-semibold">No data yet for this period</h2>
+            <p className="max-w-sm text-sm text-muted-foreground">
+              Metrics appear here once sessions are billed for {RANGE_LABEL[range]}.
+            </p>
+          </CardContent>
+        </Card>
+      ) : (
+        <>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {stats.map((stat) => (
           <StatCardTile key={stat.label} stat={stat} />
@@ -3940,6 +3939,10 @@ function AnalyticsView() {
           </CardContent>
         </Card>
       </div>
+        </>
+      )}
+
+
 
       <UtilizationHeatmap data={HEATMAP[range]} />
 
@@ -4153,7 +4156,8 @@ function PeakHoursCard({ data }: { data: { hour: string; sessions: number }[] })
 
 
 function StatCardTile({ stat }: { stat: StatCard }) {
-  const positive = stat.change >= 0;
+  const change = stat.change;
+  const positive = (change ?? 0) >= 0;
   return (
     <Card className="transition-shadow hover:shadow-md">
       <CardContent className="p-6">
@@ -4164,22 +4168,24 @@ function StatCardTile({ stat }: { stat: StatCard }) {
             </div>
             <div className="mt-1 text-sm text-muted-foreground">{stat.label}</div>
           </div>
-          <span
-            className={cn(
-              "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium",
-              positive
-                ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                : "bg-red-500/10 text-red-600 dark:text-red-400",
-            )}
-          >
-            {positive ? (
-              <ArrowUpRight className="h-3 w-3" />
-            ) : (
-              <ArrowDownRight className="h-3 w-3" />
-            )}
-            {positive ? "+" : ""}
-            {stat.change.toFixed(1)}%
-          </span>
+          {change != null && (
+            <span
+              className={cn(
+                "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium",
+                positive
+                  ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                  : "bg-red-500/10 text-red-600 dark:text-red-400",
+              )}
+            >
+              {positive ? (
+                <ArrowUpRight className="h-3 w-3" />
+              ) : (
+                <ArrowDownRight className="h-3 w-3" />
+              )}
+              {positive ? "+" : ""}
+              {change.toFixed(1)}%
+            </span>
+          )}
         </div>
       </CardContent>
     </Card>
