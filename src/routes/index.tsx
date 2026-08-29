@@ -159,6 +159,11 @@ import {
 } from "@/features/auth/auth-provider";
 import { runWelcomeSequence, shouldShowWelcome } from "@/features/welcome/welcome-toast";
 import { BookingsView } from "@/features/bookings/bookings-view";
+import {
+  fetchAnalytics,
+  AnalyticsPermissionError,
+  type AnalyticsData,
+} from "@/features/analytics/api";
 import { provisionTenant } from "@/features/onboarding/provision";
 import {
   EmptyStationsState,
