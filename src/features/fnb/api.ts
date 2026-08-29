@@ -103,6 +103,7 @@ export async function recordStandaloneSale(
       unit_price: line.price,
       line_total: line.price * line.quantity,
       payment_method: paymentMethod,
+      staff_id: user.id,
     } as never);
     if (error) throw error;
 
