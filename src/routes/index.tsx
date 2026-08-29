@@ -3811,6 +3811,47 @@ function AnalyticsView() {
           })}
         </div>
       </div>
+      {denied ? (
+        <Card>
+          <CardContent className="flex flex-col items-center gap-2 py-16 text-center">
+            <Lock className="h-8 w-8 text-muted-foreground/60" />
+            <h2 className="text-base font-semibold">Analytics is only available to owners and managers</h2>
+            <p className="max-w-sm text-sm text-muted-foreground">
+              Ask a workspace owner to upgrade your role if you need access.
+            </p>
+          </CardContent>
+        </Card>
+      ) : loadError ? (
+        <Card>
+          <CardContent className="flex flex-col items-center gap-2 py-16 text-center">
+            <AlertTriangle className="h-8 w-8 text-muted-foreground/60" />
+            <h2 className="text-base font-semibold">Couldn't load analytics</h2>
+            <p className="max-w-sm text-sm text-muted-foreground">{loadError}</p>
+          </CardContent>
+        </Card>
+      ) : loading ? (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <Card key={i}>
+              <CardContent className="p-6">
+                <div className="h-9 w-28 animate-pulse rounded bg-muted" />
+                <div className="mt-2 h-4 w-20 animate-pulse rounded bg-muted" />
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      ) : data?.isEmpty ? (
+        <Card>
+          <CardContent className="flex flex-col items-center gap-2 py-16 text-center">
+            <BarChart3 className="h-8 w-8 text-muted-foreground/60" />
+            <h2 className="text-base font-semibold">No data yet for this period</h2>
+            <p className="max-w-sm text-sm text-muted-foreground">
+              Metrics appear here once sessions are billed for {RANGE_LABEL[range]}.
+            </p>
+          </CardContent>
+        </Card>
+      ) : (
+        <>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {stats.map((stat) => (
           <StatCardTile key={stat.label} stat={stat} />
