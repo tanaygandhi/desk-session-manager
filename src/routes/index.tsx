@@ -3738,9 +3738,38 @@ const PEAK_HOURS: Record<RangeKey, { hour: string; sessions: number }[]> = (() =
 
 function AnalyticsView() {
   const [range, setRange] = useState<RangeKey>("7d");
-  const stats = STATS_BY_RANGE[range];
-  const trend = TREND_BY_RANGE[range];
-  const deviceMix = DEVICE_MIX_BY_RANGE[range];
+  const [data, setData] = useState<AnalyticsData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [denied, setDenied] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setDenied(false);
+    setLoadError(null);
+    fetchAnalytics(range)
+      .then((res) => {
+        if (!active) return;
+        setData(res);
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        setData(null);
+        if (err instanceof AnalyticsPermissionError) setDenied(true);
+        else setLoadError((err as Error)?.message ?? "Could not load analytics");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [range]);
+
+  const stats = data?.stats ?? [];
+  const trend = data?.trend ?? [];
+  const deviceMix = data?.deviceMix ?? [];
   const trendTitle =
     range === "1d" ? "Revenue — Today (hourly)"
     : range === "7d" ? "Revenue — Last 7 Days"
