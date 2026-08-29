@@ -3833,19 +3833,51 @@ function AnalyticsView() {
             <AlertTriangle className="h-8 w-8 text-muted-foreground/60" />
             <h2 className="text-base font-semibold">Couldn't load analytics</h2>
             <p className="max-w-sm text-sm text-muted-foreground">{loadError}</p>
+            <Button
+              variant="outline"
+              size="sm"
+              className="mt-2 gap-1.5"
+              onClick={() => setReloadKey((k) => k + 1)}
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Retry
+            </Button>
           </CardContent>
         </Card>
       ) : loading ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <Card key={i}>
-              <CardContent className="p-6">
-                <div className="h-9 w-28 animate-pulse rounded bg-muted" />
-                <div className="mt-2 h-4 w-20 animate-pulse rounded bg-muted" />
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+        <>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <Card key={i}>
+                <CardContent className="p-6">
+                  <div className="h-9 w-28 animate-pulse rounded bg-muted" />
+                  <div className="mt-2 h-4 w-20 animate-pulse rounded bg-muted" />
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {["Revenue trend", "Sessions by device"].map((title) => (
+              <Card key={title}>
+                <CardContent className="p-6">
+                  <div className="mb-4">
+                    <div className="h-4 w-36 animate-pulse rounded bg-muted" />
+                    <div className="mt-2 h-3 w-24 animate-pulse rounded bg-muted" />
+                  </div>
+                  <div className="flex h-64 w-full items-end gap-2 px-2 pb-2">
+                    {[40, 65, 30, 80, 55, 70, 45, 90, 60, 35].map((h, i) => (
+                      <div
+                        key={i}
+                        className="flex-1 animate-pulse rounded-t bg-muted"
+                        style={{ height: `${h}%` }}
+                      />
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </>
       ) : data?.isEmpty ? (
         <Card>
           <CardContent className="flex flex-col items-center gap-2 py-16 text-center">
