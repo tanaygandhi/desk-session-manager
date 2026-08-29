@@ -3596,7 +3596,8 @@ function PlaceholderView({ title }: { title: string }) {
 type StatCard = {
   label: string;
   value: string;
-  change: number; // percentage
+  /** Percentage change vs prior period; null hides the badge. */
+  change: number | null;
 };
 
 type RangeKey = "1d" | "7d" | "30d" | "90d";
