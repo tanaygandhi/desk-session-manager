@@ -3934,6 +3934,10 @@ function AnalyticsView() {
           </CardContent>
         </Card>
       </div>
+        </>
+      )}
+
+
 
       <UtilizationHeatmap data={HEATMAP[range]} />
 
