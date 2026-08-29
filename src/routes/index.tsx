@@ -3616,86 +3616,9 @@ const RANGE_LABEL: Record<RangeKey, string> = {
   "90d": "last 90 days",
 };
 
-const STATS_BY_RANGE: Record<RangeKey, StatCard[]> = {
-  "1d": [
-    { label: "Revenue", value: "₹12,480", change: 12.4 },
-    { label: "Sessions", value: "34", change: 5.2 },
-    { label: "Avg Session Time", value: "1h 24m", change: -3.1 },
-    { label: "Station Utilization", value: "67%", change: 8.9 },
-    { label: "New Customers", value: "23", change: 15.0 },
-    { label: "F&B Revenue", value: "₹3,210", change: -2.4 },
-  ],
-  "7d": [
-    { label: "Revenue", value: "₹77,380", change: 9.8 },
-    { label: "Sessions", value: "218", change: 6.4 },
-    { label: "Avg Session Time", value: "1h 31m", change: 1.2 },
-    { label: "Station Utilization", value: "71%", change: 4.5 },
-    { label: "New Customers", value: "142", change: 11.7 },
-    { label: "F&B Revenue", value: "₹19,540", change: 3.1 },
-  ],
-  "30d": [
-    { label: "Revenue", value: "₹3,24,650", change: 18.2 },
-    { label: "Sessions", value: "912", change: 12.9 },
-    { label: "Avg Session Time", value: "1h 28m", change: 0.6 },
-    { label: "Station Utilization", value: "69%", change: 6.1 },
-    { label: "New Customers", value: "487", change: 22.4 },
-    { label: "F&B Revenue", value: "₹82,110", change: 7.8 },
-  ],
-  "90d": [
-    { label: "Revenue", value: "₹9,86,200", change: 24.6 },
-    { label: "Sessions", value: "2,784", change: 19.3 },
-    { label: "Avg Session Time", value: "1h 26m", change: -0.9 },
-    { label: "Station Utilization", value: "68%", change: 5.4 },
-    { label: "New Customers", value: "1,392", change: 28.1 },
-    { label: "F&B Revenue", value: "₹2,41,880", change: 11.2 },
-  ],
-};
+// Stats, revenue trend, and device mix are loaded from Supabase rollup tables
+// (see src/features/analytics/api.ts). The remaining sections below are mock.
 
-const TREND_BY_RANGE: Record<RangeKey, { label: string; revenue: number }[]> = {
-  "1d": [
-    { label: "12a", revenue: 200 }, { label: "3a", revenue: 120 },
-    { label: "6a", revenue: 80 }, { label: "9a", revenue: 620 },
-    { label: "12p", revenue: 1450 }, { label: "3p", revenue: 2100 },
-    { label: "6p", revenue: 3800 }, { label: "9p", revenue: 4110 },
-  ],
-  "7d": [
-    { label: "Mon", revenue: 8200 }, { label: "Tue", revenue: 9450 },
-    { label: "Wed", revenue: 7800 }, { label: "Thu", revenue: 10200 },
-    { label: "Fri", revenue: 13400 }, { label: "Sat", revenue: 15800 },
-    { label: "Sun", revenue: 12480 },
-  ],
-  "30d": Array.from({ length: 30 }, (_, i) => ({
-    label: `${i + 1}`,
-    revenue: Math.round(8000 + Math.sin(i / 3) * 3000 + (i % 7 === 5 || i % 7 === 6 ? 4000 : 0) + Math.random() * 1500),
-  })),
-  "90d": Array.from({ length: 13 }, (_, i) => ({
-    label: `W${i + 1}`,
-    revenue: Math.round(58000 + Math.sin(i / 2) * 12000 + Math.random() * 8000),
-  })),
-};
-
-const DEVICE_MIX_BY_RANGE: Record<RangeKey, { device: string; sessions: number }[]> = {
-  "1d": [
-    { device: "PS5", sessions: 12 },
-    { device: "PC", sessions: 18 },
-    { device: "Racing Rig", sessions: 4 },
-  ],
-  "7d": [
-    { device: "PS5", sessions: 42 },
-    { device: "PC", sessions: 58 },
-    { device: "Racing Rig", sessions: 18 },
-  ],
-  "30d": [
-    { device: "PS5", sessions: 178 },
-    { device: "PC", sessions: 246 },
-    { device: "Racing Rig", sessions: 74 },
-  ],
-  "90d": [
-    { device: "PS5", sessions: 542 },
-    { device: "PC", sessions: 748 },
-    { device: "Racing Rig", sessions: 221 },
-  ],
-};
 
 const CHART_BLUE = "#3b82f6";
 const CHART_INDIGO = "#6366f1";
