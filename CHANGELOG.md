@@ -7,6 +7,11 @@ don't show up in `git log` because they were applied straight to the database.
 Entries are grouped by date and area. Each entry names the actual files/tables
 touched so this doubles as a map back to the change, not just a summary.
 
+For *why*-level architecture and strategy calls (which platform to build on,
+what a codename refers to) rather than what changed in the product, see
+[DECISIONS.md](DECISIONS.md) instead — e.g. the Lovable-vs-Vercel hosting
+decision and the Mercury/Venus/Earth naming convention.
+
 ---
 
 ## 2026-08-30 — Tax on/off toggle (composite scheme, tax-exempt)

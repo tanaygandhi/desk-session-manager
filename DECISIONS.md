@@ -1,0 +1,51 @@
+# Decisions
+
+Architecture and strategic decisions for BYOB — the *why*, not the *what changed*.
+For product/code changes, see [CHANGELOG.md](CHANGELOG.md) instead. This file is
+for calls that shape direction but don't correspond to a single commit or
+migration: which platform to build on, what a codename refers to, tradeoffs
+considered and rejected.
+
+Entries are dated and kept even if later reversed — a reversed decision with
+its original reasoning intact is more useful than a deleted one.
+
+---
+
+## 2026-08-30 — Stay on Lovable hosting; codenamed instances (Mercury/Venus/Earth)
+
+**Decision**: BYOB's current production instance stays on Lovable's hosting
+and build tooling. Not moving to Vercel now.
+
+**Why**: Investigated moving deployment to Vercel for more standard git-based
+CI/CD (no credit gating, real rollback, real preview deploys). Found that
+`vite.config.ts` is wrapped in `@lovable.dev/vite-tanstack-config`, a
+proprietary package — checked its compiled source directly. It hard-locks
+the Nitro server build to two Lovable-specific presets
+(`cloudflare-module`, `lovable-fetch-bundle`), explicitly logging a warning
+and ignoring any other requested preset, including `vercel`. It also runs
+Lovable's own dev-sandbox detection and HMR bridge, which the Lovable web
+editor depends on to function on this project.
+
+So "move to Vercel" would not be additive — it would mean ejecting from
+Lovable's build tooling entirely: hand-writing a vanilla TanStack Start +
+Nitro config targeting Vercel's preset, and very likely losing the ability
+to use Lovable's own editor on this project afterward. That's a full
+platform departure, not a hosting swap. Given how much of today's actual
+feature work (Staff view, Analytics wiring, Loyalty/Membership CRUD) came
+back well-built when Lovable had credits, that cost wasn't worth paying
+right now. Chose to stay on Lovable and fund credits properly instead —
+see the credits pattern noted in [CHANGELOG.md](CHANGELOG.md) for how often
+that's been the actual bottleneck, not code quality.
+
+**Naming convention** (solar-system order = distance from the "creator"/dev):
+- **Project Mercury** — future staging instance, closest to the creator. Not started.
+- **Project Venus** — the current production instance (`desk-session-manager.lovable.app`), the one this whole engagement has been fixing. This is the default "BYOB" everyone means unless Mercury or Earth is named explicitly.
+- **Project Earth** — future parallel Vercel-friendly build, farthest out — the "eject from Lovable" path explored above, done as a separate track rather than migrating Venus. Not started.
+
+Mercury and Earth are both deferred ("in parallel later") — scope each
+properly before starting, the same way Staff and the salon
+tenant-agnostic audit were each scoped before building.
+
+**Revisit when**: Lovable credit exhaustion becomes a recurring blocker
+even when funded properly, or when Project Earth is actually scoped and
+someone commits to owning the Nitro/Vercel config rewrite.
