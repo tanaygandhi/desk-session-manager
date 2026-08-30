@@ -890,6 +890,8 @@ interface Station {
   type: DeviceType;
   /** Raw device type name from the database (used for filter pills). */
   deviceTypeName?: string;
+  /** How this station bills: fixed time blocks vs. itemized services. */
+  billingMode?: "time" | "service" | "custom";
   status: Status;
   customer?: string;
   phone?: string;
@@ -1255,6 +1257,10 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
           name: String(s.name ?? `Station ${i + 1}`),
           type,
           deviceTypeName: s.device_type?.name ? String(s.device_type.name) : undefined,
+          billingMode: (active?.billing_mode ?? s.billing_mode ?? "time") as
+            | "time"
+            | "service"
+            | "custom",
           status: occupied ? "Occupied" : "Available",
           customer: active?.customer_name ?? undefined,
           startedAt: active?.started_at ? new Date(active.started_at).getTime() : undefined,
@@ -2579,9 +2585,18 @@ function StationStatBar({
   onTransfer?: () => void;
 }) {
   const [showRevenue, setShowRevenue] = useState(false);
-  const counts = ["PS5", "PC", "Racing Rig"].map((t) => ({
+  const typeColors: Record<string, string> = {
+    PS5: "#3b82f6",
+    PC: "#f97316",
+    "Racing Rig": "#8b5cf6",
+  };
+  const fallbackPalette = ["#10b981", "#ec4899", "#eab308", "#06b6d4", "#f43f5e"];
+  const counts = Array.from(
+    new Set(stations.map((s) => s.deviceTypeName || s.type)),
+  ).map((t, i) => ({
     type: t,
-    count: stations.filter((s) => s.type === t).length,
+    count: stations.filter((s) => (s.deviceTypeName || s.type) === t).length,
+    color: typeColors[t] ?? fallbackPalette[i % fallbackPalette.length],
   }));
 
   return (
@@ -2594,10 +2609,7 @@ function StationStatBar({
           >
             <span
               className="h-2 w-2 rounded-full"
-              style={{
-                background:
-                  c.type === "PS5" ? "#3b82f6" : c.type === "PC" ? "#f97316" : "#8b5cf6",
-              }}
+              style={{ background: c.color }}
             />
             {c.type}: <span className="font-semibold tabular-nums text-foreground">{c.count}</span>
           </span>
@@ -5500,7 +5512,7 @@ function SessionDetails({
                 <DeviceIcon className="h-4 w-4" />
               </span>
               <DialogTitle>
-                {station.name} — {accent.label}
+                {station.name} — {station.deviceTypeName ?? accent.label}
               </DialogTitle>
               <Badge className="rounded-full border-transparent bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900 hover:bg-amber-100 dark:bg-amber-500/15 dark:text-amber-300">
                 In Progress
@@ -6472,7 +6484,9 @@ function StationCard({
             <div className="truncate text-base font-semibold tracking-tight">
               {station.name}
             </div>
-            <div className="text-xs text-muted-foreground">{accent.label}</div>
+            <div className="text-xs text-muted-foreground">
+              {station.deviceTypeName ?? accent.label}
+            </div>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
@@ -6766,9 +6780,10 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
     const form = e.currentTarget as HTMLFormElement;
     const email = (form.querySelector("#email") as HTMLInputElement | null)?.value ?? "";
     const password = (form.querySelector("#password") as HTMLInputElement | null)?.value ?? "";
+    const fullName = (form.querySelector("#name") as HTMLInputElement | null)?.value ?? "";
     try {
       if (mode === "signup") {
-        const result = await signUpWithEmail(email, password);
+        const result = await signUpWithEmail(email, password, fullName);
         if (!result?.session) {
           // Email confirmation required — do not enter the dashboard yet.
           setPendingEmail(email);
@@ -7400,9 +7415,10 @@ function OnboardingWizard({ onDone }: { onDone: () => void }) {
   const [step, setStep] = useState(1);
 
   // Step 1 — owner
-  const [ownerName, setOwnerName] = useState("Tanay Gandhi");
-  const [email, setEmail] = useState("tanay@gmail.com");
+  const [ownerName, setOwnerName] = useState("");
+  const [email, setEmail] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
+  const [authProvider, setAuthProvider] = useState<string>("email");
   const [phone, setPhone] = useState("");
   const [ownerError, setOwnerError] = useState("");
 
@@ -7442,6 +7458,7 @@ function OnboardingWizard({ onDone }: { onDone: () => void }) {
         if (meta.full_name || meta.name) setOwnerName(meta.full_name || meta.name);
         if (user.email) setEmail(user.email);
         if (meta.avatar_url || meta.picture) setAvatarUrl(meta.avatar_url || meta.picture);
+        setAuthProvider(user.app_metadata?.provider ?? "email");
       } catch (err) {
         console.warn("[Supabase] Onboarding profile prefill failed:", (err as Error)?.message);
       }
@@ -7611,7 +7628,7 @@ function OnboardingWizard({ onDone }: { onDone: () => void }) {
                   <div className="min-w-0">
                     <div className="truncate text-sm font-semibold">{email}</div>
                     <div className="mt-0.5 text-xs text-muted-foreground">
-                      Verified via Google — used for login and notifications
+                      {authProvider === "google" ? "Verified via Google" : "Verified via email"} — used for login and notifications
                     </div>
                   </div>
                 </div>

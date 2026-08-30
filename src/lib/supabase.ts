@@ -30,11 +30,14 @@ export async function signInWithEmail(email: string, password: string) {
   return data;
 }
 
-export async function signUpWithEmail(email: string, password: string) {
+export async function signUpWithEmail(email: string, password: string, fullName?: string) {
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
-    options: { emailRedirectTo: `${window.location.origin}/onboarding` },
+    options: {
+      emailRedirectTo: `${window.location.origin}/onboarding`,
+      data: fullName ? { full_name: fullName } : undefined,
+    },
   });
   if (error) throw error;
   return data;
