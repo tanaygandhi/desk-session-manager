@@ -28,11 +28,16 @@ export async function searchCustomers(query: string, limit = 10) {
 export async function listCustomers(limit = 100) {
   const { data, error } = await supabase
     .from("customers")
-    .select("*")
+    .select(
+      "*, membership:customer_memberships!customers_active_membership_id_fkey(plan:membership_plans(name))",
+    )
     .order("last_visit", { ascending: false })
     .limit(limit);
   if (error) throw error;
-  return data;
+  return (data ?? []).map((row: any) => {
+    const { membership, ...rest } = row;
+    return { ...rest, plan_name: membership?.plan?.name ?? null };
+  });
 }
 
 export async function createCustomer(name: string, phone?: string, email?: string) {

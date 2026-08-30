@@ -873,10 +873,8 @@ function planBadgeClass(planName?: string | null) {
 }
 
 function planForCustomer(c: CustomerRecord | null, plans: MembershipPlan[]) {
-  if (!c) return null;
-  if (c.plan_name) return plans.find((p) => p.name === c.plan_name) ?? null;
-  if (!c.active_membership_id) return null;
-  return plans.find((p) => p.id === c.active_membership_id) ?? null;
+  if (!c?.plan_name) return null;
+  return plans.find((p) => p.name === c.plan_name) ?? null;
 }
 
 
