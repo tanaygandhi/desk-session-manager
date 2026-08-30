@@ -2226,6 +2226,10 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                     />
                   </MotionWrapper>
 
+                ) : activeNav === "staff" ? (
+                  <MotionWrapper id="staff">
+                    <StaffView />
+                  </MotionWrapper>
                 ) : (
                   <MotionWrapper id={activeNav}>
                     <PlaceholderView title={PLACEHOLDER_TITLES[activeNav]} />
