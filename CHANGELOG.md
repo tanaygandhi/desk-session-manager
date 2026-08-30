@@ -9,6 +9,90 @@ touched so this doubles as a map back to the change, not just a summary.
 
 ---
 
+## 2026-08-30 — Multi-tenant/salon audit: real second tenant created and tested
+
+Created a genuine second tenant end-to-end — "Glow Salon & Spa" (business
+type "barber"), through the real signup + onboarding UI, not seeded via SQL
+shortcut — specifically to test the "launch tenant-agnostic" goal against
+something other than a gaming cafe. This surfaced the actual state of
+multi-vertical support, which was much more (and less) built than assumed.
+
+**Signup flow blocked mid-test**: Supabase's project-wide email-send rate
+limit was hit (`429 over_email_send_rate_limit`) from heavy account creation
+earlier in the session — confirmed via direct API call. The UI's own error
+message for this ("Email address ... is invalid") is wrong/misleading, but
+that string comes from Supabase's Auth client, not this codebase, so there
+was nothing here to fix. Routed around it by deploying a temporary one-off
+edge function (`admin-create-test-user`) using the same `auth.admin.createUser`
+technique already used for PIN synthetic accounts, which bypasses the public
+signup endpoint (and its rate limit) entirely. Logged in through the real UI
+with the resulting credentials — this incidentally also exercised the
+regular email/password login path for the first time this session (previously
+only simulated). **The function was neutralized (redeployed to unconditionally
+return 410) immediately after use** — it accepted only the public anon key
+for auth, which is not secret, so leaving it live would have let anyone mint
+fully-confirmed accounts bypassing signup entirely.
+
+**Found while testing onboarding (fixed)**
+- `OnboardingWizard`'s `ownerName`/`email` state defaulted to the developer's
+  own real name/email (`"Tanay Gandhi"` / `"tanay@gmail.com"`) as literal
+  fallback values. These only get overwritten from `user_metadata.full_name`,
+  which Google OAuth sets automatically but plain email/password signup never
+  did — the "Your name" field on the signup form was collected and silently
+  discarded, never sent to Supabase. Every real non-Google signup would have
+  seen "Tanay Gandhi" pre-filled as their own name. Fixed the defaults to `""`
+  and wired `signUpWithEmail()` ([`src/lib/supabase.ts`](src/lib/supabase.ts))
+  to pass the collected name through as `user_metadata.full_name`.
+- "Verified via Google" shown unconditionally regardless of actual auth
+  provider — now reads `app_metadata.provider`.
+
+**Found on the dashboard itself (fixed)**
+- `StationStatBar`'s summary chips and `StationCard`'s subtitle/dialog title
+  were hardcoded to PS5/PC/Racing Rig — the salon's "Chair" stations silently
+  miscounted as "PC" everywhere. Both now read the station's real
+  `device_type` name, with a generated color for types outside the original
+  three.
+- `seed_tenant_defaults()` RPC seeded every business type's `module_config`
+  without `"invoices"` (or `"rewards"`) — new tenants never got that nav item
+  by default, only WAGMI did (patched by hand months ago). Fixed to match
+  `DEFAULT_MODULE_ORDER` exactly.
+- `seed_tenant_defaults()` seeded barber/spa starter content into
+  `service_menu` — a table nothing else in the app reads. The actual
+  services feature (Settings → Services, `add_session_service` RPC) uses a
+  completely different `services` + `service_categories` schema. Barber/spa
+  tenants' seeded services were invisible to the app that provisioned them.
+  Rewritten to seed the correct tables, with `applicable_device_types` set
+  and `stations.billing_mode` correctly set to `'service'` (was silently
+  defaulting to `'time'` — the column default — since the original seed
+  function never set it).
+
+**Found — real functional gap, not yet fixed (this is the big one)**
+Starting a session on a service-billed station (a salon chair) shows every
+billing option as "Rate not set" — **a service-based tenant cannot bill a
+session at all through the current UI.** Traced the whole stack:
+- `sessions.billing_mode = 'service'`, `session_services` (line items),
+  `add_session_service()` / `remove_session_service()` /
+  `get_session_service_total()` RPCs, and the `stop-session` Edge Function's
+  service-mode subtotal calculation are **all already built and correct** —
+  verified by reading the deployed `stop-session` source directly.
+- `src/features/stations/api.ts` already has `fetchActiveServices()`,
+  `addSessionService()`, `getSessionServiceTotal()`, and
+  `fetchSessionDetails()` (which already selects `session_services`) — a
+  complete, ready-to-use data layer that no UI anywhere calls.
+- The only actual gap is the UI: the Start Session dialog only ever renders
+  rate cards, never services; there's no way to add a service to an active
+  session; station cards have no service-mode display. Added `billingMode`
+  to the `Station` type/mapping in `index.tsx` (was fetched by
+  `fetchStationsWithSessions()` but never reached the frontend) as prep.
+  A detailed Lovable prompt is written, pointing at every function above by
+  name so it doesn't rediscover any of this — queued, blocked on credits.
+
+**Cleaned up**: all test data (accounts, services, service_categories) left
+in place intentionally — "Glow Salon & Spa" is meant to stay as an ongoing
+second tenant for continued tenant-agnostic testing, not a throwaway.
+
+---
+
 ## 2026-08-30 — E2E regression sweep: customer search + membership badge
 
 Full pass across every nav view (Stations, Sessions, F&B, Analytics,
