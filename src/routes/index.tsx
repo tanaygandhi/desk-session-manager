@@ -4204,7 +4204,9 @@ function StaffView() {
                 >
                   <Avatar className="h-9 w-9">
                     {m.avatarUrl && <AvatarImage src={m.avatarUrl} alt="" />}
-                    <AvatarFallback>{authInitialsOf(m.name)}</AvatarFallback>
+                    <AvatarFallback>
+                      {m.name.trim().slice(0, 2).toUpperCase() || "?"}
+                    </AvatarFallback>
                   </Avatar>
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-medium">{m.name}</div>
