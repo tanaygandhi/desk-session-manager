@@ -9,6 +9,39 @@ touched so this doubles as a map back to the change, not just a summary.
 
 ---
 
+## 2026-08-30 — Tax on/off toggle (composite scheme, tax-exempt)
+
+**Added**: `tenants.tax_enabled boolean` (default true). Settings → Business
+Profile now has a "Charge tax on bills" switch. When off, the configured
+`tax_rate` is preserved in storage (not zeroed), so re-enabling restores the
+same rate — for tenants who move in and out of GST composite-scheme
+eligibility, or for tax-exempt businesses generally.
+
+Tax rate was already a free per-tenant number, so different brackets across
+business types (restaurants, salons, etc.) already worked — nothing needed
+there. The actual gap was that there was no way to disable tax entirely:
+setting the rate to 0 still rendered a "GST (0%) +₹0.00" line on every bill.
+
+**Backend**: only two places actually calculate tax — the `stop-session`
+Edge Function (deployed on Supabase, not mirrored in this repo) and the
+`generate_invoice_from_session` RPC. Both updated to compute
+`effective_rate = tax_enabled ? tax_rate : 0`. `generate_invoice_from_session`
+already correctly skipped the tax line item entirely when the amount is 0 —
+confirmed by reading the deployed source before touching it, so no other
+backend change was needed.
+
+**Frontend**: payment dialog and receipt now hide the tax line and "incl.
+{label}" footer text entirely when disabled, rather than showing a zero line
+(`src/routes/index.tsx`); Settings toggle wired through
+`tenantToProfile`/`saveTenantProfile` (`src/features/settings/api.ts`).
+
+**Verified**: toggled off, billed a real session, confirmed zero tax
+end-to-end (payment dialog, `sessions` row, generated `invoices` row, zero
+`invoice_line_items` of type `tax`) while the stored 18% rate stayed intact;
+toggled back on and confirmed a fresh session correctly re-applied it.
+
+---
+
 ## 2026-08-30 — Multi-tenant/salon audit: real second tenant created and tested
 
 Created a genuine second tenant end-to-end — "Glow Salon & Spa" (business
