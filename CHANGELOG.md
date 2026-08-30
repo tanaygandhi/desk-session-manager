@@ -9,6 +9,42 @@ touched so this doubles as a map back to the change, not just a summary.
 
 ---
 
+## 2026-08-30 — E2E regression sweep: customer search + membership badge
+
+Full pass across every nav view (Stations, Sessions, F&B, Analytics,
+Invoices, Staff, Rewards, Settings) after the Loyalty/Membership work,
+checking console errors and cross-verifying data against direct DB queries
+rather than trusting the UI alone. Also simulated the regular email/password
+owner login's RLS context (no custom JWT claims, falls back to the
+`profiles` table lookup) since nearly all hands-on testing this session went
+through the PIN account — confirmed `get_my_tenant_id()`/`get_my_role()`
+still resolve correctly for it.
+
+**Found and fixed (pre-existing, unrelated to recent changes)**
+- `search_customers()` RPC referenced `mp.plan_name` / `mp.plan_type` —
+  neither column exists on `membership_plans` (real column is `name`, no
+  `plan_type` at all). Every call threw a 400, breaking the customer lookup
+  field in the Start Session dialog.
+- `customers.active_membership_id` had no FK and was never actually the
+  same kind of id as `membership_plans.id` — `assign_membership()` sets it
+  to a `customer_memberships.id`, but `planForCustomer()`'s fallback
+  compared it directly against `plans[].id`. The membership badge only ever
+  appeared immediately after assigning a plan in the same browser session
+  (via optimistic local state) and silently vanished on any real page load.
+  Added the missing FK (`customers.active_membership_id →
+  customer_memberships.id` — zero existing rows, no orphan risk), fixed the
+  RPC's column reference, and made `listCustomers()`
+  ([`src/services/customers.ts`](src/services/customers.ts)) resolve
+  `plan_name` through the same join.
+
+**Verified**: assigned a real plan to a test customer through the actual UI,
+confirmed the signup-bonus points math (100 base × 1.5 multiplier = 150,
+matched exactly), reloaded the page from scratch and confirmed the badge
+survived (previously would have disappeared). Cleaned up all test data
+afterward.
+
+---
+
 ## 2026-08-30 — Loyalty & membership plan persistence
 
 **Fixed**
