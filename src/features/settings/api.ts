@@ -76,6 +76,26 @@ export async function saveTenantProfile(profile: CafeProfile): Promise<void> {
   if (error) throw error;
 }
 
+export async function saveLoyaltySettings(settings: {
+  enabled: boolean;
+  pointsPerRupee: number;
+  pointValue: number;
+  minRedeem: number;
+}): Promise<void> {
+  const tenant = await fetchTenant();
+  if (!tenant?.id) throw new Error("No tenant found");
+  const { error } = await supabase
+    .from("tenants")
+    .update({
+      loyalty_enabled: settings.enabled,
+      points_per_rupee: settings.pointsPerRupee,
+      points_redemption_value: settings.pointValue,
+      min_redeem_points: settings.minRedeem,
+    })
+    .eq("id", tenant.id);
+  if (error) throw error;
+}
+
 /* ----------------------------------------------------------- stations */
 
 export function normalizeDeviceType(raw?: string | null): SettingsDeviceType {

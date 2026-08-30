@@ -216,6 +216,9 @@ import {
   assignMembership,
   awardPoints,
   redeemPoints as redeemPointsApi,
+  createMembershipPlan,
+  updateMembershipPlan,
+  deleteMembershipPlan,
 } from "@/services/membership";
 import * as settingsApi from "@/features/settings/api";
 import { initPostHog, track, identify, resetAnalytics } from "../lib/posthog";
@@ -1367,6 +1370,20 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       .catch((err) =>
         console.warn("[Supabase] Plan fetch failed, using mock data:", err?.message),
       );
+    settingsApi
+      .fetchTenant()
+      .then((t) => {
+        if (!t) return;
+        setLoyalty({
+          enabled: t.loyalty_enabled ?? DEFAULT_LOYALTY.enabled,
+          pointsPerRupee: Number(t.points_per_rupee ?? DEFAULT_LOYALTY.pointsPerRupee),
+          pointValue: Number(t.points_redemption_value ?? DEFAULT_LOYALTY.pointValue),
+          minRedeem: Number(t.min_redeem_points ?? DEFAULT_LOYALTY.minRedeem),
+        });
+      })
+      .catch((err) =>
+        console.warn("[Supabase] Loyalty settings fetch failed, using defaults:", err?.message),
+      );
   }, []);
 
 
@@ -2202,8 +2219,26 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                       customers={customers}
                       plans={plans}
                       loyalty={loyalty}
-                      onSaveLoyalty={setLoyalty}
-                      onSavePlans={setPlans}
+                      onSaveLoyalty={(next) => {
+                        setLoyalty(next);
+                        settingsApi.saveLoyaltySettings(next).catch((err) => {
+                          console.warn("[Supabase] Loyalty settings save failed:", err?.message);
+                          toast.error(err?.message || "Could not save loyalty settings");
+                        });
+                      }}
+                      onCreatePlan={async (plan) => {
+                        const row = await createMembershipPlan(plan);
+                        setPlans((prev) => [...prev, row as MembershipPlan]);
+                      }}
+                      onUpdatePlan={async (plan) => {
+                        const { id, ...fields } = plan;
+                        const row = await updateMembershipPlan(id, fields);
+                        setPlans((prev) => prev.map((p) => (p.id === id ? (row as MembershipPlan) : p)));
+                      }}
+                      onDeletePlan={async (id) => {
+                        await deleteMembershipPlan(id);
+                        setPlans((prev) => prev.filter((p) => p.id !== id));
+                      }}
                       onAssignPlan={(customerId, planId) => {
                         const plan = plans.find((p) => p.id === planId) ?? null;
                         setCustomers((prev) =>
@@ -2653,14 +2688,18 @@ function RewardsView({
   plans,
   loyalty,
   onSaveLoyalty,
-  onSavePlans,
+  onCreatePlan,
+  onUpdatePlan,
+  onDeletePlan,
   onAssignPlan,
 }: {
   customers: CustomerRecord[];
   plans: MembershipPlan[];
   loyalty: LoyaltySettings;
   onSaveLoyalty: (next: LoyaltySettings) => void;
-  onSavePlans: (next: MembershipPlan[]) => void;
+  onCreatePlan: (plan: Omit<MembershipPlan, "id">) => Promise<void>;
+  onUpdatePlan: (plan: MembershipPlan) => Promise<void>;
+  onDeletePlan: (id: string) => Promise<void>;
   onAssignPlan: (customerId: string, planId: string | null) => void;
 }) {
   const [tab, setTab] = useState("customers");
@@ -2691,18 +2730,29 @@ function RewardsView({
     fnb_discount_percent: 0,
   });
 
-  const savePlan = () => {
+  const [savingPlan, setSavingPlan] = useState(false);
+  const savePlan = async () => {
     if (!editing) return;
     if (!editing.name.trim()) {
       toast.error("Plan name is required");
       return;
     }
     const exists = plans.some((p) => p.id === editing.id);
-    onSavePlans(
-      exists ? plans.map((p) => (p.id === editing.id ? editing : p)) : [...plans, editing],
-    );
-    toast.success(`${editing.name} saved`);
-    setEditing(null);
+    setSavingPlan(true);
+    try {
+      if (exists) {
+        await onUpdatePlan(editing);
+      } else {
+        const { id, ...fields } = editing;
+        await onCreatePlan(fields);
+      }
+      toast.success(`${editing.name} saved`);
+      setEditing(null);
+    } catch (err) {
+      toast.error((err as Error)?.message || "Could not save plan");
+    } finally {
+      setSavingPlan(false);
+    }
   };
 
   return (
@@ -2909,9 +2959,13 @@ function RewardsView({
                       size="sm"
                       variant="ghost"
                       className="text-destructive"
-                      onClick={() => {
-                        onSavePlans(plans.filter((x) => x.id !== p.id));
-                        toast.success(`${p.name} removed`);
+                      onClick={async () => {
+                        try {
+                          await onDeletePlan(p.id);
+                          toast.success(`${p.name} removed`);
+                        } catch (err) {
+                          toast.error((err as Error)?.message || "Could not remove plan");
+                        }
                       }}
                     >
                       <Trash2 className="h-4 w-4" />
@@ -2965,10 +3019,12 @@ function RewardsView({
                     ))}
                   </div>
                   <DialogFooter className="gap-2">
-                    <Button variant="outline" onClick={() => setEditing(null)}>
+                    <Button variant="outline" onClick={() => setEditing(null)} disabled={savingPlan}>
                       Cancel
                     </Button>
-                    <Button onClick={savePlan}>Save plan</Button>
+                    <Button onClick={savePlan} disabled={savingPlan}>
+                      {savingPlan ? "Saving…" : "Save plan"}
+                    </Button>
                   </DialogFooter>
                 </>
               )}

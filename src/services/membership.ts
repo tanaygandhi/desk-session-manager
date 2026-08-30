@@ -1,5 +1,59 @@
 import { supabase } from "../lib/supabase";
 
+export interface MembershipPlanInput {
+  name: string;
+  price: number;
+  duration_days: number;
+  discount_percent: number;
+  points_multiplier: number;
+  free_hours_per_month: number;
+  fnb_discount_percent: number;
+}
+
+async function currentTenantId(): Promise<string> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) throw new Error("Not authenticated");
+  const profile = await supabase
+    .from("profiles")
+    .select("tenant_id")
+    .eq("id", user.id)
+    .single();
+  if (profile.error) throw profile.error;
+  return (profile.data as { tenant_id: string }).tenant_id;
+}
+
+export async function createMembershipPlan(plan: MembershipPlanInput) {
+  const tenant_id = await currentTenantId();
+  const { data, error } = await supabase
+    .from("membership_plans")
+    .insert({ tenant_id, ...plan, active: true })
+    .select()
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function updateMembershipPlan(id: string, plan: MembershipPlanInput) {
+  const { data, error } = await supabase
+    .from("membership_plans")
+    .update(plan)
+    .eq("id", id)
+    .select()
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteMembershipPlan(id: string) {
+  const { error } = await supabase
+    .from("membership_plans")
+    .update({ active: false })
+    .eq("id", id);
+  if (error) throw error;
+}
+
 export async function listMembershipPlans() {
   const { data, error } = await supabase
     .from("membership_plans")
