@@ -2300,7 +2300,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               initialView={detailsInitialView}
               rateCards={rateCards}
               graceMinutes={cafeProfile.gracePeriodMinutes}
-              taxRate={Number(cafeProfile.taxRate) || 0}
+              taxRate={cafeProfile.taxEnabled ? Number(cafeProfile.taxRate) || 0 : 0}
               taxLabel={cafeProfile.taxLabel}
               sessionId={sessionIds.current[selected.id] ?? selected.id}
               now={now}
@@ -6007,20 +6007,25 @@ function SessionDetails({
                   </span>
                   <span className="tabular-nums">−₹{discountValue}</span>
                 </div>
-                <div className="flex justify-between border-t border-border/60 pt-1.5">
-                  <span className="text-muted-foreground">Taxable amount</span>
-                  <span className="tabular-nums">₹{netAmount.toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">
-                    {taxLabel || "Tax"} ({effectiveTaxRate}%)
-                  </span>
-                  <span className="tabular-nums">+₹{taxAmount.toFixed(2)}</span>
-                </div>
+                {effectiveTaxRate > 0 && (
+                  <>
+                    <div className="flex justify-between border-t border-border/60 pt-1.5">
+                      <span className="text-muted-foreground">Taxable amount</span>
+                      <span className="tabular-nums">₹{netAmount.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">
+                        {taxLabel || "Tax"} ({effectiveTaxRate}%)
+                      </span>
+                      <span className="tabular-nums">+₹{taxAmount.toFixed(2)}</span>
+                    </div>
+                  </>
+                )}
               </div>
               <div className="mt-3 border-t border-border pt-3">
                 <div className="text-xs uppercase tracking-wider text-muted-foreground">
-                  Collect via {method} · incl. {taxLabel || "tax"}
+                  Collect via {method}
+                  {effectiveTaxRate > 0 ? ` · incl. ${taxLabel || "tax"}` : ""}
                 </div>
                 {method === "Split" ? (
                   <div className="mt-1 space-y-1 text-sm">
@@ -7998,7 +8003,7 @@ function buildLocalInvoice(
   const subtotal = lines.reduce((sum, l) => sum + l.amount, 0);
   const total = Math.max(0, amount);
   const discount = Math.max(0, subtotal - total);
-  const rate = Number(profile.taxRate) || 0;
+  const rate = profile.taxEnabled ? Number(profile.taxRate) || 0 : 0;
   const tax = rate > 0 ? total - total / (1 + rate / 100) : 0;
   return {
     id: `local-${now}`,
@@ -8112,10 +8117,12 @@ function InvoiceReceipt({
               <span className="font-mono tabular-nums">-{money(invoice.discount)}</span>
             </div>
           )}
-          <div className="flex justify-between">
-            <span className="text-neutral-600">{invoice.tax_label}</span>
-            <span className="font-mono tabular-nums">{money(invoice.tax)}</span>
-          </div>
+          {invoice.tax > 0 && (
+            <div className="flex justify-between">
+              <span className="text-neutral-600">{invoice.tax_label}</span>
+              <span className="font-mono tabular-nums">{money(invoice.tax)}</span>
+            </div>
+          )}
         </div>
 
         <div className="my-3 border-t border-dashed border-neutral-300" />

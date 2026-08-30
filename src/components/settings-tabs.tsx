@@ -132,6 +132,8 @@ export interface CafeProfile {
   city: string;
   businessType: string;
   currency: string;
+  /** Whether tax is charged on bills at all — off for composite-scheme or tax-exempt businesses. */
+  taxEnabled: boolean;
   taxRate: number;
   taxLabel: string;
   /** Extra minutes after a billing block before the next block is charged. */
@@ -163,6 +165,7 @@ export const DEFAULT_CAFE_PROFILE: CafeProfile = {
   city: "",
   businessType: "gaming",
   currency: "₹",
+  taxEnabled: true,
   taxRate: 18,
   taxLabel: "GST",
   gracePeriodMinutes: 3,
@@ -1462,6 +1465,21 @@ export function BusinessProfileTab({
       </Section>
 
       <Section title="Tax & Currency">
+        <div className="mb-4 flex items-center justify-between gap-4 rounded-lg border border-border bg-muted/30 p-3">
+          <div>
+            <div className="flex items-center gap-1.5 text-sm font-medium">
+              Charge tax on bills
+            </div>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Turn off if you don't charge tax — e.g. under the composition scheme, or tax-exempt.
+              No tax line will appear on bills or invoices. Your rate below is kept for whenever you turn it back on.
+            </p>
+          </div>
+          <Switch
+            checked={profile.taxEnabled}
+            onCheckedChange={(v) => set("taxEnabled", v)}
+          />
+        </div>
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="space-y-1.5">
             <FieldLabel htmlFor="bp-cur" tip={"Symbol prefixed to every price across the dashboard and invoices."}>Currency symbol</FieldLabel>
@@ -1472,12 +1490,13 @@ export function BusinessProfileTab({
             />
           </div>
           <div className="space-y-1.5">
-            <FieldLabel htmlFor="bp-tax" tip={"Percentage added on top of the bill at payment time and shown as a tax line on invoices."}>Tax rate (%)</FieldLabel>
+            <FieldLabel htmlFor="bp-tax" tip={"Percentage added on top of the bill at payment time and shown as a tax line on invoices. Different businesses (restaurants, salons, etc.) can each set their own bracket."}>Tax rate (%)</FieldLabel>
             <Input
               id="bp-tax"
               type="number"
               min={0}
               max={100}
+              disabled={!profile.taxEnabled}
               value={profile.taxRate}
               onChange={(e) => set("taxRate", Number(e.target.value))}
             />
@@ -1487,6 +1506,7 @@ export function BusinessProfileTab({
             <Input
               id="bp-taxlabel"
               value={profile.taxLabel}
+              disabled={!profile.taxEnabled}
               onChange={(e) => set("taxLabel", e.target.value)}
               placeholder="GST"
             />
