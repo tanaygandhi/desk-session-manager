@@ -164,6 +164,12 @@ import {
   AnalyticsPermissionError,
   type AnalyticsData,
 } from "@/features/analytics/api";
+import {
+  fetchStaffData,
+  StaffPermissionError,
+  type StaffData,
+  type PinStatus,
+} from "@/features/staff/api";
 import { provisionTenant } from "@/features/onboarding/provision";
 import {
   EmptyStationsState,
