@@ -4443,17 +4443,26 @@ function TopCustomersCard({ rows }: { rows: TopCustomer[] }) {
             </tr>
           </thead>
           <tbody>
-            {rows.map((r, i) => (
-              <tr key={r.name} className="border-t border-border">
-                <td className="py-2.5 text-muted-foreground tabular-nums">{i + 1}</td>
-                <td className="py-2.5 font-medium">{r.name}</td>
-                <td className="py-2.5 text-right tabular-nums">{r.sessions}</td>
-                <td className="py-2.5 text-right font-medium tabular-nums">
-                  ₹{r.spent.toLocaleString("en-IN")}
+            {rows.length === 0 ? (
+              <tr className="border-t border-border">
+                <td colSpan={4} className="py-8 text-center text-muted-foreground">
+                  No customer activity in this period.
                 </td>
               </tr>
-            ))}
+            ) : (
+              rows.map((r, i) => (
+                <tr key={`${r.name}-${i}`} className="border-t border-border">
+                  <td className="py-2.5 text-muted-foreground tabular-nums">{i + 1}</td>
+                  <td className="py-2.5 font-medium">{r.name}</td>
+                  <td className="py-2.5 text-right tabular-nums">{r.sessions}</td>
+                  <td className="py-2.5 text-right font-medium tabular-nums">
+                    ₹{r.spent.toLocaleString("en-IN")}
+                  </td>
+                </tr>
+              ))
+            )}
           </tbody>
+
         </table>
       </CardContent>
     </Card>
