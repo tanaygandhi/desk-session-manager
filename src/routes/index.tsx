@@ -3738,69 +3738,12 @@ function heatColor(pct: number) {
 
 type TopCustomer = { name: string; sessions: number; spent: number };
 
-const TOP_CUSTOMERS: Record<RangeKey, TopCustomer[]> = {
-  "1d": [
-    { name: "Rahul S.", sessions: 3, spent: 1800 },
-    { name: "Priya M.", sessions: 2, spent: 1400 },
-    { name: "Arjun K.", sessions: 2, spent: 1200 },
-    { name: "Sneha R.", sessions: 1, spent: 900 },
-    { name: "Vikram P.", sessions: 1, spent: 650 },
-  ],
-  "7d": [
-    { name: "Rahul S.", sessions: 12, spent: 8400 },
-    { name: "Priya M.", sessions: 9, spent: 6300 },
-    { name: "Arjun K.", sessions: 8, spent: 5600 },
-    { name: "Sneha R.", sessions: 7, spent: 4900 },
-    { name: "Vikram P.", sessions: 6, spent: 4200 },
-  ],
-  "30d": [
-    { name: "Rahul S.", sessions: 41, spent: 28700 },
-    { name: "Priya M.", sessions: 36, spent: 25200 },
-    { name: "Arjun K.", sessions: 30, spent: 21000 },
-    { name: "Sneha R.", sessions: 27, spent: 18900 },
-    { name: "Vikram P.", sessions: 22, spent: 15400 },
-  ],
-  "90d": [
-    { name: "Rahul S.", sessions: 118, spent: 82600 },
-    { name: "Priya M.", sessions: 104, spent: 72800 },
-    { name: "Arjun K.", sessions: 91, spent: 63700 },
-    { name: "Sneha R.", sessions: 84, spent: 58800 },
-    { name: "Vikram P.", sessions: 73, spent: 51100 },
-  ],
-};
-
 /* ---------- Payment methods ---------- */
 
 type PaySlice = { name: string; pct: number; amount: number; color: string };
 
-const PAY_COLORS = ["#3b82f6", "#6366f1", "#818cf8", "#c7d2fe"];
+const PAY_COLORS = ["#3b82f6", "#6366f1", "#818cf8", "#c7d2fe", "#a5b4fc"];
 
-const PAYMENTS: Record<RangeKey, PaySlice[]> = (() => {
-  const mk = (total: number): PaySlice[] =>
-    [
-      { name: "Cash", pct: 45 },
-      { name: "UPI", pct: 38 },
-      { name: "Card", pct: 12 },
-      { name: "Free", pct: 5 },
-    ].map((s, i) => ({
-      ...s,
-      amount: Math.round((total * s.pct) / 100),
-      color: PAY_COLORS[i],
-    }));
-  return { "1d": mk(12480), "7d": mk(47250), "30d": mk(324650), "90d": mk(986200) };
-})();
-
-/* ---------- Peak hours ---------- */
-
-const PEAK_HOURS: Record<RangeKey, { hour: string; sessions: number }[]> = (() => {
-  const base = [2, 3, 3, 4, 4, 5, 6, 8, 10, 9, 7, 6, 4, 3];
-  const build = (f: number) =>
-    HEAT_HOURS.map((h, i) => ({
-      hour: hourLabel(h),
-      sessions: Math.max(1, Math.round(base[i] * f * 10) / 10),
-    }));
-  return { "1d": build(0.7), "7d": build(1), "30d": build(1.15), "90d": build(1.05) };
-})();
 
 function AnalyticsView() {
   const [range, setRange] = useState<RangeKey>("7d");
