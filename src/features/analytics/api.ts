@@ -60,6 +60,13 @@ function hourLabel(h: number) {
   return `${base}${suffix}`;
 }
 
+/** "10AM" / "11PM" — matches the heatmap axis labels in the dashboard. */
+function hourLabel12(h: number) {
+  const suffix = h >= 12 ? "PM" : "AM";
+  const base = h % 12 === 0 ? 12 : h % 12;
+  return `${base}${suffix}`;
+}
+
 function pctChange(current: number, prior: number): number | null {
   if (!Number.isFinite(prior) || prior === 0) return null;
   return ((current - prior) / prior) * 100;
