@@ -3990,16 +3990,28 @@ function AnalyticsView() {
         </>
       )}
 
+      {denied ? null : loading ? (
+        <>
+          <div className="h-72 animate-pulse rounded-xl bg-muted" />
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div className="h-64 animate-pulse rounded-xl bg-muted" />
+            <div className="h-64 animate-pulse rounded-xl bg-muted" />
+          </div>
+          <div className="h-72 animate-pulse rounded-xl bg-muted" />
+        </>
+      ) : (
+        <>
+          <UtilizationHeatmap data={heatmap} />
 
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <TopCustomersCard rows={topCustomers} />
+            <PaymentMethodsCard slices={paySlices} />
+          </div>
 
-      <UtilizationHeatmap data={HEATMAP[range]} />
+          <PeakHoursCard data={peakHours} range={range} />
+        </>
+      )}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <TopCustomersCard rows={TOP_CUSTOMERS[range]} />
-        <PaymentMethodsCard slices={PAYMENTS[range]} />
-      </div>
-
-      <PeakHoursCard data={PEAK_HOURS[range]} />
     </div>
   );
 }
