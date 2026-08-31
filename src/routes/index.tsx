@@ -3719,23 +3719,8 @@ function hourLabel(h: number) {
   return `${base}${suffix}`;
 }
 
-// weekday peak 4–8PM, weekend peak 12–9PM
-const HEATMAP: Record<RangeKey, number[][]> = (() => {
-  const build = (scale: number) =>
-    HEAT_DAYS.map((day, di) => {
-      const weekend = di >= 5;
-      return HEAT_HOURS.map((h) => {
-        let v: number;
-        if (weekend) {
-          v = h >= 12 && h <= 21 ? 72 + ((h * 7 + di * 11) % 26) : 26 + ((h * 5 + di * 3) % 18);
-        } else {
-          v = h >= 16 && h <= 20 ? 68 + ((h * 5 + di * 9) % 30) : 18 + ((h * 3 + di * 7) % 30);
-        }
-        return Math.max(0, Math.min(100, Math.round(v * scale)));
-      });
-    });
-  return { "1d": build(0.82), "7d": build(1), "30d": build(0.93), "90d": build(0.88) };
-})();
+const EMPTY_HEATMAP: number[][] = HEAT_DAYS.map(() => HEAT_HOURS.map(() => 0));
+
 
 function heatColor(pct: number) {
   // gray-100 -> blue-300 -> indigo-600
