@@ -161,8 +161,10 @@ import { runWelcomeSequence, shouldShowWelcome } from "@/features/welcome/welcom
 import { BookingsView } from "@/features/bookings/bookings-view";
 import {
   fetchAnalytics,
+  fetchAnalyticsExtras,
   AnalyticsPermissionError,
   type AnalyticsData,
+  type AnalyticsExtras,
 } from "@/features/analytics/api";
 import {
   fetchStaffData,
@@ -3719,23 +3721,8 @@ function hourLabel(h: number) {
   return `${base}${suffix}`;
 }
 
-// weekday peak 4–8PM, weekend peak 12–9PM
-const HEATMAP: Record<RangeKey, number[][]> = (() => {
-  const build = (scale: number) =>
-    HEAT_DAYS.map((day, di) => {
-      const weekend = di >= 5;
-      return HEAT_HOURS.map((h) => {
-        let v: number;
-        if (weekend) {
-          v = h >= 12 && h <= 21 ? 72 + ((h * 7 + di * 11) % 26) : 26 + ((h * 5 + di * 3) % 18);
-        } else {
-          v = h >= 16 && h <= 20 ? 68 + ((h * 5 + di * 9) % 30) : 18 + ((h * 3 + di * 7) % 30);
-        }
-        return Math.max(0, Math.min(100, Math.round(v * scale)));
-      });
-    });
-  return { "1d": build(0.82), "7d": build(1), "30d": build(0.93), "90d": build(0.88) };
-})();
+const EMPTY_HEATMAP: number[][] = HEAT_DAYS.map(() => HEAT_HOURS.map(() => 0));
+
 
 function heatColor(pct: number) {
   // gray-100 -> blue-300 -> indigo-600
@@ -3753,73 +3740,17 @@ function heatColor(pct: number) {
 
 type TopCustomer = { name: string; sessions: number; spent: number };
 
-const TOP_CUSTOMERS: Record<RangeKey, TopCustomer[]> = {
-  "1d": [
-    { name: "Rahul S.", sessions: 3, spent: 1800 },
-    { name: "Priya M.", sessions: 2, spent: 1400 },
-    { name: "Arjun K.", sessions: 2, spent: 1200 },
-    { name: "Sneha R.", sessions: 1, spent: 900 },
-    { name: "Vikram P.", sessions: 1, spent: 650 },
-  ],
-  "7d": [
-    { name: "Rahul S.", sessions: 12, spent: 8400 },
-    { name: "Priya M.", sessions: 9, spent: 6300 },
-    { name: "Arjun K.", sessions: 8, spent: 5600 },
-    { name: "Sneha R.", sessions: 7, spent: 4900 },
-    { name: "Vikram P.", sessions: 6, spent: 4200 },
-  ],
-  "30d": [
-    { name: "Rahul S.", sessions: 41, spent: 28700 },
-    { name: "Priya M.", sessions: 36, spent: 25200 },
-    { name: "Arjun K.", sessions: 30, spent: 21000 },
-    { name: "Sneha R.", sessions: 27, spent: 18900 },
-    { name: "Vikram P.", sessions: 22, spent: 15400 },
-  ],
-  "90d": [
-    { name: "Rahul S.", sessions: 118, spent: 82600 },
-    { name: "Priya M.", sessions: 104, spent: 72800 },
-    { name: "Arjun K.", sessions: 91, spent: 63700 },
-    { name: "Sneha R.", sessions: 84, spent: 58800 },
-    { name: "Vikram P.", sessions: 73, spent: 51100 },
-  ],
-};
-
 /* ---------- Payment methods ---------- */
 
 type PaySlice = { name: string; pct: number; amount: number; color: string };
 
-const PAY_COLORS = ["#3b82f6", "#6366f1", "#818cf8", "#c7d2fe"];
+const PAY_COLORS = ["#3b82f6", "#6366f1", "#818cf8", "#c7d2fe", "#a5b4fc"];
 
-const PAYMENTS: Record<RangeKey, PaySlice[]> = (() => {
-  const mk = (total: number): PaySlice[] =>
-    [
-      { name: "Cash", pct: 45 },
-      { name: "UPI", pct: 38 },
-      { name: "Card", pct: 12 },
-      { name: "Free", pct: 5 },
-    ].map((s, i) => ({
-      ...s,
-      amount: Math.round((total * s.pct) / 100),
-      color: PAY_COLORS[i],
-    }));
-  return { "1d": mk(12480), "7d": mk(47250), "30d": mk(324650), "90d": mk(986200) };
-})();
-
-/* ---------- Peak hours ---------- */
-
-const PEAK_HOURS: Record<RangeKey, { hour: string; sessions: number }[]> = (() => {
-  const base = [2, 3, 3, 4, 4, 5, 6, 8, 10, 9, 7, 6, 4, 3];
-  const build = (f: number) =>
-    HEAT_HOURS.map((h, i) => ({
-      hour: hourLabel(h),
-      sessions: Math.max(1, Math.round(base[i] * f * 10) / 10),
-    }));
-  return { "1d": build(0.7), "7d": build(1), "30d": build(1.15), "90d": build(1.05) };
-})();
 
 function AnalyticsView() {
   const [range, setRange] = useState<RangeKey>("7d");
   const [data, setData] = useState<AnalyticsData | null>(null);
+  const [extras, setExtras] = useState<AnalyticsExtras | null>(null);
   const [loading, setLoading] = useState(true);
   const [denied, setDenied] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -3830,14 +3761,16 @@ function AnalyticsView() {
     setLoading(true);
     setDenied(false);
     setLoadError(null);
-    fetchAnalytics(range)
-      .then((res) => {
+    Promise.all([fetchAnalytics(range), fetchAnalyticsExtras(range)])
+      .then(([res, ext]) => {
         if (!active) return;
         setData(res);
+        setExtras(ext);
       })
       .catch((err: unknown) => {
         if (!active) return;
         setData(null);
+        setExtras(null);
         if (err instanceof AnalyticsPermissionError) setDenied(true);
         else setLoadError((err as Error)?.message ?? "Could not load analytics");
       })
@@ -3852,6 +3785,14 @@ function AnalyticsView() {
   const stats = data?.stats ?? [];
   const trend = data?.trend ?? [];
   const deviceMix = data?.deviceMix ?? [];
+  const heatmap = extras?.hasHeatmap ? extras.heatmap : EMPTY_HEATMAP;
+  const topCustomers = extras?.topCustomers ?? [];
+  const paySlices: PaySlice[] = (extras?.payments ?? []).map((s, i) => ({
+    ...s,
+    color: PAY_COLORS[i % PAY_COLORS.length],
+  }));
+  const peakHours = extras?.hasPeakHours ? extras.peakHours : [];
+
   const trendTitle =
     range === "1d" ? "Revenue — Today (hourly)"
     : range === "7d" ? "Revenue — Last 7 Days"
@@ -4051,16 +3992,28 @@ function AnalyticsView() {
         </>
       )}
 
+      {denied ? null : loading ? (
+        <>
+          <div className="h-72 animate-pulse rounded-xl bg-muted" />
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div className="h-64 animate-pulse rounded-xl bg-muted" />
+            <div className="h-64 animate-pulse rounded-xl bg-muted" />
+          </div>
+          <div className="h-72 animate-pulse rounded-xl bg-muted" />
+        </>
+      ) : (
+        <>
+          <UtilizationHeatmap data={heatmap} />
 
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <TopCustomersCard rows={topCustomers} />
+            <PaymentMethodsCard slices={paySlices} />
+          </div>
 
-      <UtilizationHeatmap data={HEATMAP[range]} />
+          <PeakHoursCard data={peakHours} range={range} />
+        </>
+      )}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <TopCustomersCard rows={TOP_CUSTOMERS[range]} />
-        <PaymentMethodsCard slices={PAYMENTS[range]} />
-      </div>
-
-      <PeakHoursCard data={PEAK_HOURS[range]} />
     </div>
   );
 }
@@ -4490,17 +4443,26 @@ function TopCustomersCard({ rows }: { rows: TopCustomer[] }) {
             </tr>
           </thead>
           <tbody>
-            {rows.map((r, i) => (
-              <tr key={r.name} className="border-t border-border">
-                <td className="py-2.5 text-muted-foreground tabular-nums">{i + 1}</td>
-                <td className="py-2.5 font-medium">{r.name}</td>
-                <td className="py-2.5 text-right tabular-nums">{r.sessions}</td>
-                <td className="py-2.5 text-right font-medium tabular-nums">
-                  ₹{r.spent.toLocaleString("en-IN")}
+            {rows.length === 0 ? (
+              <tr className="border-t border-border">
+                <td colSpan={4} className="py-8 text-center text-muted-foreground">
+                  No customer activity in this period.
                 </td>
               </tr>
-            ))}
+            ) : (
+              rows.map((r, i) => (
+                <tr key={`${r.name}-${i}`} className="border-t border-border">
+                  <td className="py-2.5 text-muted-foreground tabular-nums">{i + 1}</td>
+                  <td className="py-2.5 font-medium">{r.name}</td>
+                  <td className="py-2.5 text-right tabular-nums">{r.sessions}</td>
+                  <td className="py-2.5 text-right font-medium tabular-nums">
+                    ₹{r.spent.toLocaleString("en-IN")}
+                  </td>
+                </tr>
+              ))
+            )}
           </tbody>
+
         </table>
       </CardContent>
     </Card>
@@ -4508,6 +4470,21 @@ function TopCustomersCard({ rows }: { rows: TopCustomer[] }) {
 }
 
 function PaymentMethodsCard({ slices }: { slices: PaySlice[] }) {
+  if (slices.length === 0 || slices.every((s) => s.amount === 0)) {
+    return (
+      <Card>
+        <CardContent className="p-6">
+          <div className="mb-4">
+            <h2 className="text-base font-semibold">Payment Methods</h2>
+            <p className="text-xs text-muted-foreground">Share of collected revenue</p>
+          </div>
+          <p className="py-16 text-center text-sm text-muted-foreground">
+            No payments collected in this period.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
   return (
     <Card>
       <CardContent className="p-6">
@@ -4515,6 +4492,7 @@ function PaymentMethodsCard({ slices }: { slices: PaySlice[] }) {
           <h2 className="text-base font-semibold">Payment Methods</h2>
           <p className="text-xs text-muted-foreground">Share of collected revenue</p>
         </div>
+
         <div className="h-56 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <PieChart>
@@ -4566,7 +4544,28 @@ function PaymentMethodsCard({ slices }: { slices: PaySlice[] }) {
   );
 }
 
-function PeakHoursCard({ data }: { data: { hour: string; sessions: number }[] }) {
+function PeakHoursCard({
+  data,
+  range,
+}: {
+  data: { hour: string; sessions: number }[];
+  range: RangeKey;
+}) {
+  if (data.length === 0) {
+    return (
+      <Card>
+        <CardContent className="p-6">
+          <div className="mb-4">
+            <h2 className="text-base font-semibold">Peak Hours — Average Sessions per Hour</h2>
+            <p className="text-xs text-muted-foreground">10AM – 11PM</p>
+          </div>
+          <p className="py-10 text-center text-sm text-muted-foreground">
+            No hourly activity recorded for {RANGE_LABEL[range]}.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
   return (
     <Card>
       <CardContent className="p-6">
@@ -4574,6 +4573,7 @@ function PeakHoursCard({ data }: { data: { hour: string; sessions: number }[] })
           <h2 className="text-base font-semibold">Peak Hours — Average Sessions per Hour</h2>
           <p className="text-xs text-muted-foreground">10AM – 11PM</p>
         </div>
+
         <div className="h-64 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={data} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>

@@ -60,6 +60,13 @@ function hourLabel(h: number) {
   return `${base}${suffix}`;
 }
 
+/** "10AM" / "11PM" — matches the heatmap axis labels in the dashboard. */
+function hourLabel12(h: number) {
+  const suffix = h >= 12 ? "PM" : "AM";
+  const base = h % 12 === 0 ? 12 : h % 12;
+  return `${base}${suffix}`;
+}
+
 function pctChange(current: number, prior: number): number | null {
   if (!Number.isFinite(prior) || prior === 0) return null;
   return ((current - prior) / prior) * 100;
@@ -266,6 +273,193 @@ export async function fetchAnalytics(range: AnalyticsRange): Promise<AnalyticsDa
       trend.every((t) => t.revenue === 0);
 
     return { stats: buildStats(cur, prior), trend, deviceMix, isEmpty };
+  } catch (err) {
+    if (err instanceof AnalyticsPermissionError) throw err;
+    if (isPermissionError(err)) throw new AnalyticsPermissionError();
+    throw err;
+  }
+}
+
+/* ------------------------------------------------------------------ extras
+ * Heatmap, top customers, payment methods and peak hours. Same tenant-scoped
+ * pattern as fetchAnalytics above.
+ */
+
+export const HEATMAP_HOURS = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
+
+export interface TopCustomerRow {
+  name: string;
+  sessions: number;
+  spent: number;
+}
+
+export interface PaymentSliceRow {
+  name: string;
+  amount: number;
+  pct: number;
+}
+
+export interface AnalyticsExtras {
+  /** 7 (Mon-Sun) x 14 (10AM-11PM) matrix of occupancy percentages, 0-100. */
+  heatmap: number[][];
+  hasHeatmap: boolean;
+  topCustomers: TopCustomerRow[];
+  payments: PaymentSliceRow[];
+  peakHours: { hour: string; sessions: number }[];
+  hasPeakHours: boolean;
+}
+
+function rangeDays(range: AnalyticsRange) {
+  return range === "1d" ? 1 : range === "7d" ? 7 : range === "30d" ? 30 : 90;
+}
+
+/** Postgres EXTRACT(dow): 0 = Sunday. HEAT_DAYS is Mon-first. */
+function dowToRowIndex(dow: number) {
+  const d = ((Math.trunc(dow) % 7) + 7) % 7;
+  return d === 0 ? 6 : d - 1;
+}
+
+const PAYMENT_LABELS: Record<string, string> = {
+  cash: "Cash",
+  upi: "UPI",
+  card: "Card",
+  free: "Free",
+  other: "Other",
+};
+
+export async function fetchAnalyticsExtras(range: AnalyticsRange): Promise<AnalyticsExtras> {
+  try {
+    const tenantId = await getTenantId();
+    const today = new Date();
+    const days = rangeDays(range);
+    const startDate = addDays(today, -(days - 1));
+    const startOfStart = new Date(
+      startDate.getFullYear(),
+      startDate.getMonth(),
+      startDate.getDate(),
+    );
+    const endExclusive = addDays(
+      new Date(today.getFullYear(), today.getMonth(), today.getDate()),
+      1,
+    );
+
+    // ---- hourly rows drive both the heatmap and peak hours
+    const { data: hourlyRaw, error: hourlyErr } = await supabase
+      .from("hourly_metrics")
+      .select("metric_hour, day_of_week, hour_of_day, session_count, occupied_minutes, available_minutes")
+      .eq("tenant_id", tenantId)
+      .gte("metric_hour", startOfStart.toISOString())
+      .lt("metric_hour", endExclusive.toISOString())
+      .gte("hour_of_day", 10)
+      .lte("hour_of_day", 23);
+    if (hourlyErr) throw hourlyErr;
+
+    const hourly = (hourlyRaw ?? []) as Row[];
+
+    const heatSum: number[][] = Array.from({ length: 7 }, () =>
+      Array.from({ length: HEATMAP_HOURS.length }, () => 0),
+    );
+    const heatCount: number[][] = Array.from({ length: 7 }, () =>
+      Array.from({ length: HEATMAP_HOURS.length }, () => 0),
+    );
+    const peakSum = new Map<number, number>();
+    const peakCount = new Map<number, number>();
+
+    for (const r of hourly) {
+      const when = r['metric_hour'] ? new Date(String(r['metric_hour'])) : null;
+      const hour = r['hour_of_day'] != null ? Number(r['hour_of_day']) : when ? when.getHours() : NaN;
+      const hi = HEATMAP_HOURS.indexOf(hour);
+      if (hi === -1) continue;
+
+      const dow =
+        r['day_of_week'] != null ? Number(r['day_of_week']) : when ? when.getDay() : null;
+      if (dow != null && Number.isFinite(dow)) {
+        const di = dowToRowIndex(dow);
+        const available = num(r['available_minutes']);
+        const occupancy = available > 0 ? (num(r['occupied_minutes']) / available) * 100 : 0;
+        heatSum[di][hi] += Math.max(0, Math.min(100, occupancy));
+        heatCount[di][hi] += 1;
+      }
+
+      peakSum.set(hour, (peakSum.get(hour) ?? 0) + num(r['session_count']));
+      peakCount.set(hour, (peakCount.get(hour) ?? 0) + 1);
+    }
+
+    const heatmap = heatSum.map((row, di) =>
+      row.map((sum, hi) => (heatCount[di][hi] > 0 ? Math.round(sum / heatCount[di][hi]) : 0)),
+    );
+    const hasHeatmap = heatCount.some((row) => row.some((c) => c > 0));
+
+    const peakHours = HEATMAP_HOURS.map((h) => {
+      const c = peakCount.get(h) ?? 0;
+      const avg = c > 0 ? (peakSum.get(h) ?? 0) / c : 0;
+      return { hour: hourLabel12(h), sessions: Math.round(avg * 10) / 10 };
+    });
+    const hasPeakHours = peakHours.some((p) => p.sessions > 0);
+
+    // ---- completed sessions drive top customers + payment mix
+    const { data: sessionRaw, error: sessionErr } = await supabase
+      .from("sessions")
+      .select("customer_id, total_charged, payment_method")
+      .eq("tenant_id", tenantId)
+      .eq("status", "completed")
+      .gte("ended_at", startOfStart.toISOString())
+      .lt("ended_at", endExclusive.toISOString());
+    if (sessionErr) throw sessionErr;
+
+    const sessionRows = (sessionRaw ?? []) as Row[];
+
+    const byCustomer = new Map<string, { sessions: number; spent: number }>();
+    const byMethod = new Map<string, number>();
+
+    for (const r of sessionRows) {
+      const cid = r['customer_id'] ? String(r['customer_id']) : null;
+      const charged = num(r['total_charged']);
+      if (cid) {
+        const prev = byCustomer.get(cid) ?? { sessions: 0, spent: 0 };
+        byCustomer.set(cid, { sessions: prev.sessions + 1, spent: prev.spent + charged });
+      }
+      const method = String(r['payment_method'] ?? "other").toLowerCase();
+      byMethod.set(method, (byMethod.get(method) ?? 0) + charged);
+    }
+
+    const topIds = Array.from(byCustomer.entries())
+      .sort((a, b) => b[1].spent - a[1].spent)
+      .slice(0, 5);
+
+    const names = new Map<string, string>();
+    if (topIds.length > 0) {
+      const { data: custRaw, error: custErr } = await supabase
+        .from("customers")
+        .select("id, customer_name_enc")
+        .in("id", topIds.map(([id]) => id));
+      if (custErr) throw custErr;
+      for (const c of (custRaw ?? []) as Row[]) {
+        const name = String(c['customer_name_enc'] ?? "").trim();
+        if (name) names.set(String(c['id']), name);
+      }
+    }
+
+    const topCustomers: TopCustomerRow[] = topIds.map(([id, agg]) => ({
+      name: names.get(id) ?? "Customer",
+      sessions: agg.sessions,
+      spent: Math.round(agg.spent),
+    }));
+
+    const totalCollected = Array.from(byMethod.values()).reduce((s, v) => s + v, 0);
+    const order = ["cash", "upi", "card", "free", "other"];
+    const payments: PaymentSliceRow[] = order
+      .filter((m) => (m === "other" ? (byMethod.get(m) ?? 0) > 0 : byMethod.has(m)))
+      .map((m) => {
+        const amount = Math.round(byMethod.get(m) ?? 0);
+        return {
+          name: PAYMENT_LABELS[m] ?? m,
+          amount,
+          pct: totalCollected > 0 ? Math.round((amount / totalCollected) * 100) : 0,
+        };
+      });
+
+    return { heatmap, hasHeatmap, topCustomers, payments, peakHours, hasPeakHours };
   } catch (err) {
     if (err instanceof AnalyticsPermissionError) throw err;
     if (isPermissionError(err)) throw new AnalyticsPermissionError();
