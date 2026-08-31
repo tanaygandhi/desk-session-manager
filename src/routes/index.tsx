@@ -161,8 +161,10 @@ import { runWelcomeSequence, shouldShowWelcome } from "@/features/welcome/welcom
 import { BookingsView } from "@/features/bookings/bookings-view";
 import {
   fetchAnalytics,
+  fetchAnalyticsExtras,
   AnalyticsPermissionError,
   type AnalyticsData,
+  type AnalyticsExtras,
 } from "@/features/analytics/api";
 import {
   fetchStaffData,
