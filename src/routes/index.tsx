@@ -4470,6 +4470,21 @@ function TopCustomersCard({ rows }: { rows: TopCustomer[] }) {
 }
 
 function PaymentMethodsCard({ slices }: { slices: PaySlice[] }) {
+  if (slices.length === 0 || slices.every((s) => s.amount === 0)) {
+    return (
+      <Card>
+        <CardContent className="p-6">
+          <div className="mb-4">
+            <h2 className="text-base font-semibold">Payment Methods</h2>
+            <p className="text-xs text-muted-foreground">Share of collected revenue</p>
+          </div>
+          <p className="py-16 text-center text-sm text-muted-foreground">
+            No payments collected in this period.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
   return (
     <Card>
       <CardContent className="p-6">
@@ -4477,6 +4492,7 @@ function PaymentMethodsCard({ slices }: { slices: PaySlice[] }) {
           <h2 className="text-base font-semibold">Payment Methods</h2>
           <p className="text-xs text-muted-foreground">Share of collected revenue</p>
         </div>
+
         <div className="h-56 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <PieChart>
