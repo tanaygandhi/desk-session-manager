@@ -3748,6 +3748,7 @@ const PAY_COLORS = ["#3b82f6", "#6366f1", "#818cf8", "#c7d2fe", "#a5b4fc"];
 function AnalyticsView() {
   const [range, setRange] = useState<RangeKey>("7d");
   const [data, setData] = useState<AnalyticsData | null>(null);
+  const [extras, setExtras] = useState<AnalyticsExtras | null>(null);
   const [loading, setLoading] = useState(true);
   const [denied, setDenied] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -3758,14 +3759,16 @@ function AnalyticsView() {
     setLoading(true);
     setDenied(false);
     setLoadError(null);
-    fetchAnalytics(range)
-      .then((res) => {
+    Promise.all([fetchAnalytics(range), fetchAnalyticsExtras(range)])
+      .then(([res, ext]) => {
         if (!active) return;
         setData(res);
+        setExtras(ext);
       })
       .catch((err: unknown) => {
         if (!active) return;
         setData(null);
+        setExtras(null);
         if (err instanceof AnalyticsPermissionError) setDenied(true);
         else setLoadError((err as Error)?.message ?? "Could not load analytics");
       })
@@ -3780,6 +3783,14 @@ function AnalyticsView() {
   const stats = data?.stats ?? [];
   const trend = data?.trend ?? [];
   const deviceMix = data?.deviceMix ?? [];
+  const heatmap = extras?.hasHeatmap ? extras.heatmap : EMPTY_HEATMAP;
+  const topCustomers = extras?.topCustomers ?? [];
+  const paySlices: PaySlice[] = (extras?.payments ?? []).map((s, i) => ({
+    ...s,
+    color: PAY_COLORS[i % PAY_COLORS.length],
+  }));
+  const peakHours = extras?.hasPeakHours ? extras.peakHours : [];
+
   const trendTitle =
     range === "1d" ? "Revenue — Today (hourly)"
     : range === "7d" ? "Revenue — Last 7 Days"
