@@ -4519,7 +4519,28 @@ function PaymentMethodsCard({ slices }: { slices: PaySlice[] }) {
   );
 }
 
-function PeakHoursCard({ data }: { data: { hour: string; sessions: number }[] }) {
+function PeakHoursCard({
+  data,
+  range,
+}: {
+  data: { hour: string; sessions: number }[];
+  range: RangeKey;
+}) {
+  if (data.length === 0) {
+    return (
+      <Card>
+        <CardContent className="p-6">
+          <div className="mb-4">
+            <h2 className="text-base font-semibold">Peak Hours — Average Sessions per Hour</h2>
+            <p className="text-xs text-muted-foreground">10AM – 11PM</p>
+          </div>
+          <p className="py-10 text-center text-sm text-muted-foreground">
+            No hourly activity recorded for {RANGE_LABEL[range]}.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
   return (
     <Card>
       <CardContent className="p-6">
@@ -4527,6 +4548,7 @@ function PeakHoursCard({ data }: { data: { hour: string; sessions: number }[] })
           <h2 className="text-base font-semibold">Peak Hours — Average Sessions per Hour</h2>
           <p className="text-xs text-muted-foreground">10AM – 11PM</p>
         </div>
+
         <div className="h-64 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={data} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
