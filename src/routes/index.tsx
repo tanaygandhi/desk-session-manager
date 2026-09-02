@@ -223,6 +223,21 @@ import {
   deleteMembershipPlan,
 } from "@/services/membership";
 import * as settingsApi from "@/features/settings/api";
+import { fetchServiceCategories, fetchServices } from "@/features/settings/api";
+import {
+  addSessionService,
+  removeSessionService,
+  fetchSessionServices,
+} from "@/features/services/api";
+import { ServicePicker, SelectedServices } from "@/features/services/service-picker";
+import {
+  applicableServices,
+  servicesTotal,
+  type Service,
+  type ServiceCategory,
+  type SessionService,
+} from "@/features/services/types";
+
 import { initPostHog, track, identify, resetAnalytics } from "../lib/posthog";
 
 
@@ -1472,8 +1487,12 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     found?: CustomerRecord | null,
   ) => {
     // Snapshot the price we are about to persist so the optimistic UI matches the DB row.
+    const stationRow = stations.find((s) => s.id === stationId);
+    const stationBillingMode = stationRow?.billingMode ?? "time";
+    const isServiceMode = stationBillingMode === "service";
     const startRatePriceRaw = rateCards.find((r) => r.label === billingLabel)?.pricePerUnit;
     const startRatePrice =
+      !isServiceMode &&
       typeof startRatePriceRaw === "number" && Number.isFinite(startRatePriceRaw) && startRatePriceRaw > 0
         ? startRatePriceRaw
         : undefined;
@@ -1481,11 +1500,12 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     // Persist to Supabase (non-blocking); local state is the source of truth for the UI.
     startSession({
       station_id: stationId,
-      billing_mode: "time",
-      rate_label: billingLabel,
+      billing_mode: stationBillingMode,
+      rate_label: isServiceMode ? undefined : billingLabel,
       rate_price: startRatePrice,
       customer_name: customer,
     })
+
       .then((row: any) => {
         if (row?.id) sessionIds.current[stationId] = String(row.id);
         // Reconcile the optimistic price with what the DB actually stored.
@@ -4872,7 +4892,9 @@ function StartSessionForm({
   ) => void;
   plans?: MembershipPlan[];
 }) {
-  const isRig = station.type === "Racing Rig";
+  const isService = station.billingMode === "service";
+  const isRig = !isService && station.type === "Racing Rig";
+
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [billing, setBilling] = useState<BillingKey>("reg60");
@@ -4980,12 +5002,15 @@ function StartSessionForm({
     if (Object.keys(next).length > 0) return;
 
     let label: string;
-    if (isRig) {
+    if (isService) {
+      label = "Services";
+    } else if (isRig) {
       const slot = RIG_SLOTS.find((s) => s.key === rigSlot)!;
       label = `Rig ${slot.label}`;
     } else {
       label = BILLING_LABELS[billing];
     }
+
     onStart(station.id, name.trim(), phone.trim(), label, station.name, foundCustomer);
   };
 
@@ -5165,7 +5190,13 @@ function StartSessionForm({
         </div>
 
 
-        {isRig ? (
+        {isService ? (
+          <div className="rounded-lg border border-dashed border-border px-3 py-3 text-sm text-muted-foreground">
+            This station is billed by service. Start the session, then add services from
+            Session Details.
+          </div>
+        ) : isRig ? (
+
           <div className="space-y-2">
             <Label>Select Slot</Label>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -5408,22 +5439,97 @@ function SessionDetails({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId]);
 
+  /* ---------- service-based billing ---------- */
+  const serviceMode = station.billingMode === "service";
+  const [serviceCats, setServiceCats] = useState<ServiceCategory[]>([]);
+  const [serviceCatalog, setServiceCatalog] = useState<Service[]>([]);
+  const [sessionServices, setSessionServices] = useState<SessionService[]>([]);
+  const [servicesLoading, setServicesLoading] = useState(false);
+
+  useEffect(() => {
+    if (!serviceMode) return;
+    let active = true;
+    Promise.all([fetchServiceCategories(), fetchServices()])
+      .then(([cats, svcs]) => {
+        if (!active) return;
+        setServiceCats(cats);
+        setServiceCatalog(svcs);
+      })
+      .catch((err) => console.error("[Supabase] services catalog fetch failed:", err));
+    return () => {
+      active = false;
+    };
+  }, [serviceMode]);
+
+  const reloadSessionServices = useCallback(async () => {
+    if (!sessionId) return;
+    const rows = await fetchSessionServices(sessionId);
+    setSessionServices(
+      rows.map((r) => ({
+        id: String(r.id),
+        serviceId: String(r.service_id),
+        serviceName: r.service_name,
+        unitPrice: Number(r.unit_price ?? 0),
+        quantity: Number(r.quantity ?? 0),
+        lineTotal: Number(r.line_total ?? 0),
+        addedAt: r.added_at ?? new Date().toISOString(),
+      })),
+    );
+  }, [sessionId]);
+
+  useEffect(() => {
+    if (!serviceMode || !sessionId) return;
+    setServicesLoading(true);
+    void reloadSessionServices()
+      .catch((err) => console.error("[Supabase] session_services fetch failed:", err))
+      .finally(() => setServicesLoading(false));
+  }, [serviceMode, sessionId, reloadSessionServices]);
+
+  const handleAddService = (service: Service) => {
+    if (!sessionId) {
+      toast.error("Could not add this service to the session");
+      return;
+    }
+    void addSessionService(sessionId, service.id, 1)
+      .then(() => reloadSessionServices())
+      .then(() => toast.success(`${service.name} added`))
+      .catch((err: Error) => {
+        console.error("[Supabase] add_session_service failed:", err);
+        toast.error(err?.message || `Could not add ${service.name}`);
+      });
+  };
+
+  const handleRemoveService = (serviceId: string) => {
+    const line = sessionServices.find((l) => l.serviceId === serviceId);
+    if (!line) return;
+    void removeSessionService(line.id)
+      .then(() => reloadSessionServices())
+      .then(() => toast.success(`${line.serviceName} removed`))
+      .catch((err: Error) => {
+        console.error("[Supabase] remove_session_service failed:", err);
+        toast.error(err?.message || `Could not remove ${line.serviceName}`);
+      });
+  };
 
 
   const accent = typeAccent(station.type);
   const DeviceIcon = accent.icon;
-  const isRig = !!station.billing?.startsWith("Rig ");
+  const isServiceMode = station.billingMode === "service";
+  const isRig = !isServiceMode && !!station.billing?.startsWith("Rig ");
   const adjustedStart = station.startedAt ? effectiveStart(station, now) : undefined;
-  const sessionCharge = calcCharge(station.billing, adjustedStart, now, {
+  const timeCharge = calcCharge(station.billing, adjustedStart, now, {
     ratePrice: station.ratePrice,
     rateCards,
     graceMinutes,
   });
+  const serviceCharge = servicesTotal(sessionServices);
+  const sessionCharge = isServiceMode ? serviceCharge : timeCharge;
   const fnbCharge = sessionFnbTotal(station);
   const pausedMinutes = station.pausedAt
     ? Math.max(0, Math.round((now - station.pausedAt.getTime()) / 60000))
     : 0;
   const total = sessionCharge + fnbCharge;
+
 
   const discountPercent =
     discountMode === "percent" ? Math.max(0, Math.min(100, Number(discount) || 0)) : 0;
@@ -5608,7 +5714,29 @@ function SessionDetails({
             </div>
           </div>
 
+          {serviceMode && (
+            <div className="border-t border-border pt-4">
+              <div className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                Services
+              </div>
+              {servicesLoading ? (
+                <div className="h-24 animate-pulse rounded-lg bg-muted" />
+              ) : (
+                <div className="space-y-3">
+                  <SelectedServices items={sessionServices} onRemove={handleRemoveService} />
+                  <ServicePicker
+                    categories={serviceCats}
+                    services={applicableServices(serviceCatalog, station.type)}
+                    deviceType={station.type}
+                    onAdd={handleAddService}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="border-t border-border pt-4">
+
             <div className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
               F&B Add-ons
             </div>
