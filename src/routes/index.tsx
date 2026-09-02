@@ -4987,12 +4987,15 @@ function StartSessionForm({
     if (Object.keys(next).length > 0) return;
 
     let label: string;
-    if (isRig) {
+    if (isService) {
+      label = "Services";
+    } else if (isRig) {
       const slot = RIG_SLOTS.find((s) => s.key === rigSlot)!;
       label = `Rig ${slot.label}`;
     } else {
       label = BILLING_LABELS[billing];
     }
+
     onStart(station.id, name.trim(), phone.trim(), label, station.name, foundCustomer);
   };
 
