@@ -5170,7 +5170,13 @@ function StartSessionForm({
         </div>
 
 
-        {isRig ? (
+        {isService ? (
+          <div className="rounded-lg border border-dashed border-border px-3 py-3 text-sm text-muted-foreground">
+            This station is billed by service. Start the session, then add services from
+            Session Details.
+          </div>
+        ) : isRig ? (
+
           <div className="space-y-2">
             <Label>Select Slot</Label>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
