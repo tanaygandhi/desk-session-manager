@@ -5428,18 +5428,22 @@ function SessionDetails({
 
   const accent = typeAccent(station.type);
   const DeviceIcon = accent.icon;
-  const isRig = !!station.billing?.startsWith("Rig ");
+  const isServiceMode = station.billingMode === "service";
+  const isRig = !isServiceMode && !!station.billing?.startsWith("Rig ");
   const adjustedStart = station.startedAt ? effectiveStart(station, now) : undefined;
-  const sessionCharge = calcCharge(station.billing, adjustedStart, now, {
+  const timeCharge = calcCharge(station.billing, adjustedStart, now, {
     ratePrice: station.ratePrice,
     rateCards,
     graceMinutes,
   });
+  const serviceCharge = servicesTotal(sessionServices);
+  const sessionCharge = isServiceMode ? serviceCharge : timeCharge;
   const fnbCharge = sessionFnbTotal(station);
   const pausedMinutes = station.pausedAt
     ? Math.max(0, Math.round((now - station.pausedAt.getTime()) / 60000))
     : 0;
   const total = sessionCharge + fnbCharge;
+
 
   const discountPercent =
     discountMode === "percent" ? Math.max(0, Math.min(100, Number(discount) || 0)) : 0;
