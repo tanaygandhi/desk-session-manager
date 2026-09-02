@@ -5424,6 +5424,77 @@ function SessionDetails({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId]);
 
+  /* ---------- service-based billing ---------- */
+  const serviceMode = station.billingMode === "service";
+  const [serviceCats, setServiceCats] = useState<ServiceCategory[]>([]);
+  const [serviceCatalog, setServiceCatalog] = useState<Service[]>([]);
+  const [sessionServices, setSessionServices] = useState<SessionService[]>([]);
+  const [servicesLoading, setServicesLoading] = useState(false);
+
+  useEffect(() => {
+    if (!serviceMode) return;
+    let active = true;
+    Promise.all([fetchServiceCategories(), fetchServices()])
+      .then(([cats, svcs]) => {
+        if (!active) return;
+        setServiceCats(cats);
+        setServiceCatalog(svcs);
+      })
+      .catch((err) => console.error("[Supabase] services catalog fetch failed:", err));
+    return () => {
+      active = false;
+    };
+  }, [serviceMode]);
+
+  const reloadSessionServices = useCallback(async () => {
+    if (!sessionId) return;
+    const rows = await fetchSessionServices(sessionId);
+    setSessionServices(
+      rows.map((r) => ({
+        id: String(r.id),
+        serviceId: String(r.service_id),
+        serviceName: r.service_name,
+        unitPrice: Number(r.unit_price ?? 0),
+        quantity: Number(r.quantity ?? 0),
+        lineTotal: Number(r.line_total ?? 0),
+        addedAt: r.added_at ?? new Date().toISOString(),
+      })),
+    );
+  }, [sessionId]);
+
+  useEffect(() => {
+    if (!serviceMode || !sessionId) return;
+    setServicesLoading(true);
+    void reloadSessionServices()
+      .catch((err) => console.error("[Supabase] session_services fetch failed:", err))
+      .finally(() => setServicesLoading(false));
+  }, [serviceMode, sessionId, reloadSessionServices]);
+
+  const handleAddService = (service: Service) => {
+    if (!sessionId) {
+      toast.error("Could not add this service to the session");
+      return;
+    }
+    void addSessionService(sessionId, service.id, 1)
+      .then(() => reloadSessionServices())
+      .then(() => toast.success(`${service.name} added`))
+      .catch((err: Error) => {
+        console.error("[Supabase] add_session_service failed:", err);
+        toast.error(err?.message || `Could not add ${service.name}`);
+      });
+  };
+
+  const handleRemoveService = (serviceId: string) => {
+    const line = sessionServices.find((l) => l.serviceId === serviceId);
+    if (!line) return;
+    void removeSessionService(line.id)
+      .then(() => reloadSessionServices())
+      .then(() => toast.success(`${line.serviceName} removed`))
+      .catch((err: Error) => {
+        console.error("[Supabase] remove_session_service failed:", err);
+        toast.error(err?.message || `Could not remove ${line.serviceName}`);
+      });
+  };
 
 
   const accent = typeAccent(station.type);
