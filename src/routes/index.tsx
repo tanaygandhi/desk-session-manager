@@ -654,14 +654,7 @@ function invoiceToText(inv: InvoiceRecord): string {
 
 
 
-type BillingKey = "reg60" | "reg30" | "happy";
 type RigSlotKey = "30" | "60" | "90" | "120";
-
-const BILLING_LABELS: Record<BillingKey, string> = {
-  reg60: "Regular 60",
-  reg30: "Regular 30",
-  happy: "Happy Hour",
-};
 
 const RIG_SLOTS: { key: RigSlotKey; label: string }[] = [
   { key: "30", label: "30 min" },
