@@ -14,6 +14,45 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-02 — Start Session shows every configured rate card (multi-tier/player pricing)
+
+**Added**: a station's Start Session dialog now lists every rate card the
+tenant has configured for that device type, instead of 3 hardcoded options
+("Regular 60" / "Regular 30" / "Happy Hour"). This is what makes per-player
+pricing on a single machine possible — e.g. "1 Player" ₹100/hr, "2 Players"
+₹180/hr, "3 Players" ₹250/hr, all scoped to PS5 in Settings → Rate Cards —
+with zero schema change, because the pieces already existed and just
+weren't wired together:
+
+- `rate_cards` already supports arbitrary tenant-defined cards scoped to
+  specific device types (`applicable_device_types`), and Settings → Rate
+  Cards already has full CRUD for them.
+- Session pricing (`rateCardFor`/`resolveUnitPrice` in
+  `src/routes/index.tsx`) already resolves purely by matching the session's
+  stored `rate_label` string against `rate_cards.label` — fully data-driven.
+
+The only actual gap was `StartSessionForm` hardcoding a `BillingKey =
+"reg60" | "reg30" | "happy"` enum. Removed it; the picker now derives
+`applicableRates` from the tenant's real `rateCards`, filtered to the
+station's device type (a null/empty `applicable_device_types` — the state
+of all pre-existing seeded rows — still matches every device type, so no
+regression for existing tenants), auto-selects the first one, and shows a
+"no rates configured" message with a blocked submit if the device type has
+none yet. Happy Hour's "Active" badge is now matched by label text instead
+of the `is_happy_hour` column, which was already unreliable (`false` even
+on the row literally labeled "Happy Hour") — not fixed, just no longer
+depended on.
+
+Racing Rig's slot picker and service-mode billing are untouched (confirmed
+in the diff — this was scoped to the single `RadioGroup` block). The
+"single vs couple spa" case from the same request needs no work at all;
+`services` already supports arbitrarily many distinctly-priced named
+entries per device type.
+
+Commit `5b7fca6e`. Deployed via explicit `deploy_project` (still doesn't
+auto-deploy off a chat edit) and confirmed live via fresh-tab bundle hash
+(`index-BSGhPoLN.js` → `index-BAEZQV9u.js`), no console errors.
+
 ## 2026-09-02 — Service-based billing wired end to end
 
 **Added**: stations with `billing_mode = 'service'` (salons, spas, barbers —
