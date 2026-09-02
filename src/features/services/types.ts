@@ -1,7 +1,8 @@
 /**
- * Service-based billing primitives. Local/mock only for now — the Supabase
- * tables (service_categories, services, session_services) are not wired yet.
+ * Service-based billing primitives. Backed by the Supabase tables
+ * service_categories / services / session_services (see features/services/api.ts).
  */
+
 
 export interface ServiceCategory {
   id: string;
