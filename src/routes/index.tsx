@@ -654,14 +654,7 @@ function invoiceToText(inv: InvoiceRecord): string {
 
 
 
-type BillingKey = "reg60" | "reg30" | "happy";
 type RigSlotKey = "30" | "60" | "90" | "120";
-
-const BILLING_LABELS: Record<BillingKey, string> = {
-  reg60: "Regular 60",
-  reg30: "Regular 30",
-  happy: "Happy Hour",
-};
 
 const RIG_SLOTS: { key: RigSlotKey; label: string }[] = [
   { key: "30", label: "30 min" },
@@ -4897,9 +4890,9 @@ function StartSessionForm({
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [billing, setBilling] = useState<BillingKey>("reg60");
+  const [billingLabel, setBillingLabel] = useState<string | null>(null);
   const [rigSlot, setRigSlot] = useState<RigSlotKey | null>(null);
-  const [errors, setErrors] = useState<{ name?: string; slot?: string }>({});
+  const [errors, setErrors] = useState<{ name?: string; slot?: string; billing?: string }>({});
   const happyActive = useMemo(() => isHappyHourActive(), []);
   const [foundCustomer, setFoundCustomer] = useState<CustomerRecord | null>(null);
   const [lookupDone, setLookupDone] = useState(false);
@@ -4994,10 +4987,31 @@ function StartSessionForm({
     return block === 60 ? `₹${price}/hr` : `₹${price}/${block} min`;
   };
 
+  /** Rate cards applicable to this station's device type (excludes rig-slot cards). */
+  const applicableRates = useMemo(
+    () =>
+      rateCards
+        .filter((rc) => !rc.label.startsWith("Rig "))
+        .filter(
+          (rc) =>
+            !rc.applicableTo ||
+            rc.applicableTo.length === 0 ||
+            rc.applicableTo.includes(station.type),
+        ),
+    [rateCards, station.type],
+  );
+
+  /** Default-select the first applicable card once the list loads. */
+  useEffect(() => {
+    if (billingLabel || applicableRates.length === 0) return;
+    setBillingLabel(applicableRates[0].label);
+  }, [applicableRates, billingLabel]);
+
   const submit = () => {
     const next: typeof errors = {};
     if (!name.trim()) next.name = "Customer name is required";
     if (isRig && !rigSlot) next.slot = "Select a slot";
+    if (!isRig && !isService && !billingLabel) next.billing = "Select a rate";
     setErrors(next);
     if (Object.keys(next).length > 0) return;
 
@@ -5008,7 +5022,7 @@ function StartSessionForm({
       const slot = RIG_SLOTS.find((s) => s.key === rigSlot)!;
       label = `Rig ${slot.label}`;
     } else {
-      label = BILLING_LABELS[billing];
+      label = billingLabel!;
     }
 
     onStart(station.id, name.trim(), phone.trim(), label, station.name, foundCustomer);
@@ -5241,47 +5255,47 @@ function StartSessionForm({
         ) : (
           <div className="space-y-2">
             <Label>Billing type</Label>
-            <RadioGroup
-              value={billing}
-              onValueChange={(v) => setBilling(v as BillingKey)}
-              className="gap-2"
-            >
-              <label
-                htmlFor="bill-reg60"
-                className="flex cursor-pointer items-center gap-3 rounded-lg border border-border px-3 py-2.5 text-sm hover:border-foreground/30"
+            {applicableRates.length === 0 ? (
+              <p className="rounded-lg border border-dashed border-border px-3 py-3 text-sm text-muted-foreground">
+                No rates configured for this station type yet — add one in
+                Settings → Rate Cards.
+              </p>
+            ) : (
+              <RadioGroup
+                value={billingLabel ?? ""}
+                onValueChange={(v) => {
+                  setBillingLabel(v);
+                  if (errors.billing)
+                    setErrors((p) => ({ ...p, billing: undefined }));
+                }}
+                className="gap-2"
               >
-                <RadioGroupItem id="bill-reg60" value="reg60" />
-                <span>Regular (60 min blocks)</span>
-                <span className="ml-auto text-xs font-medium tabular-nums text-muted-foreground">
-                  {priceLabelFor("Regular 60")}
-                </span>
-              </label>
-              <label
-                htmlFor="bill-reg30"
-                className="flex cursor-pointer items-center gap-3 rounded-lg border border-border px-3 py-2.5 text-sm hover:border-foreground/30"
-              >
-                <RadioGroupItem id="bill-reg30" value="reg30" />
-                <span>Regular (30 min blocks)</span>
-                <span className="ml-auto text-xs font-medium tabular-nums text-muted-foreground">
-                  {priceLabelFor("Regular 30")}
-                </span>
-              </label>
-              <label
-                htmlFor="bill-happy"
-                className="flex cursor-pointer items-center gap-3 rounded-lg border border-border px-3 py-2.5 text-sm hover:border-foreground/30"
-              >
-                <RadioGroupItem id="bill-happy" value="happy" />
-                <span>Happy Hour</span>
-                <span className="ml-auto text-xs font-medium tabular-nums text-muted-foreground">
-                  {priceLabelFor("Happy Hour")}
-                </span>
-                {happyActive && (
-                  <Badge className="rounded-full border-transparent bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-900 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-300">
-                    Active
-                  </Badge>
-                )}
-              </label>
-            </RadioGroup>
+                {applicableRates.map((rc) => {
+                  const isHappy = /happy/i.test(rc.label);
+                  return (
+                    <label
+                      key={rc.id}
+                      htmlFor={`bill-${rc.id}`}
+                      className="flex cursor-pointer items-center gap-3 rounded-lg border border-border px-3 py-2.5 text-sm hover:border-foreground/30"
+                    >
+                      <RadioGroupItem id={`bill-${rc.id}`} value={rc.label} />
+                      <span>{rc.label}</span>
+                      <span className="ml-auto text-xs font-medium tabular-nums text-muted-foreground">
+                        {priceLabelFor(rc.label)}
+                      </span>
+                      {isHappy && happyActive && (
+                        <Badge className="rounded-full border-transparent bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-900 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-300">
+                          Active
+                        </Badge>
+                      )}
+                    </label>
+                  );
+                })}
+              </RadioGroup>
+            )}
+            {errors.billing && (
+              <p className="text-xs text-destructive">{errors.billing}</p>
+            )}
           </div>
         )}
       </div>
