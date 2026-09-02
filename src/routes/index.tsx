@@ -223,6 +223,21 @@ import {
   deleteMembershipPlan,
 } from "@/services/membership";
 import * as settingsApi from "@/features/settings/api";
+import { fetchServiceCategories, fetchServices } from "@/features/settings/api";
+import {
+  addSessionService,
+  removeSessionService,
+  fetchSessionServices,
+} from "@/features/services/api";
+import { ServicePicker, SelectedServices } from "@/features/services/service-picker";
+import {
+  applicableServices,
+  servicesTotal,
+  type Service,
+  type ServiceCategory,
+  type SessionService,
+} from "@/features/services/types";
+
 import { initPostHog, track, identify, resetAnalytics } from "../lib/posthog";
 
 
