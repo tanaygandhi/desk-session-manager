@@ -5714,7 +5714,29 @@ function SessionDetails({
             </div>
           </div>
 
+          {serviceMode && (
+            <div className="border-t border-border pt-4">
+              <div className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                Services
+              </div>
+              {servicesLoading ? (
+                <div className="h-24 animate-pulse rounded-lg bg-muted" />
+              ) : (
+                <div className="space-y-3">
+                  <SelectedServices items={sessionServices} onRemove={handleRemoveService} />
+                  <ServicePicker
+                    categories={serviceCats}
+                    services={applicableServices(serviceCatalog, station.type)}
+                    deviceType={station.type}
+                    onAdd={handleAddService}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="border-t border-border pt-4">
+
             <div className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
               F&B Add-ons
             </div>
