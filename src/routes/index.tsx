@@ -4877,7 +4877,9 @@ function StartSessionForm({
   ) => void;
   plans?: MembershipPlan[];
 }) {
-  const isRig = station.type === "Racing Rig";
+  const isService = station.billingMode === "service";
+  const isRig = !isService && station.type === "Racing Rig";
+
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [billing, setBilling] = useState<BillingKey>("reg60");
