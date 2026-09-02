@@ -14,6 +14,53 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-02 — Service-based billing wired end to end
+
+**Added**: stations with `billing_mode = 'service'` (salons, spas, barbers —
+anything not billed by time) can now actually be billed through the UI. This
+was the last real functional gap for non-time-billed tenants; the backend
+(`add_session_service`/`remove_session_service`/`get_session_services` RPCs,
+`session_services` table, `stop-session` and `generate_invoice_from_session`
+totalling) and even the frontend `ServicePicker`/`SelectedServices`
+components already existed from earlier work — none of it was wired
+together, and one bug made it impossible regardless.
+
+**Root cause**: `handleStart` (`src/routes/index.tsx`) hardcoded
+`billing_mode: "time"` on every session start, ignoring the station's real
+`billing_mode`. So a service-mode station's session was always created as a
+time-based one. Fixed to read the station's actual `billingMode` and skip
+`rate_label`/`rate_price` when it's `"service"`.
+
+**Frontend**: new `src/features/services/api.ts` (mirrors
+`src/features/fnb/api.ts`'s pattern exactly) — `addSessionService`,
+`removeSessionService`, `fetchSessionServices`. `StartSessionForm` skips the
+time/rig rate picker for service-mode stations (nothing to pick — services
+get added after the session starts). `SessionDetails` now renders the
+existing `ServicePicker`/`SelectedServices` components for service-mode
+sessions, hydrating from `fetchSessionServices` on open; the running total
+switches to `servicesTotal()` instead of the time-based `calcCharge()`.
+Stale "local/mock only" comment in `src/features/services/types.ts` (dating
+from before the real tables existed) corrected.
+
+Built via a single scoped Lovable prompt after confirming the exact RPC
+signatures and `session_services` schema directly against Supabase first —
+kept the diff to exactly the wiring described, no backend changes. Deployed
+commit `d208291`; needed an explicit `deploy_project` call since it didn't
+auto-deploy the way the previous Analytics edit had — confirmed live via a
+fresh-tab JS bundle hash change (`index-Dboa3oIJ.js` → `index-BSGhPoLN.js`).
+
+**Not yet verified**: a real signed-in click-through (start a service-mode
+session, add/accumulate/remove services, check the invoice) — neither
+Lovable's own agent nor this session could do that without real login
+credentials. Do one manual pass before treating this as fully proven.
+
+## 2026-08-31 — Analytics: Heatmap, Top Customers, Payment Methods, Peak Hours
+
+**Wired the four remaining AnalyticsView sections to real Supabase data**
+(`src/routes/index.tsx`) — these were the ones explicitly left as mock in
+the earlier analytics pass (loading skeletons + the first three metrics).
+Commit `bc60ede5`.
+
 ## 2026-08-30 — Tax on/off toggle (composite scheme, tax-exempt)
 
 **Added**: `tenants.tax_enabled boolean` (default true). Settings → Business
