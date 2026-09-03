@@ -14,6 +14,40 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-03 — Session History loads real data instead of staying on mock forever
+
+**Fixed**: Session History (`sessionLog` state in `src/routes/index.tsx`) was
+seeded from `MOCK_SESSION_LOG` and only ever grew by local in-tab appends
+when a session completed — refresh the page or log in from another device
+and all history reverted to the same two fake rows. For a billing product,
+losing session history on refresh is a data-integrity bug, not a cosmetic
+one — flagged as the top pre-Alpha blocker.
+
+**Backend**: added `get_session_history(p_limit int default 200)` directly
+in Supabase (not in this repo's migrations, applied straight to the DB,
+hence logged here). Joins `sessions` → `stations` → `device_types` →
+`customers`, sums each session's F&B (`session_orders`) and services
+(`session_services`) charges, tenant-scoped via `get_my_tenant_id()`,
+matching this codebase's existing RPC conventions exactly (`SECURITY
+DEFINER`, `SET search_path TO 'public'`, same shape as
+`get_session_services`). Caught and fixed one bug in my own first draft
+before shipping it: `LIMIT` inside a `json_agg` aggregate does nothing,
+since the aggregate always collapses to one row — rewrote it as a limited
+subquery before granting execute.
+
+**Frontend**: new `src/features/sessions/api.ts` (`fetchSessionHistory`).
+`SessionLogEntry.deviceType` widened from the fixed `DeviceType` union
+(`"PS5" | "PC" | "Racing Rig"`) to `string`, since real tenant device types
+(a salon's "Chair") don't fit that union. The existing on-mount data-loading
+effect (customers/plans/loyalty) now also fetches real session history,
+falling back to `MOCK_SESSION_LOG` only on fetch failure. The existing
+in-tab optimistic prepend on session-complete is untouched and layers on
+top of the real base list.
+
+Commit `3eccff43`. Deployed via explicit `deploy_project` (still doesn't
+auto-deploy off a chat edit) and confirmed live via fresh-tab bundle hash
+(`index-BAEZQV9u.js` → `index-X9yOcZhf.js`), no console errors.
+
 ## 2026-09-02 — Start Session shows every configured rate card (multi-tier/player pricing)
 
 **Added**: a station's Start Session dialog now lists every rate card the
