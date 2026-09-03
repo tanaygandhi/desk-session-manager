@@ -230,6 +230,7 @@ import {
   fetchSessionServices,
 } from "@/features/services/api";
 import { ServicePicker, SelectedServices } from "@/features/services/service-picker";
+import { fetchSessionHistory } from "@/features/sessions/api";
 import {
   applicableServices,
   servicesTotal,
