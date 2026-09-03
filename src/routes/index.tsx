@@ -230,6 +230,7 @@ import {
   fetchSessionServices,
 } from "@/features/services/api";
 import { ServicePicker, SelectedServices } from "@/features/services/service-picker";
+import { fetchSessionHistory } from "@/features/sessions/api";
 import {
   applicableServices,
   servicesTotal,
@@ -371,7 +372,7 @@ interface SessionLogEntry {
   /** Supabase session uuid, when the session was persisted. */
   sessionId?: string;
   stationName: string;
-  deviceType: DeviceType;
+  deviceType: string;
   customer: string;
   phone?: string;
   billing: string;
@@ -1397,6 +1398,37 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       })
       .catch((err) =>
         console.warn("[Supabase] Loyalty settings fetch failed, using defaults:", err?.message),
+      );
+    fetchSessionHistory()
+      .then((rows) => {
+        if (!Array.isArray(rows) || rows.length === 0) return;
+        setSessionLog(
+          rows.map((r) => ({
+            id: r.id,
+            sessionId: r.session_id,
+            stationName: r.station_name,
+            deviceType: r.device_type_name ?? "—",
+            customer: r.customer_name,
+            phone: r.customer_phone ?? undefined,
+            billing: r.rate_label ?? r.billing_mode,
+            startedAt: new Date(r.started_at).getTime(),
+            endedAt: new Date(r.ended_at).getTime(),
+            durationMinutes: Math.round(Number(r.duration_minutes) || 0),
+            sessionCharge: Math.max(
+              0,
+              Number(r.subtotal) - Number(r.fnb_total) - Number(r.services_total),
+            ),
+            fnbCharge: Number(r.fnb_total) + Number(r.services_total),
+            total: Number(r.total_charged),
+            paymentMethod: r.payment_method,
+          })),
+        );
+      })
+      .catch((err) =>
+        console.warn(
+          "[Supabase] Session history fetch failed, using mock data:",
+          err?.message,
+        ),
       );
   }, []);
 
