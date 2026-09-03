@@ -1373,14 +1373,16 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   useEffect(() => {
     listCustomers()
       .then((rows: any) => {
-        if (Array.isArray(rows) && rows.length > 0) setCustomers(rows as CustomerRecord[]);
+        // Success → always set real rows (even if empty), so brand-new
+        // tenants don't keep seeing mock sample customers.
+        if (Array.isArray(rows)) setCustomers(rows as CustomerRecord[]);
       })
       .catch((err) =>
         console.warn("[Supabase] Customer fetch failed, using mock data:", err?.message),
       );
     listMembershipPlans()
       .then((rows: any) => {
-        if (Array.isArray(rows) && rows.length > 0) setPlans(rows as MembershipPlan[]);
+        if (Array.isArray(rows)) setPlans(rows as MembershipPlan[]);
       })
       .catch((err) =>
         console.warn("[Supabase] Plan fetch failed, using mock data:", err?.message),
@@ -2981,8 +2983,15 @@ function RewardsView({
               New plan
             </Button>
           </div>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {plans.map((p) => (
+          {plans.length === 0 ? (
+            <Card className="border-dashed">
+              <CardContent className="p-8 text-center text-sm text-muted-foreground">
+                No membership plans yet. Click “New plan” to create one.
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {plans.map((p) => (
               <Card key={p.id}>
                 <CardContent className="space-y-3 p-4">
                   <div className="flex items-center justify-between gap-2">
@@ -3030,8 +3039,9 @@ function RewardsView({
                   </div>
                 </CardContent>
               </Card>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
 
           <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
             <DialogContent className="sm:max-w-md">
@@ -8358,17 +8368,23 @@ function InvoicesView({ onOpen }: { onOpen: (invoice: InvoiceRecord) => void }) 
   const [invoiceList, setInvoiceList] = useState<InvoiceRecord[]>(MOCK_INVOICES);
   const [query, setQuery] = useState("");
 
+  // Tracks whether the real fetch succeeded (even with zero rows) so the
+  // render can distinguish "empty tenant" from "fetch failed → mock fallback".
+  const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     let cancelled = false;
     listInvoices(100)
       .then((rows) => {
-        if (cancelled || !rows || (rows as any[]).length === 0) return;
-        setInvoiceList(
-          (rows as any[]).map((r, i) => normalizeInvoice(r, { ...MOCK_INVOICES[0], id: `remote-${i}` })),
+        if (cancelled) return;
+        setLoaded(true);
+        const mapped = (Array.isArray(rows) ? rows : []).map((r, i) =>
+          normalizeInvoice(r, { ...MOCK_INVOICES[0], id: `remote-${i}` }),
         );
+        setInvoiceList(mapped);
       })
       .catch((err) => {
         console.warn("[Supabase] Invoice fetch failed, using mock data:", err?.message);
+        // keep MOCK_INVOICES fallback (already in state)
       });
     return () => {
       cancelled = true;
@@ -8422,8 +8438,18 @@ function InvoicesView({ onOpen }: { onOpen: (invoice: InvoiceRecord) => void }) 
       <Card className="overflow-hidden">
         <CardContent className="p-0">
           {groups.length === 0 ? (
-            <div className="py-12 text-center text-sm text-muted-foreground">
-              No invoices match this search.
+            <div className="flex flex-col items-center justify-center py-16 text-center">
+              <FileText className="h-10 w-10 text-muted-foreground/40" />
+              <p className="mt-3 text-sm font-medium">
+                {invoiceList.length === 0 && loaded
+                  ? "No invoices yet"
+                  : "No invoices match this search."}
+              </p>
+              {invoiceList.length === 0 && loaded && (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Invoices will show up here once you bill your first session.
+                </p>
+              )}
             </div>
           ) : (
             groups.map(([label, rows]) => (
