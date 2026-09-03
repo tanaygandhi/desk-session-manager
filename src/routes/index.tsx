@@ -8431,9 +8431,11 @@ function InvoicesView({ onOpen }: { onOpen: (invoice: InvoiceRecord) => void }) 
             <div className="flex flex-col items-center justify-center py-16 text-center">
               <FileText className="h-10 w-10 text-muted-foreground/40" />
               <p className="mt-3 text-sm font-medium">
-                {loaded ? "No invoices yet" : "No invoices match this search."}
+                {invoiceList.length === 0 && loaded
+                  ? "No invoices yet"
+                  : "No invoices match this search."}
               </p>
-              {loaded && (
+              {invoiceList.length === 0 && loaded && (
                 <p className="mt-1 text-xs text-muted-foreground">
                   Invoices will show up here once you bill your first session.
                 </p>
