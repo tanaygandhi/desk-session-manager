@@ -8428,8 +8428,16 @@ function InvoicesView({ onOpen }: { onOpen: (invoice: InvoiceRecord) => void }) 
       <Card className="overflow-hidden">
         <CardContent className="p-0">
           {groups.length === 0 ? (
-            <div className="py-12 text-center text-sm text-muted-foreground">
-              No invoices match this search.
+            <div className="flex flex-col items-center justify-center py-16 text-center">
+              <FileText className="h-10 w-10 text-muted-foreground/40" />
+              <p className="mt-3 text-sm font-medium">
+                {loaded ? "No invoices yet" : "No invoices match this search."}
+              </p>
+              {loaded && (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Invoices will show up here once you bill your first session.
+                </p>
+              )}
             </div>
           ) : (
             groups.map(([label, rows]) => (
