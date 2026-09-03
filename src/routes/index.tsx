@@ -2983,8 +2983,15 @@ function RewardsView({
               New plan
             </Button>
           </div>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {plans.map((p) => (
+          {plans.length === 0 ? (
+            <Card className="border-dashed">
+              <CardContent className="p-8 text-center text-sm text-muted-foreground">
+                No membership plans yet. Click “New plan” to create one.
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {plans.map((p) => (
               <Card key={p.id}>
                 <CardContent className="space-y-3 p-4">
                   <div className="flex items-center justify-between gap-2">
