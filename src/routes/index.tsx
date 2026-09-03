@@ -371,7 +371,7 @@ interface SessionLogEntry {
   /** Supabase session uuid, when the session was persisted. */
   sessionId?: string;
   stationName: string;
-  deviceType: DeviceType;
+  deviceType: string;
   customer: string;
   phone?: string;
   billing: string;
