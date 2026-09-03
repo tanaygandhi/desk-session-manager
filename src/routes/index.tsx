@@ -3043,7 +3043,6 @@ function RewardsView({
             </div>
           )}
 
-
           <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
             <DialogContent className="sm:max-w-md">
               {editing && (
