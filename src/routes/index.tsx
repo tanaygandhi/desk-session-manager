@@ -1373,14 +1373,16 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   useEffect(() => {
     listCustomers()
       .then((rows: any) => {
-        if (Array.isArray(rows) && rows.length > 0) setCustomers(rows as CustomerRecord[]);
+        // Success → always set real rows (even if empty), so brand-new
+        // tenants don't keep seeing mock sample customers.
+        if (Array.isArray(rows)) setCustomers(rows as CustomerRecord[]);
       })
       .catch((err) =>
         console.warn("[Supabase] Customer fetch failed, using mock data:", err?.message),
       );
     listMembershipPlans()
       .then((rows: any) => {
-        if (Array.isArray(rows) && rows.length > 0) setPlans(rows as MembershipPlan[]);
+        if (Array.isArray(rows)) setPlans(rows as MembershipPlan[]);
       })
       .catch((err) =>
         console.warn("[Supabase] Plan fetch failed, using mock data:", err?.message),
