@@ -8358,17 +8358,23 @@ function InvoicesView({ onOpen }: { onOpen: (invoice: InvoiceRecord) => void }) 
   const [invoiceList, setInvoiceList] = useState<InvoiceRecord[]>(MOCK_INVOICES);
   const [query, setQuery] = useState("");
 
+  // Tracks whether the real fetch succeeded (even with zero rows) so the
+  // render can distinguish "empty tenant" from "fetch failed → mock fallback".
+  const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     let cancelled = false;
     listInvoices(100)
       .then((rows) => {
-        if (cancelled || !rows || (rows as any[]).length === 0) return;
-        setInvoiceList(
-          (rows as any[]).map((r, i) => normalizeInvoice(r, { ...MOCK_INVOICES[0], id: `remote-${i}` })),
+        if (cancelled) return;
+        setLoaded(true);
+        const mapped = (Array.isArray(rows) ? rows : []).map((r, i) =>
+          normalizeInvoice(r, { ...MOCK_INVOICES[0], id: `remote-${i}` }),
         );
+        setInvoiceList(mapped);
       })
       .catch((err) => {
         console.warn("[Supabase] Invoice fetch failed, using mock data:", err?.message);
+        // keep MOCK_INVOICES fallback (already in state)
       });
     return () => {
       cancelled = true;
