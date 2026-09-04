@@ -51,11 +51,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const userId = session?.user?.id ?? null;
 
-  const loadProfile = useCallback(async (uid: string | null) => {
+  const loadProfile = useCallback(async (uid: string | null): Promise<AuthProfile | null> => {
     if (!uid) {
       setProfile(null);
       setProfileChecked(false);
-      return;
+      return null;
     }
     setProfileLoading(true);
     try {
@@ -65,13 +65,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .eq("id", uid)
         .maybeSingle();
       if (error) throw error;
-      setProfile((data as AuthProfile | null) ?? null);
+      const profile = (data as AuthProfile | null) ?? null;
+      setProfile(profile);
       setProfileChecked(true);
+      return profile;
     } catch (err) {
       console.warn("[Auth] Profile lookup failed:", (err as Error)?.message);
       setProfile(null);
       // Unreachable backend must not force onboarding — leave detection unresolved.
       setProfileChecked(false);
+      return null;
     } finally {
       setProfileLoading(false);
     }
