@@ -14,6 +14,49 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-04 — Onboarding: recover from apparent-failure retries; drop the fake success URL
+
+**Fixed two bugs in `OnboardingWizard`** (`src/routes/index.tsx`):
+
+**(a) Retry after a false failure could strand a user who was actually
+onboarded.** `createBusiness()` calls the `create_tenant_with_owner` RPC,
+which raises `'Profile not found or already onboarded'` if the profile's
+`tenant_id` is already set. If the RPC actually succeeded server-side but
+the client never got a clean response (a timeout on a slow connection,
+say), the user would see a red error toast and be stuck on the wizard —
+with their business already created in the background. Fixed:
+`createBusiness()`'s catch block now calls `refreshProfile()` and checks
+whether `tenant_id` is set before showing the error; if it is, the RPC
+demonstrably succeeded, so it advances to the success step instead of
+showing a failure the user can't do anything about.
+
+Required widening `refreshProfile()` in `src/features/auth/auth-provider.tsx`
+from `() => Promise<void>` to `() => Promise<AuthProfile | null>` — reading
+`profile` from React state right after `await refreshProfile()` isn't
+reliable inside the same closure (state updates aren't synchronous), so
+`loadProfile`/`refreshProfile` now return the freshly-loaded profile
+directly. Checked the only other call site (~line 7714, the normal success
+path) — it already discards the return value, so this is a safe, backward
+compatible widening, not a breaking change.
+
+**(b) The success screen showed a fake URL.** Step 4 displayed
+`getbyob.com/{slug}` as the business's link — a domain that doesn't
+actually route anywhere for this app (it lives at
+`desk-session-manager.lovable.app`), shown to a brand-new customer at
+their most excited moment. Replaced with a plain "Workspace" label showing
+just the slug, no implied working link.
+
+**Out of scope, untouched**: `create_tenant_with_owner` RPC, `provisionTenant()`,
+any other onboarding step.
+
+Commit `f1468494`. Deployed via explicit `deploy_project` and confirmed
+live via fresh-tab bundle hash (`index-DSIZSdI-.js` → `index-EcfadCRZ.js`),
+no console errors. **Not verified with a real signed-in retry** — neither
+Lovable's own agent nor this session can reproduce that without real
+credentials (account creation and password entry are both off-limits
+here); reasoned through the logic instead. Do one real retry-after-failure
+pass before Alpha if possible.
+
 ## 2026-09-04 — Stop showing fake sample data to brand-new tenants
 
 **Fixed**: `InvoicesView` and the customers/plans mount effect
