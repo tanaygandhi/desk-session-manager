@@ -37,7 +37,7 @@ const AuthCtx = createContext<AuthContextValue>({
   profile: null,
   isNewUser: false,
   profileLoading: false,
-  refreshProfile: async () => {},
+  refreshProfile: async () => null,
   signOut: async () => {},
 });
 
