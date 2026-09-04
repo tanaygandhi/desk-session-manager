@@ -7716,9 +7716,27 @@ function OnboardingWizard({ onDone }: { onDone: () => void }) {
       setStep(4);
     } catch (err) {
       console.error("[Onboarding] Business setup failed:", err);
-      toast.error("Couldn't set up your business", {
-        description: (err as Error)?.message ?? "Please try again.",
-      });
+      // The RPC may have actually succeeded server-side (e.g. on a slow/timeout
+      // response) — re-fetch the profile and check whether a tenant_id now
+      // exists. If it does, treat this as success instead of leaving the user
+      // stuck on an error screen with an already-created business.
+      let recovered = false;
+      if (authUser?.id) {
+        try {
+          const profile = await refreshProfile();
+          if (profile?.tenant_id) {
+            recovered = true;
+            setStep(4);
+          }
+        } catch {
+          // refresh itself failed — fall through to the error toast below
+        }
+      }
+      if (!recovered) {
+        toast.error("Couldn't set up your business", {
+          description: (err as Error)?.message ?? "Please try again.",
+        });
+      }
     } finally {
       setCreating(false);
     }
@@ -8105,10 +8123,10 @@ function OnboardingWizard({ onDone }: { onDone: () => void }) {
                   </div>
                   <div>
                     <div className="text-xs uppercase tracking-wide text-muted-foreground">
-                      URL
+                      Workspace
                     </div>
                     <div className="mt-0.5 break-all font-semibold text-primary">
-                      getbyob.com/{slug || slugify(bizName) || "workspace"}
+                      {slug || slugify(bizName) || "workspace"}
                     </div>
                   </div>
                 </div>
