@@ -26,7 +26,7 @@ export interface AuthContextValue {
   /** Authenticated but no profile row yet — needs onboarding. */
   isNewUser: boolean;
   profileLoading: boolean;
-  refreshProfile: () => Promise<void>;
+  refreshProfile: () => Promise<AuthProfile | null>;
   signOut: () => Promise<void>;
 }
 
