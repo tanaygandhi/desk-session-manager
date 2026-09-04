@@ -128,7 +128,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     profileLoading,
     isNewUser: Boolean(userId) && profileChecked && !profile,
     refreshProfile: async () => {
-      await loadProfile(userId);
+      return loadProfile(userId);
     },
     signOut: async () => {
       try {
