@@ -14,6 +14,40 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-04 — Stop showing fake sample data to brand-new tenants
+
+**Fixed**: `InvoicesView` and the customers/plans mount effect
+(`src/routes/index.tsx`) kept showing hardcoded mock rows (`MOCK_INVOICES`,
+`MOCK_CUSTOMERS`, `MOCK_PLANS`) whenever a real fetch *succeeded but
+returned zero rows* — not just on genuine fetch errors. Every real cafe or
+salon owner signing up for Alpha lands on a brand-new, empty account and
+would have seen fake invoices and customers (Rahul M, Priya S, Sneha D...)
+with realistic totals and stats, nothing indicating it's sample data.
+Applied the same distinction the Bookings sidebar already got right
+(`src/components/shift-sidebar.tsx`'s `offline` flag): fall back to
+mock/offline data only on a genuine fetch error, show a real empty state
+on legitimate zero results.
+
+**Frontend**: `InvoicesView` now always sets the real (possibly empty)
+result on a successful fetch, with `MOCK_INVOICES` kept only as the
+`.catch()` fallback; a `loaded` flag distinguishes "no invoices yet" from
+"no invoices match this search" so filtering still reads correctly. Same
+fix for `listCustomers()`/`listMembershipPlans()` in the mount effect. The
+customers list already had a "No customers found." empty state that now
+triggers correctly; added an equivalent dashed-border empty state to the
+membership Plans tab, which didn't have one. Bookings, Session History,
+and all backend/RPCs untouched.
+
+One real bug caught and fixed mid-build (visible in Lovable's own tool
+trace before this landed): the first draft of the Invoices empty state
+conflated "genuinely no invoices" with "search filtered results to zero,"
+which would have shown the wrong message when searching a populated list —
+corrected before shipping.
+
+Commit `4c737342`. Deployed via explicit `deploy_project` and confirmed
+live via fresh-tab bundle hash (`index-X9yOcZhf.js` → `index-DSIZSdI-.js`),
+no console errors.
+
 ## 2026-09-03 — Session History loads real data instead of staying on mock forever
 
 **Fixed**: Session History (`sessionLog` state in `src/routes/index.tsx`) was
