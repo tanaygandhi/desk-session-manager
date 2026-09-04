@@ -11,7 +11,7 @@ its original reasoning intact is more useful than a deleted one.
 
 ---
 
-## 2026-09-04 — Pre-Alpha blocker: "Edit with Lovable" badge exposes the dev project to every visitor
+## 2026-09-04 — RESOLVED: "Edit with Lovable" badge exposed the dev project to every visitor
 
 **Finding**: the published production app (`desk-session-manager.lovable.app`)
 carries Lovable's default "Edit with Lovable" badge in the bottom-right
@@ -47,8 +47,12 @@ Must be turned off directly in the Lovable dashboard (commonly under
 Project Settings, often gated to a paid workspace plan — if the toggle
 isn't visible, that's likely why).
 
-**Revisit when**: confirmed off on production, before Sept 14. Treat as a
-hard pre-Alpha blocker, not a nice-to-have.
+**Resolved 2026-09-04**: Tanay turned the badge off from the Lovable
+dashboard. Confirmed live — `document.getElementById('lovable-badge-cta')`
+on production now returns nothing, and a fresh screenshot shows a clean
+bottom-right corner. The "Wagmi Gaming" access request in the Share dialog
+is a separate, one-off action (decline/approve it directly there) — this
+entry only covers the exposure path itself, which is now closed.
 
 ## 2026-08-30 — Stay on Lovable hosting; codenamed instances (Mercury/Venus/Earth)
 
