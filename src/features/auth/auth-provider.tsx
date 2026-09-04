@@ -26,7 +26,7 @@ export interface AuthContextValue {
   /** Authenticated but no profile row yet — needs onboarding. */
   isNewUser: boolean;
   profileLoading: boolean;
-  refreshProfile: () => Promise<void>;
+  refreshProfile: () => Promise<AuthProfile | null>;
   signOut: () => Promise<void>;
 }
 
@@ -37,7 +37,7 @@ const AuthCtx = createContext<AuthContextValue>({
   profile: null,
   isNewUser: false,
   profileLoading: false,
-  refreshProfile: async () => {},
+  refreshProfile: async () => null,
   signOut: async () => {},
 });
 
@@ -51,11 +51,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const userId = session?.user?.id ?? null;
 
-  const loadProfile = useCallback(async (uid: string | null) => {
+  const loadProfile = useCallback(async (uid: string | null): Promise<AuthProfile | null> => {
     if (!uid) {
       setProfile(null);
       setProfileChecked(false);
-      return;
+      return null;
     }
     setProfileLoading(true);
     try {
@@ -65,13 +65,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .eq("id", uid)
         .maybeSingle();
       if (error) throw error;
-      setProfile((data as AuthProfile | null) ?? null);
+      const profile = (data as AuthProfile | null) ?? null;
+      setProfile(profile);
       setProfileChecked(true);
+      return profile;
     } catch (err) {
       console.warn("[Auth] Profile lookup failed:", (err as Error)?.message);
       setProfile(null);
       // Unreachable backend must not force onboarding — leave detection unresolved.
       setProfileChecked(false);
+      return null;
     } finally {
       setProfileLoading(false);
     }
@@ -125,7 +128,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     profileLoading,
     isNewUser: Boolean(userId) && profileChecked && !profile,
     refreshProfile: async () => {
-      await loadProfile(userId);
+      return loadProfile(userId);
     },
     signOut: async () => {
       try {
