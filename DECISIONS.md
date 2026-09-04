@@ -11,6 +11,45 @@ its original reasoning intact is more useful than a deleted one.
 
 ---
 
+## 2026-09-04 — Pre-Alpha blocker: "Edit with Lovable" badge exposes the dev project to every visitor
+
+**Finding**: the published production app (`desk-session-manager.lovable.app`)
+carries Lovable's default "Edit with Lovable" badge in the bottom-right
+corner. Confirmed live by inspecting the DOM directly:
+
+```
+id="lovable-badge-cta"
+href="https://lovable.dev/projects/lovp_5q7jj93ycd930b5d97tvnkjwg9?utm_source=lovable-badge"
+target="_blank"
+```
+
+Any real visitor (customer, tester, anyone) can click it and land straight
+in the Lovable project editor, where Lovable's own "Request access" flow
+lets them ask for collaborator (Editor) access to the actual project — the
+codebase, the connected Supabase project, everything. This is exactly what
+happened: a tester ("Wagmi Gaming", `wagmigaminglounge@gmail.com`) used the
+real published link, clicked the badge, and requested Editor access —
+confirmed via a Share-project screenshot the same day. Not a bug in BYOB's
+own code and not a Supabase/RLS issue — the badge isn't in this repo at
+all (`grep` for it across the codebase returns nothing), it's injected by
+Lovable's own hosting layer, the same layer that locks the build to
+Lovable-specific presets (see the Lovable-vs-Vercel entry above).
+
+**Why this matters for Alpha**: real cafe/salon owners land on Sept 14.
+Every one of them will see this badge and has a one-click path into the
+dev project. This is a real exposure surface, not cosmetic — declining an
+individual access request is reactive, not a fix.
+
+**Blocked on**: no MCP/API tool available to toggle this — checked the full
+Lovable tool surface, nothing controls the published-app badge (only
+`set_project_visibility`, which controls *editor* visibility, not this).
+Must be turned off directly in the Lovable dashboard (commonly under
+Project Settings, often gated to a paid workspace plan — if the toggle
+isn't visible, that's likely why).
+
+**Revisit when**: confirmed off on production, before Sept 14. Treat as a
+hard pre-Alpha blocker, not a nice-to-have.
+
 ## 2026-08-30 — Stay on Lovable hosting; codenamed instances (Mercury/Venus/Earth)
 
 **Decision**: BYOB's current production instance stays on Lovable's hosting
