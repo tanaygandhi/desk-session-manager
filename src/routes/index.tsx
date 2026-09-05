@@ -138,7 +138,6 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   ShiftSidebar,
   newShift,
-  MOCK_BOOKINGS,
   type ShiftState,
   type Booking,
 } from "@/components/shift-sidebar";
@@ -385,51 +384,6 @@ interface SessionLogEntry {
   paymentMethod: string;
 }
 
-const MOCK_SESSION_LOG: SessionLogEntry[] = [
-  {
-    id: "log-1",
-    stationName: "PS5-2",
-    deviceType: "PS5",
-    customer: "Aditya N",
-    phone: "9876543210",
-    billing: "Regular 60",
-    startedAt: Date.now() - 5 * 3600_000,
-    endedAt: Date.now() - 4 * 3600_000,
-    durationMinutes: 60,
-    sessionCharge: 60,
-    fnbCharge: 160,
-    total: 220,
-    paymentMethod: "UPI",
-  },
-  {
-    id: "log-2",
-    stationName: "PC-2",
-    deviceType: "PC",
-    customer: "Meera J",
-    billing: "Regular 30",
-    startedAt: Date.now() - 26 * 3600_000,
-    endedAt: Date.now() - 25 * 3600_000 - 1800_000,
-    durationMinutes: 30,
-    sessionCharge: 30,
-    fnbCharge: 0,
-    total: 30,
-    paymentMethod: "Cash",
-  },
-  {
-    id: "log-3",
-    stationName: "RIG-1",
-    deviceType: "Racing Rig",
-    customer: "Karan T",
-    billing: "Rig 1 hr",
-    startedAt: Date.now() - 30 * 3600_000,
-    endedAt: Date.now() - 29 * 3600_000,
-    durationMinutes: 60,
-    sessionCharge: 120,
-    fnbCharge: 90,
-    total: 210,
-    paymentMethod: "Card",
-  },
-];
 
 function formatDurationMins(mins: number): string {
   const h = Math.floor(mins / 60);
@@ -468,117 +422,22 @@ interface InvoiceRecord {
   status: InvoiceStatus;
 }
 
-const MOCK_INVOICES: InvoiceRecord[] = [
-  {
-    id: "inv-42",
-    invoice_number: "INV-0042",
-    business_name: "WAGMI Gaming Lounge",
-    business_address: "Unit 4, Linking Road, Bandra West, Mumbai 400050",
-    business_phone: "+91 98200 00000",
-    gstin: "27AABCT1234A1Z5",
-    customer_name: "Rahul M",
-    issued_at: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
-    station_label: "PS5-1 — 90 min",
-    lines: [
-      { label: "Regular 60", detail: "PS5-1 · 90 min", amount: 120 },
-      { label: "Cold Coffee", qty: 1, amount: 80 },
-      { label: "Popcorn", qty: 2, amount: 120 },
-    ],
-    subtotal: 320,
-    discount: 20,
-    tax: 45.76,
-    tax_label: "GST (18%)",
-    total: 300,
-    payment_method: "UPI",
-    status: "paid",
-  },
-  {
-    id: "inv-41",
-    invoice_number: "INV-0041",
-    business_name: "WAGMI Gaming Lounge",
-    customer_name: "Walk-in",
-    issued_at: new Date(Date.now() - 5 * 60 * 60 * 1000).toISOString(),
-    station_label: "PC-2 — 60 min",
-    lines: [{ label: "Regular 60", detail: "PC-2 · 60 min", amount: 120 }],
-    subtotal: 120,
-    discount: 0,
-    tax: 18.31,
-    tax_label: "GST (18%)",
-    total: 120,
-    payment_method: "Cash",
-    status: "paid",
-  },
-  {
-    id: "inv-40",
-    invoice_number: "INV-0040",
-    business_name: "WAGMI Gaming Lounge",
-    customer_name: "Priya S",
-    issued_at: new Date(Date.now() - 9 * 60 * 60 * 1000).toISOString(),
-    station_label: "PS5-3 — 180 min",
-    lines: [
-      { label: "Regular 60", detail: "PS5-3 · 180 min", amount: 240 },
-      { label: "Maggi", qty: 2, amount: 100 },
-    ],
-    subtotal: 340,
-    discount: 0,
-    tax: 51.86,
-    tax_label: "GST (18%)",
-    total: 340,
-    payment_method: "Card",
-    status: "paid",
-  },
-  {
-    id: "inv-39",
-    invoice_number: "INV-0039",
-    business_name: "WAGMI Gaming Lounge",
-    customer_name: "Amit T",
-    issued_at: new Date(Date.now() - 28 * 60 * 60 * 1000).toISOString(),
-    station_label: "RIG-1 — 60 min",
-    lines: [{ label: "Rig 1 hr", detail: "RIG-1 · 60 min", amount: 200 }],
-    subtotal: 200,
-    discount: 0,
-    tax: 30.51,
-    tax_label: "GST (18%)",
-    total: 200,
-    payment_method: "UPI",
-    status: "paid",
-  },
-  {
-    id: "inv-38",
-    invoice_number: "INV-0038",
-    business_name: "WAGMI Gaming Lounge",
-    customer_name: "Walk-in",
-    issued_at: new Date(Date.now() - 31 * 60 * 60 * 1000).toISOString(),
-    station_label: "PC-5 — 30 min",
-    lines: [{ label: "Regular 30", detail: "PC-5 · 30 min", amount: 50 }],
-    subtotal: 50,
-    discount: 50,
-    tax: 0,
-    tax_label: "GST (18%)",
-    total: 0,
-    payment_method: "Free",
-    status: "void",
-  },
-  {
-    id: "inv-37",
-    invoice_number: "INV-0037",
-    business_name: "WAGMI Gaming Lounge",
-    customer_name: "Sneha D",
-    issued_at: new Date(Date.now() - 52 * 60 * 60 * 1000).toISOString(),
-    station_label: "PC-4 — 120 min",
-    lines: [
-      { label: "Regular 60", detail: "PC-4 · 120 min", amount: 120 },
-      { label: "Veg Sandwich", qty: 2, amount: 180 },
-    ],
-    subtotal: 300,
-    discount: 0,
-    tax: 45.76,
-    tax_label: "GST (18%)",
-    total: 300,
-    payment_method: "Cash",
-    status: "issued",
-  },
-];
+const EMPTY_INVOICE: InvoiceRecord = {
+  id: "",
+  invoice_number: "",
+  business_name: "",
+  customer_name: "Walk-in",
+  issued_at: new Date().toISOString(),
+  lines: [],
+  subtotal: 0,
+  discount: 0,
+  tax: 0,
+  tax_label: "Tax",
+  total: 0,
+  payment_method: "Cash",
+  status: "issued",
+};
+
 
 function money(n: number): string {
   return `₹${n.toFixed(2)}`;
@@ -820,44 +679,7 @@ const DEFAULT_LOYALTY: LoyaltySettings = {
   minRedeem: 100,
 };
 
-const MOCK_CUSTOMERS: CustomerRecord[] = [
-  {
-    id: "c1",
-    customer_name_enc: "Rahul Sharma",
-    customer_phone_enc: "+91 98765 43210",
-    total_sessions: 12,
-    total_spent: 4500,
-    loyalty_points: 450,
-    last_visit: "2026-08-07",
-    active_membership_id: "p1",
-  },
-  {
-    id: "c2",
-    customer_name_enc: "Priya Patel",
-    customer_phone_enc: "+91 91234 56789",
-    total_sessions: 3,
-    total_spent: 900,
-    loyalty_points: 0,
-    last_visit: "2026-08-05",
-    active_membership_id: null,
-  },
-  {
-    id: "c3",
-    customer_name_enc: "Amit Kumar",
-    customer_phone_enc: "+91 99876 54321",
-    total_sessions: 8,
-    total_spent: 2100,
-    loyalty_points: 210,
-    last_visit: "2026-08-06",
-    active_membership_id: "p2",
-  },
-];
 
-const MOCK_PLANS: MembershipPlan[] = [
-  { id: "p1", name: "Gold", price: 999, duration_days: 30, discount_percent: 10, points_multiplier: 2, free_hours_per_month: 2, fnb_discount_percent: 5 },
-  { id: "p2", name: "Silver", price: 499, duration_days: 30, discount_percent: 5, points_multiplier: 1.5, free_hours_per_month: 0, fnb_discount_percent: 0 },
-  { id: "p3", name: "Basic", price: 199, duration_days: 30, discount_percent: 0, points_multiplier: 1, free_hours_per_month: 0, fnb_discount_percent: 0 },
-];
 
 /** Mask middle digits: "+91 98765 43210" -> "+91 987xx xx210". */
 function maskPhone(phone?: string | null) {
@@ -1170,7 +992,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [selected, setSelected] = useState<Station | null>(null);
   const [detailsInitialView, setDetailsInitialView] = useState<"details" | "bill">("details");
   const [activeNav, setActiveNav] = useState<NavKey>("stations");
-  const [sessionLog, setSessionLog] = useState<SessionLogEntry[]>(MOCK_SESSION_LOG);
+  const [sessionLog, setSessionLog] = useState<SessionLogEntry[]>([]);
 
   // First-login welcome toast sequence (once per user).
   const welcomeFired = useRef(false);
@@ -1239,7 +1061,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const invoiceSeq = useRef(42);
   const [shiftOpen, setShiftOpen] = useState(false);
   const [shift, setShift] = useState<ShiftState | null>(null);
-  const [bookings, setBookings] = useState<Booking[]>(MOCK_BOOKINGS);
+  const [bookings, setBookings] = useState<Booking[]>([]);
   const [transferOpen, setTransferOpen] = useState(false);
   const nextInvoiceNumber = () =>
     `INV-${String(invoiceSeq.current++).padStart(4, "0")}`;
@@ -1365,8 +1187,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   }, []);
 
   /* ---- Customers, membership & loyalty ---- */
-  const [customers, setCustomers] = useState<CustomerRecord[]>(MOCK_CUSTOMERS);
-  const [plans, setPlans] = useState<MembershipPlan[]>(MOCK_PLANS);
+  const [customers, setCustomers] = useState<CustomerRecord[]>([]);
+  const [plans, setPlans] = useState<MembershipPlan[]>([]);
   const [loyalty, setLoyalty] = useState<LoyaltySettings>(DEFAULT_LOYALTY);
   const [sessionCustomers, setSessionCustomers] = useState<Record<string, CustomerRecord>>({});
 
@@ -1378,7 +1200,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         if (Array.isArray(rows)) setCustomers(rows as CustomerRecord[]);
       })
       .catch((err) =>
-        console.warn("[Supabase] Customer fetch failed, using mock data:", err?.message),
+        console.warn("[Supabase] Customer fetch failed, fetch failed:", err?.message),
       );
     listMembershipPlans()
       .then((rows: any) => {
@@ -1403,7 +1225,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       );
     fetchSessionHistory()
       .then((rows) => {
-        if (!Array.isArray(rows) || rows.length === 0) return;
+        if (!Array.isArray(rows)) return;
         setSessionLog(
           rows.map((r) => ({
             id: r.id,
@@ -4911,7 +4733,7 @@ function StartSessionForm({
   station,
   onCancel,
   onStart,
-  plans = MOCK_PLANS,
+  plans = [],
   rateCards = [],
 }: {
   station: Station;
@@ -8383,7 +8205,7 @@ function invoiceDayLabel(iso: string): string {
 }
 
 function InvoicesView({ onOpen }: { onOpen: (invoice: InvoiceRecord) => void }) {
-  const [invoiceList, setInvoiceList] = useState<InvoiceRecord[]>(MOCK_INVOICES);
+  const [invoiceList, setInvoiceList] = useState<InvoiceRecord[]>([]);
   const [query, setQuery] = useState("");
 
   // Tracks whether the real fetch succeeded (even with zero rows) so the
@@ -8396,13 +8218,12 @@ function InvoicesView({ onOpen }: { onOpen: (invoice: InvoiceRecord) => void }) 
         if (cancelled) return;
         setLoaded(true);
         const mapped = (Array.isArray(rows) ? rows : []).map((r, i) =>
-          normalizeInvoice(r, { ...MOCK_INVOICES[0], id: `remote-${i}` }),
+          normalizeInvoice(r, { ...EMPTY_INVOICE, id: `remote-${i}` }),
         );
         setInvoiceList(mapped);
       })
       .catch((err) => {
-        console.warn("[Supabase] Invoice fetch failed, using mock data:", err?.message);
-        // keep MOCK_INVOICES fallback (already in state)
+        console.warn("[Supabase] Invoice fetch failed:", err?.message);
       });
     return () => {
       cancelled = true;
