@@ -14,6 +14,91 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-05 — New tenants start with zero stations, not fake demo hardware
+
+**Fixed**: every business type seeded 3-6 fake pre-named stations on signup
+("PS5-1", "PS5-2", "RIG-1" for gaming; "Chair 1"-"4" for barber; "Room 1"-"3"
+for spa; etc.), so a brand-new owner's first look at the dashboard was
+hardware that didn't exist. This was the same "fake sample data on a fresh
+account" problem as the Sept 4 Invoices/Customers fix, just in
+`seed_tenant_defaults` instead.
+
+**Backend** (applied directly in Supabase, not a Lovable commit): rewrote
+`seed_tenant_defaults` to drop every `INSERT INTO stations (...)` across
+all six business types. Still seeds `device_types` (so "Select a type"
+isn't an empty dropdown when adding the first real station), and still
+seeds `rate_cards`/`services` as genuine pricing defaults — those are
+config the owner would want pre-filled and edit, not stand-ins for
+occupancy data, so left as-is.
+
+**Frontend**: this exposed something already fully built and just never
+reachable — `EmptyStationsState` (main dashboard), `AddStationModal`,
+`AddStationForm`, and the onboarding `StationSetupStep`
+(`src/features/onboarding/station-setup.tsx`), all wired to real
+`createStation`/`updateStationRow`/`deleteStationRow` calls. None of it
+needed building; the demo stations were just masking it since
+`stations.length === 0` never used to be true for a fresh tenant. Only
+fix needed: `StationSetupStep`'s header copy said "Your stations are
+ready — we set up defaults," which is now false. Changed to "Set up your
+stations — add the stations you want to track." Also deleted
+`SETUP_SUMMARY` in `src/features/onboarding/provision.ts`, a dead,
+unreferenced constant that listed the old (now nonexistent) seeded station
+counts per business type.
+
+**Also resolved this session, not a code bug**: two real accounts (this
+project's own owner account and an early tester, "Wagmi Gaming") were
+stuck in `profiles` with no `tenant_id` — signed up via Google successfully
+but never reached the onboarding wizard. Timestamps match exactly the
+OAuth Site URL / Redirect URL misconfiguration fixed the day before (see
+the entry right below this one) — `desk-session-manager.lovable.app` was missing from Supabase's
+Auth Redirect URLs allow-list, so every login silently fell back to the
+Lovable preview domain instead of the real app. Confirmed fixed via a live
+re-test with cleared cookies before this entry. Not yet reconfirmed with an
+actual end-to-end signup, that's the one open item.
+
+Commit `530995de`. Deployed via explicit `deploy_project` and confirmed
+live via fresh-tab bundle hash (`index-EcfadCRZ.js` → `index-BNdvF1rr.js`),
+no console errors.
+
+## 2026-09-04 — Google sign-in was silently landing on Lovable, not the app
+
+**Fixed**: every Google OAuth login, real production link or not, ended up
+redirected to Lovable's own preview/editor domain instead of the actual
+app. This is why a real tester ("Wagmi Gaming") saw a Lovable sign-in
+screen after authenticating, and why two accounts (including this
+project's own owner account) got stuck in `profiles` with no `tenant_id`
+ever set, they authenticated fine but never actually reached the app to
+complete onboarding.
+
+**Root cause, not a code bug**: Supabase Auth config, not `redirectTo`
+logic. The app correctly sends `redirect_to=https://desk-session-manager.
+lovable.app` (verified directly — reconstructed the exact `/authorize`
+request Supabase's JS SDK builds and confirmed the parameter). But
+Supabase's **Redirect URLs allow-list** only contained the Lovable preview
+domain (`id-preview--...lovable.app`); the real published domain was never
+added. Supabase silently rejects an unrecognized `redirect_to` and falls
+back to its **Site URL** default — which was also still set to that same
+preview domain. So every login, from any real link, quietly bounced to
+Lovable's (private) preview site instead of erroring or reaching the app.
+
+**Fix**: in Supabase Dashboard → Authentication → URL Configuration, added
+`https://desk-session-manager.lovable.app/**` to Redirect URLs and changed
+Site URL to `https://desk-session-manager.lovable.app`. Config-only, no
+code change, no deploy. Confirmed there's no MCP/API tool that exposes
+this setting — found and fixed by hand in the dashboard.
+
+**Verified two ways**: (1) queried Supabase's own `auth_logs` directly for
+the actual `/authorize` request `referer` on repeated live tests — the
+last broken request was 2026-09-04T14:53:17Z, everything from
+2026-09-04T15:00:10Z onward shows the correct production referer (~7 min
+propagation lag after saving, not an ongoing issue). (2) Redid the test
+from a fully cleared browser state (cookies/localStorage wiped on both the
+app's and Supabase's domains) to rule out anything cached client-side —
+same clean result. Have not completed an actual full Google login end to
+end (intentionally — that requires real credentials this session won't
+use), so the final callback landing page is inferred from the fix
+mechanism and the corrected `/authorize` referer, not directly observed.
+
 ## 2026-09-04 — Onboarding: recover from apparent-failure retries; drop the fake success URL
 
 **Fixed two bugs in `OnboardingWizard`** (`src/routes/index.tsx`):
