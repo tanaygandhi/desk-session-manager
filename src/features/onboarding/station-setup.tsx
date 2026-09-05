@@ -299,11 +299,11 @@ export function StationSetupStep({ onContinue }: { onContinue: () => void }) {
   return (
     <div>
       <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-        Your stations are ready
+        Set up your stations
       </h1>
       <p className="mt-2 text-sm text-muted-foreground">
-        We set up defaults based on your business type. You can rename, add, or remove stations
-        now — or customize later in Settings.
+        Add the stations you want to track — you can always add, rename, or remove them later in
+        Settings.
       </p>
 
       <div className="mt-8 space-y-3">

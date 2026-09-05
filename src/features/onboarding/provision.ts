@@ -31,12 +31,3 @@ export async function provisionTenant(input: ProvisionInput): Promise<string | n
   return (tenantId as string) ?? null;
 }
 
-/** What each business type gets seeded with — used for the review summary. */
-export const SETUP_SUMMARY: Record<string, string> = {
-  gaming: "6 stations (PS5, PC, Rig), 7 rate cards, module config",
-  barber: "4 chairs, 7 services (Hair, Beard, Spa), module config",
-  coworking: "3 desks + 1 meeting room, 3 rate cards, module config",
-  spa: "3 treatment rooms, 4 services, module config",
-  repair: "3 service bays, module config",
-  other: "3 generic stations, module config",
-};
