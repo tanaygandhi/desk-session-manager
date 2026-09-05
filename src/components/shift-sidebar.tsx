@@ -114,36 +114,6 @@ function todayISO(): string {
   ).padStart(2, "0")}`;
 }
 
-export const MOCK_BOOKINGS: Booking[] = [
-  {
-    id: "bk-1",
-    customer: "Rahul M",
-    deviceType: "PS5",
-    date: todayISO(),
-    start: "14:00",
-    durationMinutes: 60,
-    status: "confirmed",
-  },
-  {
-    id: "bk-2",
-    customer: "Priya S",
-    deviceType: "PC",
-    date: todayISO(),
-    start: "16:30",
-    durationMinutes: 60,
-    status: "pending",
-  },
-  {
-    id: "bk-3",
-    customer: "Arjun K",
-    deviceType: "Racing Rig",
-    date: todayISO(),
-    start: "18:00",
-    durationMinutes: 90,
-    status: "checked_in",
-  },
-];
-
 const STATUS_CLASS: Record<BookingStatus, string> = {
   pending:
     "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400",
@@ -743,7 +713,7 @@ function BookingsTab({
       {offline && (
         <div className="mb-2 flex items-center gap-1.5 rounded-lg border border-border/40 bg-muted/40 px-2 py-1 text-[11px] text-muted-foreground">
           <WifiOff className="h-3 w-3" />
-          Using offline data
+          Could not reach the server — bookings may be out of date
         </div>
       )}
 
