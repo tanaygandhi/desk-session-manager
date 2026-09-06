@@ -2128,9 +2128,18 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                           ),
                         );
                         if (planId) {
-                          assignMembership(customerId, planId).catch((err) =>
-                            console.warn("[Supabase] Membership assign failed:", err?.message),
-                          );
+                          assignMembership(customerId, planId)
+                            .then((result) => {
+                              const inv = result?.invoice;
+                              toast.success("Membership assigned", {
+                                description: inv?.invoice_number
+                                  ? `Invoice ${inv.invoice_number} generated`
+                                  : `${plan?.name ?? "Plan"} activated`,
+                              });
+                            })
+                            .catch((err) =>
+                              console.warn("[Supabase] Membership assign failed:", err?.message),
+                            );
                         }
                       }}
                     />
