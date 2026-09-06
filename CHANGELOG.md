@@ -51,11 +51,14 @@ resulting invoice had correct subtotal/tax/total math (₹999 + 18% GST =
 fully deleted the test invoice, line items, membership, and plan, leaving
 no residue.
 
-**Frontend polish** (Lovable): added a success toast at the
-`assignMembership()` call site (`src/routes/index.tsx` ~line 2130) —
+**Frontend polish** (Lovable, commit `574d10ef`): added a success toast at
+the `assignMembership()` call site (`src/routes/index.tsx` ~line 2130) —
 previously showed no feedback at all on success, only a console warning
-on failure. Now confirms the assignment and names the generated invoice
-number when present.
+on failure. Now shows `toast.success("Membership assigned", { description:
+"Invoice <number> generated" })`, falling back to the plan name if
+invoice generation ever failed server-side. `.catch()` untouched. Deployed
+via explicit `deploy_project`, confirmed live via fresh-tab bundle hash
+(`index-zDthDYfP.js` → `index-BFnVPzHz.js`), no console errors.
 
 **Also fixed**: Settings → Staff's "Reveal PIN" eye-toggle, which could
 never work — PINs are stored server-side only as a bcrypt hash
