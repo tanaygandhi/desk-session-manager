@@ -5,7 +5,7 @@ import {
   ListSkeleton,
   RefreshingBadge,
 } from "@/components/settings-skeletons";
-import { Pencil, Trash2, Plus, Eye, EyeOff, KeyRound, Info } from "lucide-react";
+import { Pencil, Trash2, Plus, KeyRound, Info } from "lucide-react";
 import { toast } from "sonner";
 import * as api from "@/features/settings/api";
 import { track } from "@/lib/posthog";
@@ -1042,7 +1042,6 @@ export function StaffTab({
   staff: StaffMember[];
   setStaff: (fn: (prev: StaffMember[]) => StaffMember[]) => void;
 }) {
-  const [revealed, setRevealed] = useState<Record<string, boolean>>({});
   const [editing, setEditing] = useState<StaffMember | null>(null);
   const [isNew, setIsNew] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
@@ -1203,16 +1202,7 @@ export function StaffTab({
                   <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                     <span className="flex items-center gap-1.5">
                       PIN
-                      <span className="font-mono tracking-widest text-foreground">
-                        {revealed[m.id] ? m.pin : "••••"}
-                      </span>
-                      <button
-                        className="text-muted-foreground hover:text-foreground"
-                        aria-label={revealed[m.id] ? "Hide PIN" : "Reveal PIN"}
-                        onClick={() => setRevealed((p) => ({ ...p, [m.id]: !p[m.id] }))}
-                      >
-                        {revealed[m.id] ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                      </button>
+                      <span className="font-mono tracking-widest text-foreground">••••</span>
                     </span>
                     {m.phone && <span>{m.phone}</span>}
                   </div>
