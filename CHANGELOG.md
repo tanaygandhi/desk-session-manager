@@ -14,6 +14,91 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-06 — Auth hardening, real signup bugs, and tenant-agnostic gaps found by actually testing new verticals
+
+**Removed a hardcoded login bypass** (`src/routes/index.tsx`, `handleAuthSubmit`):
+whenever the real Supabase sign-in/sign-up call threw, a fallback checked
+for the literal credentials `demo@cafe.com` / `demo1234` and, if matched,
+logged the visitor into the app with zero real authentication. A leftover
+demo-mode affordance that should never have been reachable in production —
+deleted outright. A failed auth attempt now falls straight through to the
+existing error-toast handling (already registered / invalid credentials /
+etc.), unchanged.
+
+**Added client-side password strength validation on signup**: minimum 8
+characters, at least one letter and one number, checked before
+`signUpWithEmail` is even called (blocks with a toast, no network request
+for an obviously-too-weak password). A hint line shows only in signup
+mode. Caveat, told to the user directly: this is client-side only —
+Supabase's own server-side password policy (Dashboard → Authentication →
+Policies) is a separate, still-unraised setting; client validation alone
+doesn't stop someone calling the signup API directly with a weak password.
+
+**Fixed the email confirmation 404**: `signUpWithEmail` in
+`src/lib/supabase.ts` sent `emailRedirectTo` to `${origin}/onboarding` — a
+route that doesn't exist anywhere in this app (confirmed: only `/` and
+`__root.tsx`). Every confirmation-link click 404'd; account/tenant
+creation succeeded server-side regardless, but the user was stranded on a
+broken page instead of landing in the app. Changed to just `origin`,
+matching the pattern already correct in `signInWithGoogle` two lines
+above — the root route already shows onboarding automatically via
+`needsOnboarding` once a session is detected (`detectSessionInUrl: true`
+was already set), so this is now fully automatic with no other change
+needed.
+
+**Fixed real data-loss bug in Rate Cards**: `createRateCard`/
+`updateRateCard` (`src/features/settings/api.ts`) never sent
+`applicable_device_types`, `happy_hour_days`, `happy_hour_start`, or
+`happy_hour_end` to Supabase, despite the edit form collecting all four
+and the read path expecting them back. Found by actually creating a
+Happy Hour rate card as a real user and seeing "undefined:00–undefined:00"
+render — a bug invisible to code review or typecheck, since omitting keys
+from an insert object doesn't fail type-checking. More serious
+consequence: device-type-scoped rate cards (the multi-tier/player-pricing
+feature from Sept 2) were silently never actually scoped — a card
+"restricted" to PS5 only was being saved with no restriction at all and
+applying to every device type. Fixed by adding all four fields to both
+insert and update payloads.
+
+**Tenant-agnostic gaps, found by signing up as a real repair shop and car
+spa** (not gaming cafes, which is all that had been tested end-to-end as
+a real user before now):
+- Add Station's name placeholder was hardcoded `"e.g. PS5-3"` for every
+  business type. Now derives from the selected device type
+  (`src/features/onboarding/station-setup.tsx`).
+- The station dashboard's "Snacks Sale" button was gaming-cafe-specific,
+  shown to every tenant regardless of vertical, and wasn't even wired to
+  anything (`toast("Snacks Sale coming soon")` — a pure stub). Replaced
+  with a real "Add-Ons" feature built on the existing `services`/
+  `service_categories` system (already fully tenant-customizable via
+  Settings → Services — satisfies "let the tenant create their own
+  add-on types" with zero new configuration UI needed).
+  - **Backend** (Supabase, direct): new RPC `record_addon_sale(p_lines,
+    p_payment_method, p_payment_reference, p_customer_id)` — takes a list
+    of `{service_id, quantity}`, builds a real `invoices` +
+    `invoice_line_items` row (correct tax handling, "Walk-in" customer
+    default), returns the invoice. Verified end-to-end with real test
+    data (correct subtotal/tax/total math), then cleaned up. Also seeded
+    real default services for the `repair` business type (Express
+    Service, Battery Jump Start, Oil Refill, Warranty Extension) — repair
+    shops now get sensible starting add-ons the same way barber/spa
+    already do.
+  - **Frontend — INCOMPLETE, known broken right now**: the button was
+    renamed to "Add-Ons" and wired to `setAddonOpen(true)`, and the
+    `recordAddonSale()` API wrapper was added, but the actual dialog
+    component was never built before the edit ran out of budget mid-task.
+    `addonOpen` state exists but nothing reads it — **clicking "Add-Ons"
+    currently does nothing**. A follow-up fix is written and queued,
+    blocked on Lovable credits. Do not treat this as shipped.
+
+Commits `62017f6` (demo bypass + password), `15c1f2d` (email redirect),
+`e179548` (rate card fields), `18f9958` (placeholder + partial Add-Ons).
+Deployed via explicit `deploy_project`, confirmed live via fresh-tab
+bundle hash (`index-BFnVPzHz.js` → `index-RLuq_UZS.js`), no console
+errors. **None of these have had a real signed-in click-through** — the
+password/demo-bypass/email-redirect fixes especially are worth a real
+signup attempt now that the flow should work end to end.
+
 ## 2026-09-06 — Membership sales now generate real invoices; removed the fake "Reveal PIN" toggle
 
 **Membership revenue was invisible — fixed, mostly on the backend.**
