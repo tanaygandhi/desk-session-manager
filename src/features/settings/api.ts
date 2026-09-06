@@ -250,6 +250,10 @@ export async function createRateCard(card: RateCard, sortOrder: number): Promise
     price_per_unit: card.pricePerUnit,
     unit: card.unit,
     is_happy_hour: Boolean(card.isHappyHour),
+    applicable_device_types: card.applicableTo,
+    happy_hour_days: card.happyHourDays ?? null,
+    happy_hour_start: card.happyHourStart ?? null,
+    happy_hour_end: card.happyHourEnd ?? null,
     active: true,
     sort_order: sortOrder,
   });
@@ -265,6 +269,10 @@ export async function updateRateCard(card: RateCard): Promise<void> {
       price_per_unit: card.pricePerUnit,
       unit: card.unit,
       is_happy_hour: Boolean(card.isHappyHour),
+      applicable_device_types: card.applicableTo,
+      happy_hour_days: card.happyHourDays ?? null,
+      happy_hour_start: card.happyHourStart ?? null,
+      happy_hour_end: card.happyHourEnd ?? null,
     })
     .eq("id", card.id);
   if (error) throw error;
