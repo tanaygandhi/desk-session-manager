@@ -35,7 +35,7 @@ export async function signUpWithEmail(email: string, password: string, fullName?
     email,
     password,
     options: {
-      emailRedirectTo: `${window.location.origin}/onboarding`,
+      emailRedirectTo: window.location.origin,
       data: fullName ? { full_name: fullName } : undefined,
     },
   });
