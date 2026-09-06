@@ -14,6 +14,31 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-05 — Removed remaining demo/mock data across all views
+
+**Not my edit** — Tanay made this directly in the Lovable editor (commit
+`042604f`, merged as `36e490c`, authored by `gpt-engineer-app[bot]`).
+Logging it here for the record since it's exactly the kind of change this
+file exists to track regardless of who made it.
+
+Deleted `MOCK_SESSION_LOG`, `MOCK_INVOICES`, and `MOCK_BOOKINGS` entirely
+(not just gated behind an error fallback — removed outright), completing
+what the Sept 4 empty-state fix started. `sessionLog`, `customers`,
+`plans`, `invoiceList`, and `bookings` now all default to `[]`. Invoices'
+fallback-shape object was replaced with a genuinely blank `EMPTY_INVOICE`
+template (all zeros/empty strings) used only to fill gaps in
+`normalizeInvoice`, not to display anything.
+
+**Verified after the fact** (this wasn't caught by anyone until checked
+today): the commit was sitting in git but had never been deployed — the
+live site was still serving the previous bundle. Deployed it via
+`deploy_project` and confirmed via fresh-tab bundle hash
+(`index-BNdvF1rr.js` → `index-DfpTF-I2.js`), no console errors. Also
+checked for dangling references to the deleted constants (none — grep
+across both touched files came up empty) and re-verified each real fetch
+path (`listCustomers`, `listMembershipPlans`, `fetchSessionHistory`,
+`listInvoices`) is still correctly wired and unaffected by the cleanup.
+
 ## 2026-09-05 — New tenants start with zero stations, not fake demo hardware
 
 **Fixed**: every business type seeded 3-6 fake pre-named stations on signup
