@@ -6803,6 +6803,10 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
     const fullName = (form.querySelector("#name") as HTMLInputElement | null)?.value ?? "";
     try {
       if (mode === "signup") {
+        if (!isPasswordStrong(password)) {
+          toast.error("Password must be at least 8 characters, with a letter and a number");
+          return;
+        }
         const result = await signUpWithEmail(email, password, fullName);
         if (!result?.session) {
           // Email confirmation required — do not enter the dashboard yet.
@@ -6819,13 +6823,6 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
     } catch (err) {
       const message = (err as Error)?.message ?? "";
       console.warn("[Supabase] Email auth failed:", message);
-      if (email === "demo@cafe.com" && password === "demo1234") {
-        toast.success(mode === "signin" ? "Welcome back" : "Account created");
-        identify("owner@wagmi", { name: "WAGMI Gaming", role: "owner" });
-        track("user_logged_in", { method: "email" });
-        onAuthed(mode === "signup");
-        return;
-      }
       if (/already registered|already exists/i.test(message)) {
         toast.error("Email already registered");
       } else if (/at least|password/i.test(message) && mode === "signup") {
