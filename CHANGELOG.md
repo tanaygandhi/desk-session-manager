@@ -14,6 +14,70 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-06 — Membership sales now generate real invoices; removed the fake "Reveal PIN" toggle
+
+**Membership revenue was invisible — fixed, mostly on the backend.**
+`customer_memberships` already captured `amount_paid`/`payment_method` at
+the moment `assign_membership()` ran, but that money never produced an
+invoice, a receipt, or any visible trace anywhere in the app. A salon
+selling a ₹999 membership had zero paper trail for it.
+
+**Backend** (applied directly in Supabase): added a nullable
+`invoices.membership_id` column (mirrors the existing `session_id`
+pattern). New RPC `generate_invoice_from_membership(p_membership_id)`
+mirrors `generate_invoice_from_session`'s exact structure — same tenant
+tax handling (`tax_enabled`/`tax_rate`), same invoice numbering
+(`next_invoice_num`), same line-item conventions — producing a real
+`invoices` row (line items: the plan fee as a `custom` item, tax as its
+own line if applicable) for a single membership sale. `assign_membership()`
+now calls this automatically right after creating the membership, wrapped
+in its own exception handler so a receipt-generation failure can never
+block the actual sale; the RPC's return JSON now includes an `invoice`
+object (`invoice_id`, `invoice_number`, `total`, `status`, or `null` if
+generation failed).
+
+Because this is backend-only and Invoices already pulls real data
+end-to-end, membership sales now show up in the Invoices tab with **no
+frontend change required** — confirmed by tracing `assignMembership()`'s
+existing call site, already wired since the membership CRUD work earlier
+in this engagement.
+
+**Verified end-to-end before shipping**: created a temporary test plan +
+assigned it to a real customer on the WAGMI test tenant inside a single
+transaction (used `SET LOCAL request.jwt.claims` to simulate tenant
+context, since `execute_sql` has no real auth session) — confirmed the
+resulting invoice had correct subtotal/tax/total math (₹999 + 18% GST =
+₹1178.82), correct customer name resolution, and correct line items. Then
+fully deleted the test invoice, line items, membership, and plan, leaving
+no residue.
+
+**Frontend polish** (Lovable): added a success toast at the
+`assignMembership()` call site (`src/routes/index.tsx` ~line 2130) —
+previously showed no feedback at all on success, only a console warning
+on failure. Now confirms the assignment and names the generated invoice
+number when present.
+
+**Also fixed**: Settings → Staff's "Reveal PIN" eye-toggle, which could
+never work — PINs are stored server-side only as a bcrypt hash
+(`staff_pins.pin_hash`), and the client always receives `pin: "••••"` on
+a real fetch. The toggle only ever appeared to "work" for a few seconds
+right after a `resetPin()` call, since that flow generates the real PIN
+client-side and holds it in local state before hashing. Removed the
+toggle entirely (`src/components/settings-tabs.tsx`) — PIN now shows as a
+static `••••` label. Left `resetPin()`/`randomPin()`/`resetStaffPin()`
+and the "Reset PIN" button untouched — that flow is the correct pattern
+already (shows the new PIN once via toast at generation time). Also
+removed the now-unused `revealed` state and `Eye`/`EyeOff` imports.
+
+Commit `cc59fa0d`. Deployed via explicit `deploy_project` and confirmed
+live via fresh-tab bundle hash (`index-DfpTF-I2.js` → `index-zDthDYfP.js`),
+no console errors. **Neither fix has had a real signed-in click-through**
+— same standing limitation as everything else this session (no account
+creation, no credential entry). Do one manual pass on both before Alpha:
+reset a staff PIN and confirm it still shows once correctly, and assign a
+membership plan to a real customer and confirm the invoice appears in the
+Invoices tab with correct amounts.
+
 ## 2026-09-05 — Removed remaining demo/mock data across all views
 
 **Not my edit** — Tanay made this directly in the Lovable editor (commit
