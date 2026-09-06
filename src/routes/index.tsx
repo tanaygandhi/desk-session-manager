@@ -7106,6 +7106,9 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
+              {mode === "signup" && (
+                <p className="text-xs text-muted-foreground">At least 8 characters, with a letter and a number</p>
+              )}
             </div>
             {mode === "signup" && (
               <div className="space-y-1.5">
