@@ -229,6 +229,7 @@ import {
   fetchSessionServices,
 } from "@/features/services/api";
 import { ServicePicker, SelectedServices } from "@/features/services/service-picker";
+import { recordAddonSale } from "@/features/services/api";
 import { fetchSessionHistory } from "@/features/sessions/api";
 import {
   applicableServices,
@@ -2469,6 +2470,7 @@ function StationStatBar({
   onTransfer?: () => void;
 }) {
   const [showRevenue, setShowRevenue] = useState(false);
+  const [addonOpen, setAddonOpen] = useState(false);
   const typeColors: Record<string, string> = {
     PS5: "#3b82f6",
     PC: "#f97316",
@@ -2542,10 +2544,10 @@ function StationStatBar({
           variant="outline"
           size="sm"
           className="h-8 gap-1.5 rounded-full border-emerald-500/30 text-xs text-emerald-600 hover:bg-emerald-500/10 dark:border-emerald-400/30 dark:text-emerald-400"
-          onClick={() => toast("Snacks Sale coming soon")}
+          onClick={() => setAddonOpen(true)}
         >
           <ShoppingBag className="h-3.5 w-3.5" />
-          Snacks Sale
+          Add-Ons
         </Button>
         <Button
           variant="outline"

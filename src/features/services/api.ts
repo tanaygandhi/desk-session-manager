@@ -44,3 +44,17 @@ export async function fetchSessionServices(sessionId: string): Promise<DbSession
   if (error) throw error;
   return (data ?? []) as unknown as DbSessionService[];
 }
+
+export async function recordAddonSale(
+  lines: { serviceId: string; quantity: number }[],
+  paymentMethod: "cash" | "upi" | "card",
+  customerId?: string | null,
+): Promise<{ invoice_id: string; invoice_number: string; total: number; status: string }> {
+  const { data, error } = await supabase.rpc("record_addon_sale", {
+    p_lines: lines.map((l) => ({ service_id: l.serviceId, quantity: l.quantity })),
+    p_payment_method: paymentMethod,
+    p_customer_id: customerId ?? null,
+  });
+  if (error) throw error;
+  return data as { invoice_id: string; invoice_number: string; total: number; status: string };
+}
