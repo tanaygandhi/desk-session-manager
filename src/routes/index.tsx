@@ -523,6 +523,10 @@ const RIG_SLOTS: { key: RigSlotKey; label: string }[] = [
   { key: "120", label: "2 hr" },
 ];
 
+function isPasswordStrong(pw: string): boolean {
+  return pw.length >= 8 && /[a-zA-Z]/.test(pw) && /[0-9]/.test(pw);
+}
+
 function isHappyHourActive(d: Date = new Date()): boolean {
   const day = d.getDay(); // 0 Sun - 6 Sat
   const hour = d.getHours();
