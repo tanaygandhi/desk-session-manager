@@ -103,7 +103,7 @@ export function AddStationForm({
           id="new-station-name"
           value={name}
           maxLength={40}
-          placeholder="e.g. PS5-3"
+          placeholder={`e.g. ${types.find((t) => t.id === typeId)?.name ?? "Station"} 1`}
           className="h-10"
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => {

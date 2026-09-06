@@ -229,6 +229,9 @@ import {
   fetchSessionServices,
 } from "@/features/services/api";
 import { ServicePicker, SelectedServices } from "@/features/services/service-picker";
+import { recordAddonSale } from "@/features/services/api";
+import { fetchServiceCategories, fetchServices } from "@/features/settings/api";
+import type { Service, ServiceCategory, SessionService } from "@/features/services/types";
 import { fetchSessionHistory } from "@/features/sessions/api";
 import {
   applicableServices,
@@ -2542,10 +2545,10 @@ function StationStatBar({
           variant="outline"
           size="sm"
           className="h-8 gap-1.5 rounded-full border-emerald-500/30 text-xs text-emerald-600 hover:bg-emerald-500/10 dark:border-emerald-400/30 dark:text-emerald-400"
-          onClick={() => toast("Snacks Sale coming soon")}
+          onClick={() => setAddonOpen(true)}
         >
           <ShoppingBag className="h-3.5 w-3.5" />
-          Snacks Sale
+          Add-Ons
         </Button>
         <Button
           variant="outline"
