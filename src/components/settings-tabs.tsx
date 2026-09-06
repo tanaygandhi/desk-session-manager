@@ -115,6 +115,12 @@ export interface RateCard {
   happyHourDays?: number[];
   happyHourStart?: number;
   happyHourEnd?: number;
+  /** Charge extra for additional players sharing one station (e.g. 4-player split-screen). */
+  multiplayerEnabled?: boolean;
+  /** How many players this card allows billing for, including the primary player. */
+  maxPlayers?: number;
+  /** Added to the base price per unit, per player beyond the first, up to maxPlayers. */
+  extraPlayerPrice?: number;
 }
 
 export interface StaffMember {
@@ -223,6 +229,9 @@ const emptyRate = (): RateCard => ({
   happyHourDays: [1, 2, 3, 4, 5],
   happyHourStart: 10,
   happyHourEnd: 13,
+  multiplayerEnabled: false,
+  maxPlayers: 4,
+  extraPlayerPrice: 0,
 });
 
 export function RateCardsTab({
@@ -277,6 +286,9 @@ export function RateCardsTab({
     if (!editing.label.trim()) return setError("Label is required");
     if (!(editing.pricePerUnit > 0)) return setError("Price must be greater than 0");
     if (editing.applicableTo.length === 0) return setError("Select at least one device type");
+    if (editing.multiplayerEnabled && !((editing.extraPlayerPrice ?? 0) > 0)) {
+      return setError("Extra player price must be greater than 0");
+    }
     if (isNew) {
       const card = { ...editing, id: `rc_${Date.now()}`, label: editing.label.trim() };
       setRateCards((prev) => [...prev, card]);
@@ -362,6 +374,11 @@ export function RateCardsTab({
                         Happy Hour
                       </Badge>
                     )}
+                    {rc.multiplayerEnabled && (
+                      <Badge variant="secondary" className="text-[10px]">
+                        Up to {rc.maxPlayers ?? 4} players
+                      </Badge>
+                    )}
                   </div>
                   <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
                     {rc.description}
@@ -422,6 +439,13 @@ export function RateCardsTab({
                     .join(", ")}{" "}
                   · {String(rc.happyHourStart).padStart(2, "0")}:00–
                   {String(rc.happyHourEnd).padStart(2, "0")}:00
+                </p>
+              )}
+
+              {rc.multiplayerEnabled && (rc.extraPlayerPrice ?? 0) > 0 && (
+                <p className="mt-3 text-xs text-muted-foreground">
+                  +{currency}
+                  {rc.extraPlayerPrice} {rc.unit} per extra player
                 </p>
               )}
             </CardContent>
@@ -587,6 +611,57 @@ export function RateCardsTab({
                           }
                         />
                       </div>
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between rounded-lg border border-border p-3">
+                  <div>
+                    <p className="text-sm font-medium">Multi-player pricing</p>
+                    <p className="text-xs text-muted-foreground">
+                      Charge extra for additional players sharing this station (e.g. a 4-player split-screen game).
+                    </p>
+                  </div>
+                  <Switch
+                    checked={!!editing.multiplayerEnabled}
+                    onCheckedChange={(v) =>
+                      setEditing({
+                        ...editing,
+                        multiplayerEnabled: v,
+                        maxPlayers: editing.maxPlayers ?? 4,
+                        extraPlayerPrice: editing.extraPlayerPrice ?? 0,
+                      })
+                    }
+                    aria-label="Multi-player pricing"
+                  />
+                </div>
+
+                {editing.multiplayerEnabled && (
+                  <div className="grid gap-4 rounded-lg bg-muted/40 p-3 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <FieldLabel htmlFor="rc-max-players" tip={"Most players this rate can bill for on one station, including the primary player."}>Max players</FieldLabel>
+                      <Input
+                        id="rc-max-players"
+                        type="number"
+                        min={2}
+                        max={8}
+                        value={editing.maxPlayers ?? 4}
+                        onChange={(e) =>
+                          setEditing({ ...editing, maxPlayers: Number(e.target.value) })
+                        }
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <FieldLabel htmlFor="rc-extra-player-price" tip={`Added to the price above per extra player, at the same "${editing.unit}" cadence.`}>Extra player price ({currency})</FieldLabel>
+                      <Input
+                        id="rc-extra-player-price"
+                        type="number"
+                        min={0}
+                        value={editing.extraPlayerPrice ?? 0}
+                        onChange={(e) =>
+                          setEditing({ ...editing, extraPlayerPrice: Number(e.target.value) })
+                        }
+                      />
                     </div>
                   </div>
                 )}

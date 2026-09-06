@@ -747,6 +747,8 @@ interface Player {
   name: string;
   phone?: string;
   isPrimary: boolean;
+  /** DB id from session_players, once the add has round-tripped to Supabase. */
+  id?: string;
 }
 
 
@@ -790,14 +792,23 @@ function rateCardFor(label: string | undefined, rateCards: RateCard[] = []): Rat
  * totals and receipts; the session's snapshotted `rate_price` is only a fallback
  * for labels that no longer exist as a rate card. Never a hardcoded constant.
  */
+/** Surcharge for players beyond the first, capped at the card's max players. */
+function extraPlayerSurcharge(card: RateCard | null, playerCount: number): number {
+  if (!card?.multiplayerEnabled || !card.extraPlayerPrice) return 0;
+  const maxPlayers = Math.max(1, card.maxPlayers ?? 1);
+  const billablePlayers = Math.min(Math.max(1, playerCount), maxPlayers);
+  return (billablePlayers - 1) * card.extraPlayerPrice;
+}
+
 function resolvePriceInfo(
   label: string | undefined,
   ratePrice: number | undefined,
   rateCards: RateCard[] = [],
+  playerCount = 1,
 ): { price: number | null; source: "live" | "snapshot" | "none" } {
   const card = rateCardFor(label, rateCards);
   if (card && Number.isFinite(card.pricePerUnit) && card.pricePerUnit > 0) {
-    return { price: card.pricePerUnit, source: "live" };
+    return { price: card.pricePerUnit + extraPlayerSurcharge(card, playerCount), source: "live" };
   }
   if (typeof ratePrice === "number" && Number.isFinite(ratePrice) && ratePrice > 0) {
     return { price: ratePrice, source: "snapshot" };
@@ -809,8 +820,9 @@ function resolveUnitPrice(
   label: string | undefined,
   ratePrice: number | undefined,
   rateCards: RateCard[] = [],
+  playerCount = 1,
 ): number | null {
-  return resolvePriceInfo(label, ratePrice, rateCards).price;
+  return resolvePriceInfo(label, ratePrice, rateCards, playerCount).price;
 }
 
 /** True when the session row has no usable `rate_price` and pricing is derived live. */
@@ -846,11 +858,11 @@ function calcCharge(
   billing: string | undefined,
   startedAt: number | undefined,
   now: number,
-  opts: { ratePrice?: number; rateCards?: RateCard[]; graceMinutes?: number } = {},
+  opts: { ratePrice?: number; rateCards?: RateCard[]; graceMinutes?: number; playerCount?: number } = {},
 ): number {
   if (!billing || !startedAt) return 0;
   const cards = opts.rateCards ?? [];
-  const price = resolveUnitPrice(billing, opts.ratePrice, cards);
+  const price = resolveUnitPrice(billing, opts.ratePrice, cards, opts.playerCount ?? 1);
   if (price == null) return 0;
   const block = blockMinutesFor(billing, rateCardFor(billing, cards)?.unit);
   if (block == null) return price; // flat slot price
@@ -867,12 +879,14 @@ function stationTimeCharge(
   now: number,
   rateCards: RateCard[] = [],
   graceMinutes = 0,
+  playerCount = 1,
 ): number {
   const start = station.startedAt ? effectiveStart(station, now) : undefined;
   return calcCharge(station.billing, start, now, {
     ratePrice: station.ratePrice,
     rateCards,
     graceMinutes,
+    playerCount,
   });
 }
 
@@ -885,9 +899,10 @@ function nextBlockInfo(
   now: number,
   rateCards: RateCard[] = [],
   graceMinutes = 0,
+  playerCount = 1,
 ): { block: number; at: number; secondsLeft: number } | null {
   if (!station.billing || !station.startedAt) return null;
-  const price = resolveUnitPrice(station.billing, station.ratePrice, rateCards);
+  const price = resolveUnitPrice(station.billing, station.ratePrice, rateCards, playerCount);
   if (price == null) return null;
   const block = blockMinutesFor(station.billing, rateCardFor(station.billing, rateCards)?.unit);
   if (block == null) return null;
@@ -1344,7 +1359,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     const stationRow = stations.find((s) => s.id === stationId);
     const stationBillingMode = stationRow?.billingMode ?? "time";
     const isServiceMode = stationBillingMode === "service";
-    const startRatePriceRaw = rateCards.find((r) => r.label === billingLabel)?.pricePerUnit;
+    const startRateCard = rateCards.find((r) => r.label === billingLabel);
+    const startRatePriceRaw = startRateCard?.pricePerUnit;
     const startRatePrice =
       !isServiceMode &&
       typeof startRatePriceRaw === "number" && Number.isFinite(startRatePriceRaw) && startRatePriceRaw > 0
@@ -1355,6 +1371,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     startSession({
       station_id: stationId,
       billing_mode: stationBillingMode,
+      rate_card_id: isServiceMode ? undefined : startRateCard?.id,
       rate_label: isServiceMode ? undefined : billingLabel,
       rate_price: startRatePrice,
       customer_name: customer,
@@ -1501,6 +1518,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 
   const handleAddPlayer = (stationId: string, player: Player) => {
     const sessionId = sessionIds.current[stationId] ?? stationId;
+    setSessionPlayers((prev) => ({ ...prev, [stationId]: [...(prev[stationId] ?? []), player] }));
     try {
       supabase
         .rpc("add_session_player", {
@@ -1508,20 +1526,45 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
           p_name: player.name,
           p_phone: player.phone ?? null,
         })
-        .then(({ error }: { error: unknown }) => {
-          if (error) console.warn("[Supabase] add_session_player failed, using local state:", error);
+        .then(({ data, error }: { data: { player_id?: string } | null; error: unknown }) => {
+          if (error) {
+            console.warn("[Supabase] add_session_player failed, using local state:", error);
+            return;
+          }
+          // Billing (extra-player surcharge) reads sessions.player_count server-side, which this
+          // RPC increments — the DB id below is only needed so a later remove can undo it there too.
+          if (data?.player_id) {
+            setSessionPlayers((prev) => ({
+              ...prev,
+              [stationId]: (prev[stationId] ?? []).map((p) =>
+                p === player ? { ...p, id: data.player_id } : p,
+              ),
+            }));
+          }
         });
     } catch (err) {
       console.warn("[Supabase] add_session_player failed, using local state:", err);
     }
-    setSessionPlayers((prev) => ({ ...prev, [stationId]: [...(prev[stationId] ?? []), player] }));
   };
 
   const handleRemovePlayer = (stationId: string, index: number) => {
+    const sessionId = sessionIds.current[stationId] ?? stationId;
+    const player = sessionPlayers[stationId]?.[index];
     setSessionPlayers((prev) => ({
       ...prev,
       [stationId]: (prev[stationId] ?? []).filter((_, i) => i !== index),
     }));
+    if (player?.id) {
+      try {
+        supabase
+          .rpc("remove_session_player", { p_session_id: sessionId, p_player_id: player.id })
+          .then(({ error }: { error: unknown }) => {
+            if (error) console.warn("[Supabase] remove_session_player failed:", error);
+          });
+      } catch (err) {
+        console.warn("[Supabase] remove_session_player failed:", err);
+      }
+    }
   };
 
   const handleUpdateFnb = (stationId: string, items: FnbItem[]) => {
@@ -5414,6 +5457,7 @@ function SessionDetails({
     ratePrice: station.ratePrice,
     rateCards,
     graceMinutes,
+    playerCount: 1 + players.length,
   });
   const serviceCharge = servicesTotal(sessionServices);
   const sessionCharge = isServiceMode ? serviceCharge : timeCharge;
@@ -5561,7 +5605,9 @@ function SessionDetails({
             </div>
           )}
           {(() => {
-            const nb = station.isPaused ? null : nextBlockInfo(station, now, rateCards);
+            const nb = station.isPaused
+              ? null
+              : nextBlockInfo(station, now, rateCards, graceMinutes, 1 + players.length);
             return nb ? (
               <div className="mb-4 flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground tabular-nums">
                 <Timer className="h-3.5 w-3.5" />
@@ -6474,10 +6520,10 @@ function StationCard({
   const occupied = station.status === "Occupied";
   const paused = occupied && !!station.isPaused;
   const liveTotal =
-    stationTimeCharge(station, now, rateCards, graceMinutes) + fnbTotal(station.fnb);
+    stationTimeCharge(station, now, rateCards, graceMinutes, playerCount) + fnbTotal(station.fnb);
   const rateRecalculated = occupied && isRateRecalculated(station, rateCards);
   const nextBlock =
-    occupied && !paused ? nextBlockInfo(station, now, rateCards, graceMinutes) : null;
+    occupied && !paused ? nextBlockInfo(station, now, rateCards, graceMinutes, playerCount) : null;
 
 
   return (

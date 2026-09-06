@@ -238,6 +238,9 @@ export async function fetchRateCards(): Promise<RateCard[]> {
     happyHourDays: c.happy_hour_days ?? undefined,
     happyHourStart: c.happy_hour_start ?? undefined,
     happyHourEnd: c.happy_hour_end ?? undefined,
+    multiplayerEnabled: Boolean(c.multiplayer_enabled),
+    maxPlayers: Number(c.max_players ?? 1),
+    extraPlayerPrice: c.extra_player_price != null ? Number(c.extra_player_price) : undefined,
   }));
 }
 
@@ -254,6 +257,9 @@ export async function createRateCard(card: RateCard, sortOrder: number): Promise
     happy_hour_days: card.happyHourDays ?? null,
     happy_hour_start: card.happyHourStart ?? null,
     happy_hour_end: card.happyHourEnd ?? null,
+    multiplayer_enabled: Boolean(card.multiplayerEnabled),
+    max_players: card.maxPlayers ?? 1,
+    extra_player_price: card.multiplayerEnabled ? card.extraPlayerPrice ?? 0 : null,
     active: true,
     sort_order: sortOrder,
   });
@@ -273,6 +279,9 @@ export async function updateRateCard(card: RateCard): Promise<void> {
       happy_hour_days: card.happyHourDays ?? null,
       happy_hour_start: card.happyHourStart ?? null,
       happy_hour_end: card.happyHourEnd ?? null,
+      multiplayer_enabled: Boolean(card.multiplayerEnabled),
+      max_players: card.maxPlayers ?? 1,
+      extra_player_price: card.multiplayerEnabled ? card.extraPlayerPrice ?? 0 : null,
     })
     .eq("id", card.id);
   if (error) throw error;
