@@ -14,6 +14,45 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-06 — Multi-player pricing on rate cards, and two billing gaps it exposed
+
+**Built multi-player pricing** for stations that seat more than one person at
+once (e.g. a 4-player split-screen on a single PS5). Rate cards gained a
+toggle in Settings (`src/components/settings-tabs.tsx`): "Multi-player
+pricing" with a max-players cap (2–8) and an extra-player price, added to
+the base per-unit price for each player beyond the first, up to the cap.
+Off by default on every existing card — zero behavior change until a
+tenant explicitly turns it on for a specific rate. Schema: `rate_cards`
+gained `multiplayer_enabled`, `max_players`, `extra_player_price`
+(Supabase migration, not in git). Mapped in `src/features/settings/api.ts`
+and priced client-side via a new `extraPlayerSurcharge()` helper folded
+into `resolvePriceInfo`/`calcCharge`/`stationTimeCharge`/`nextBlockInfo`
+in `src/routes/index.tsx`, so live running totals, the next-block timer,
+and the final invoice all agree.
+
+**Found while wiring this up — `sessions.rate_card_id` was never sent.**
+The column existed and `stop-session` was ready to use it, but
+`handleStart` only ever sent `rate_label`/`rate_price`, never the card's
+id. That meant `stop-session` had no way to look up a card's multiplier
+config server-side. Fixed by passing `rate_card_id` from the matched rate
+card at session start; `stop-session` now looks it up and applies the
+same per-block surcharge logic there, authoritatively, mirroring the
+client-side calc exactly (deployed as `stop-session` v6).
+
+**Found while wiring this up — removing a player never synced to the DB.**
+`add_session_player` correctly incremented `sessions.player_count`, but
+`handleRemovePlayer` only ever updated local React state — the
+`session_players` row stayed and the count never went back down. Since
+billing now reads `player_count` directly, a removed player would have
+kept getting billed. Added a `remove_session_player` RPC (deletes the row,
+decrements the count, floored at 1) and wired the frontend's player-add
+flow to capture the DB-returned `player_id` so removal can reference it.
+
+Shipped as commit `61aa0e2`, deployed and verified live (`latest_commit_sha`
+matches, screenshot and console clean) before this entry was written.
+
+---
+
 ## 2026-09-06 — Auth hardening, real signup bugs, and tenant-agnostic gaps found by actually testing new verticals
 
 **Removed a hardcoded login bypass** (`src/routes/index.tsx`, `handleAuthSubmit`):
