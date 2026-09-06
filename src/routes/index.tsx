@@ -230,8 +230,6 @@ import {
 } from "@/features/services/api";
 import { ServicePicker, SelectedServices } from "@/features/services/service-picker";
 import { recordAddonSale } from "@/features/services/api";
-import { fetchServiceCategories, fetchServices } from "@/features/settings/api";
-import type { Service, ServiceCategory, SessionService } from "@/features/services/types";
 import { fetchSessionHistory } from "@/features/sessions/api";
 import {
   applicableServices,
@@ -2472,6 +2470,7 @@ function StationStatBar({
   onTransfer?: () => void;
 }) {
   const [showRevenue, setShowRevenue] = useState(false);
+  const [addonOpen, setAddonOpen] = useState(false);
   const typeColors: Record<string, string> = {
     PS5: "#3b82f6",
     PC: "#f97316",
