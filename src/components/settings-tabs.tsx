@@ -1042,7 +1042,6 @@ export function StaffTab({
   staff: StaffMember[];
   setStaff: (fn: (prev: StaffMember[]) => StaffMember[]) => void;
 }) {
-  
   const [editing, setEditing] = useState<StaffMember | null>(null);
   const [isNew, setIsNew] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
