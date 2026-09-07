@@ -14,6 +14,16 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-07 — Add-Ons dialog, OneSignal, PostHog tracking shipped; found and fixed a second demo-mode auth bypass
+
+**Shipped via Lovable, verified live on prod** (bundle hash + console checked after each): the Add-Ons dialog (`src/routes/index.tsx`, `AddonsDialog` — loads tenant services, quantity picker, optional attach-to-session, cash/upi/card, calls `recordAddonSale`), the OneSignal Web SDK base integration (`src/routes/__root.tsx` head config + `public/OneSignalSDKWorker.js`, app id `e94073d0-1841-42d3-972a-a06791f1a8d9`, no prompt UI), and three new PostHog events (`membership_assigned`, `invoice_printed`, `station_added`). The invoice-print CSS fix is still queued — one send silently returned "accepted" but never actually reached the project (no error, just vanished), and the resend hit exhausted credits.
+
+**Found and removed a second demo-mode auth bypass**, same shape as the `demo@cafe.com` one removed 2026-09-06 but in the Google OAuth path: `handleGoogle`'s catch block in `src/routes/index.tsx` — if `signInWithGoogle()` threw for *any* reason (popup blocked, misconfigured redirect, network blip), it toasted a fake success, called `identify("owner@wagmi", { name: "WAGMI Gaming", role: "owner" })`, and let the visitor into the dashboard with zero real Supabase session. Deleted; a failed Google sign-in now shows a plain error toast. Also dropped the same hardcoded `owner@wagmi`/`WAGMI Gaming` fallback from the legitimate email sign-in's `identify()` call — unreachable in practice (email is required for that call to succeed at all) but worth removing since it's the same naming smell.
+
+**Found a real gap in PostHog data quality while checking WAGMI's tenant data**: confirmed real events are landing (`session_started`, `session_billed`, `settings_saved`, etc., with today's timestamps) — so tracking works. But there is no `tenant_id`/business-identifying property anywhere in `track()` or `identify()` calls, so WAGMI's events are commingled with every other test tenant's in one PostHog project with no way to filter by tenant. Compounding it, `src/lib/posthog.ts` sets `persistence: "memory"`, so `distinct_id` resets on every reload — confirmed in the data as 20+ short-lived anonymous UUIDs alongside a handful of real emails, instead of one stable id per visitor. Not fixed yet — flagged as a punch-list item, not done silently, since it touches `posthog.ts` and every `identify()` call site.
+
+---
+
 ## 2026-09-06 — Multi-player pricing on rate cards, and two billing gaps it exposed
 
 **Built multi-player pricing** for stations that seat more than one person at
