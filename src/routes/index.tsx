@@ -232,6 +232,7 @@ import { ServicePicker, SelectedServices } from "@/features/services/service-pic
 import { recordAddonSale } from "@/features/services/api";
 import { fetchSessionHistory } from "@/features/sessions/api";
 import {
+  addServiceLine,
   applicableServices,
   servicesTotal,
   type Service,
