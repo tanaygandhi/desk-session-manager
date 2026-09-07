@@ -14,6 +14,26 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-07 — PostHog exception autocapture instead of Sentry
+
+Asked whether Sentry was needed at this stage — no: PostHog already has an
+Error Tracking product and the SDK is already installed, so a second
+vendor for the same job was more than this stage needs. Enabled
+`capture_exceptions` in `src/lib/posthog.ts`'s `posthog.init` —
+unhandled errors and unhandled promise rejections now reach PostHog's
+Error Tracking automatically. `capture_console_errors` deliberately left
+off: the app already logs plenty of expected, gracefully-recovered
+failures via `console.warn`/`console.error` (e.g. "saved locally only"
+when a Supabase write fails offline), and capturing every one would bury
+real unhandled bugs in that noise.
+
+**One thing left for Tanay to check in the PostHog UI, not code**: per
+PostHog's own docs, there's also a project-level "exception autocapture"
+toggle (Settings → Error tracking) that gates whether captured exceptions
+actually populate the Error Tracking product — worth confirming it's on.
+
+---
+
 ## 2026-09-07 — Closed the Google-login tracking gap
 
 `user_logged_in` fired correctly for email and PIN sign-in, but never for a
