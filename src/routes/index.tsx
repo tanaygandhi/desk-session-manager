@@ -2645,7 +2645,7 @@ function AddonsDialog({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [lines, setLines] = useState<SessionService[]>([]);
   const [attachStation, setAttachStation] = useState<string>("");
-  const [method, setMethod] = useState<"cash" | "upi" | "card" | "free" | "other">("cash");
+  const [method, setMethod] = useState<"cash" | "upi" | "card">("cash");
   const [busy, setBusy] = useState(false);
 
   // Reset transient state whenever the dialog opens.
