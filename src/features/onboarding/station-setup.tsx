@@ -86,6 +86,7 @@ export function AddStationForm({
         sortOrder: nextOrder,
         deviceTypeId: typeId || null,
       });
+      track("station_added", { device_type: type?.name });
       setName("");
       await onCreated();
       toast.success(`${label} added`);
