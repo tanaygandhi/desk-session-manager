@@ -2812,7 +2812,7 @@ function AddonsDialog({
             <div className="space-y-1.5">
               <Label className="text-xs text-muted-foreground">Payment method</Label>
               <div className="flex flex-wrap gap-1.5">
-                {(["cash", "upi", "card", "free", "other"] as const).map((m) => (
+                {(["cash", "upi", "card"] as const).map((m) => (
                   <button
                     key={m}
                     type="button"
