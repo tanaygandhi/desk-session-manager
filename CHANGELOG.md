@@ -14,6 +14,28 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-07 — PostHog tenant identification fixed
+
+Closed the gap flagged earlier the same day: identity is now set from
+one authoritative place, `src/features/auth/auth-provider.tsx`, once
+the real Supabase session AND `profile.tenant_id` are both known —
+covers Google, email, and PIN sign-in alike (all three produce a real
+session through the same `onAuthStateChange` listener), instead of
+three scattered `identify()` calls in `src/routes/index.tsx` keyed on
+whatever was locally convenient (raw email, raw 4-digit PIN). The
+PIN-keyed one was a genuine bug beyond just "no tenant filter": two
+different tenants whose staff happened to pick the same PIN would
+have collided into the *same* PostHog person, since nothing scoped it
+per tenant. Person now carries `tenant_id`/`role`/`business_name`/
+`business_type`; added `posthog.group("tenant", ...)` (new `group()`
+wrapper in `src/lib/posthog.ts`) so events can also be rolled up by
+tenant as a first-class PostHog Group. Also removed
+`persistence: "memory"` from `posthog.init` — that was resetting
+`distinct_id` on every page reload, which is why the data showed 20+
+short-lived anonymous ids instead of one stable id per real visitor.
+
+---
+
 ## 2026-09-07 — Add-Ons dialog, OneSignal, PostHog tracking shipped; found and fixed a second demo-mode auth bypass
 
 **Shipped via Lovable, verified live on prod** (bundle hash + console checked after each): the Add-Ons dialog (`src/routes/index.tsx`, `AddonsDialog` — loads tenant services, quantity picker, optional attach-to-session, cash/upi/card, calls `recordAddonSale`), the OneSignal Web SDK base integration (`src/routes/__root.tsx` head config + `public/OneSignalSDKWorker.js`, app id `e94073d0-1841-42d3-972a-a06791f1a8d9`, no prompt UI), and three new PostHog events (`membership_assigned`, `invoice_printed`, `station_added`). The invoice-print CSS fix is still queued — one send silently returned "accepted" but never actually reached the project (no error, just vanished), and the resend hit exhausted credits.
