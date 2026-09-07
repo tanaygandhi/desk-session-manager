@@ -8492,7 +8492,12 @@ function InvoiceReceipt({
         <Button
           variant="outline"
           className="flex-1"
-          onClick={() => typeof window !== "undefined" && window.print()}
+          onClick={() => {
+            if (typeof window !== "undefined") {
+              track("invoice_printed", { invoice_number: invoice.invoice_number });
+              window.print();
+            }
+          }}
         >
           <Printer className="mr-2 h-4 w-4" /> Print
         </Button>
