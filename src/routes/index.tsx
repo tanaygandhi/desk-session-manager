@@ -1901,6 +1901,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         stations={stations}
         todayRevenue={todayRevenue}
         shiftActive={!!shift}
+        sessionCustomers={sessionCustomers}
         onToggleShift={() => setShiftOpen((v) => !v)}
         onTransfer={() => {
           if (stations.every((s) => s.status !== "Occupied")) {
