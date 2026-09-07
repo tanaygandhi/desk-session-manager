@@ -16,6 +16,15 @@ export function initPostHog() {
       capture_pageleave: true,
       // Default (localStorage+cookie) persistence — memory-only reset distinct_id on
       // every reload, fragmenting one real visitor into dozens of anonymous ids.
+      capture_exceptions: {
+        capture_unhandled_errors: true,
+        capture_unhandled_rejections: true,
+        // Left off deliberately: the app already logs plenty of expected, gracefully
+        // handled failures via console.warn/console.error (e.g. "saved locally only"
+        // when a Supabase write fails offline) — capturing every console.error would
+        // bury real, unhandled bugs in noise from conditions we already recovered from.
+        capture_console_errors: false,
+      },
       loaded: (ph) => {
         if (import.meta.env.DEV) {
           ph.opt_out_capturing();
