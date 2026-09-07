@@ -7091,11 +7091,8 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
       await signInWithGoogle();
       // Redirect flow; auth listener completes sign-in on return.
     } catch (err) {
-      console.warn("[Supabase] Google sign-in failed, using demo mode:", (err as Error)?.message);
-      toast.success(mode === "signin" ? "Signed in with Google" : "Account created");
-      identify("owner@wagmi", { name: "WAGMI Gaming", role: "owner" });
-      track("user_logged_in", { method: "google" });
-      onAuthed(mode === "signup");
+      console.warn("[Supabase] Google sign-in failed:", (err as Error)?.message);
+      toast.error("Could not sign in with Google");
     }
   };
 
@@ -7121,7 +7118,7 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
         }
       } else await signInWithEmail(email, password);
       toast.success(mode === "signin" ? "Welcome back" : "Account created");
-      identify(email || "owner@wagmi", { name: email || "WAGMI Gaming", role: "owner" });
+      identify(email, { name: email, role: "owner" });
       track("user_logged_in", { method: "email" });
       onAuthed(mode === "signup");
     } catch (err) {
