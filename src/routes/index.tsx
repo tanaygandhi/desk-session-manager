@@ -2182,6 +2182,10 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                           assignMembership(customerId, planId)
                             .then((result) => {
                               const inv = result?.invoice;
+                              track("membership_assigned", {
+                                plan_name: plan?.name,
+                                invoice_number: inv?.invoice_number,
+                              });
                               toast.success("Membership assigned", {
                                 description: inv?.invoice_number
                                   ? `Invoice ${inv.invoice_number} generated`
