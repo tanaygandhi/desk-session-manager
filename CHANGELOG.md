@@ -14,6 +14,20 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-07 — Closed the Google-login tracking gap
+
+`user_logged_in` fired correctly for email and PIN sign-in, but never for a
+successful Google sign-in — the only tracking call in that path was in the
+demo-mode bypass removed earlier the same day, and it fired on *failure*.
+Fixed in `src/features/auth/auth-provider.tsx`'s `onAuthStateChange`
+listener: since Google is a redirect flow, that listener firing `SIGNED_IN`
+with `session.user.app_metadata.provider === "google"` is the only place a
+real Google success is observable, so that's where the track call now
+lives — not inside `handleGoogle()`, which only ever knows whether the
+redirect *started*, not whether it succeeded.
+
+---
+
 ## 2026-09-07 — PostHog tenant identification fixed
 
 Closed the gap flagged earlier the same day: identity is now set from
