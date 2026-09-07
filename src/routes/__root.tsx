@@ -103,6 +103,21 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       },
       { rel: "icon", type: "image/png", href: "/favicon.png" },
     ],
+    scripts: [
+      // OneSignal Web SDK v16 — base init only (no permission-prompt UI).
+      {
+        src: "https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js",
+        defer: true,
+      },
+      {
+        children: `window.OneSignalDeferred = window.OneSignalDeferred || [];
+OneSignalDeferred.push(async function(OneSignal) {
+  await OneSignal.init({
+    appId: "e94073d0-1841-42d3-972a-a06791f1a8d9",
+  });
+});`,
+      },
+    ],
   }),
   shellComponent: RootShell,
   component: RootComponent,
