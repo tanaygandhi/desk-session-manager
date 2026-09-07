@@ -10,7 +10,7 @@ import type { Session, User } from "@supabase/supabase-js";
 
 import { supabase } from "@/lib/supabase";
 import { fetchTenant } from "@/features/settings/api";
-import { identify, group } from "@/lib/posthog";
+import { identify, group, track } from "@/lib/posthog";
 
 export interface AuthProfile {
   id: string;
@@ -94,6 +94,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!active) return;
         setSession(next);
         setLoading(false);
+        // Google is a redirect flow — this listener firing with a fresh SIGNED_IN
+        // is the only place a successful Google sign-in is actually observable.
+        // Email/PIN track "user_logged_in" at their own call sites instead, since
+        // those succeed synchronously without a redirect round-trip.
+        if (_event === "SIGNED_IN" && next?.user?.app_metadata?.provider === "google") {
+          track("user_logged_in", { method: "google" });
+        }
       });
       unsubscribe = () => subscription.unsubscribe();
     } catch (err) {
