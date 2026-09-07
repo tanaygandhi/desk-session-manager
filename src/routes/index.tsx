@@ -2506,12 +2506,14 @@ function StationStatBar({
   shiftActive,
   onToggleShift,
   onTransfer,
+  sessionCustomers = {},
 }: {
   stations: Station[];
   todayRevenue?: number | null;
   shiftActive?: boolean;
   onToggleShift?: () => void;
   onTransfer?: () => void;
+  sessionCustomers?: Record<string, CustomerRecord>;
 }) {
   const [showRevenue, setShowRevenue] = useState(false);
   const [addonOpen, setAddonOpen] = useState(false);
