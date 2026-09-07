@@ -29,6 +29,7 @@ import {
   type DeviceTypeOption,
 } from "@/features/settings/api";
 import type { SettingsStation } from "@/components/settings-tabs";
+import { track } from "@/lib/posthog";
 
 /* ---------------------------------------------------------- add station form */
 
@@ -85,6 +86,7 @@ export function AddStationForm({
         sortOrder: nextOrder,
         deviceTypeId: typeId || null,
       });
+      track("station_added", { device_type: type?.name });
       setName("");
       await onCreated();
       toast.success(`${label} added`);

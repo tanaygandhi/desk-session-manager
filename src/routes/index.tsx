@@ -2182,6 +2182,10 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                           assignMembership(customerId, planId)
                             .then((result) => {
                               const inv = result?.invoice;
+                              track("membership_assigned", {
+                                plan_name: plan?.name,
+                                invoice_number: inv?.invoice_number,
+                              });
                               toast.success("Membership assigned", {
                                 description: inv?.invoice_number
                                   ? `Invoice ${inv.invoice_number} generated`
@@ -8488,7 +8492,12 @@ function InvoiceReceipt({
         <Button
           variant="outline"
           className="flex-1"
-          onClick={() => typeof window !== "undefined" && window.print()}
+          onClick={() => {
+            if (typeof window !== "undefined") {
+              track("invoice_printed", { invoice_number: invoice.invoice_number });
+              window.print();
+            }
+          }}
         >
           <Printer className="mr-2 h-4 w-4" /> Print
         </Button>
