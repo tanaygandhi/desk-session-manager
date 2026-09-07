@@ -9,6 +9,8 @@ import {
 import type { Session, User } from "@supabase/supabase-js";
 
 import { supabase } from "@/lib/supabase";
+import { fetchTenant } from "@/features/settings/api";
+import { identify, group } from "@/lib/posthog";
 
 export interface AuthProfile {
   id: string;
@@ -119,6 +121,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void loadProfile(userId);
   }, [userId, loadProfile]);
+
+  // Single, authoritative place PostHog identity is set — covers Google, email, and
+  // PIN sign-in alike (all three produce a real Supabase session), keyed on the
+  // actual Supabase user id rather than email/PIN so identity is stable across
+  // sign-in methods and never collides between tenants that happen to share a PIN.
+  useEffect(() => {
+    const uid = session?.user?.id;
+    const tenantId = profile?.tenant_id;
+    if (!uid || !tenantId) return;
+    let active = true;
+    fetchTenant()
+      .then((tenant) => {
+        if (!active) return;
+        identify(uid, {
+          email: session?.user?.email ?? undefined,
+          tenant_id: tenantId,
+          role: profile?.role ?? undefined,
+          business_name: tenant?.name ?? undefined,
+          business_type: tenant?.business_type ?? undefined,
+        });
+        group("tenant", tenantId, {
+          name: tenant?.name ?? undefined,
+          business_type: tenant?.business_type ?? undefined,
+          city: tenant?.city ?? undefined,
+          subscription_tier: tenant?.subscription_tier ?? undefined,
+        });
+      })
+      .catch((err) => {
+        console.warn("[Auth] PostHog tenant identify failed:", (err as Error)?.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [session?.user?.id, session?.user?.email, profile?.tenant_id, profile?.role]);
 
   const value: AuthContextValue = {
     user: session?.user ?? null,

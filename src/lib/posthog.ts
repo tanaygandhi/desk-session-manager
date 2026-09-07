@@ -14,7 +14,8 @@ export function initPostHog() {
       api_host: POSTHOG_HOST,
       capture_pageview: false,
       capture_pageleave: true,
-      persistence: "memory",
+      // Default (localStorage+cookie) persistence — memory-only reset distinct_id on
+      // every reload, fragmenting one real visitor into dozens of anonymous ids.
       loaded: (ph) => {
         if (import.meta.env.DEV) {
           ph.opt_out_capturing();
@@ -40,6 +41,16 @@ export const identify = (id: string, props?: Record<string, unknown>) => {
   if (typeof window === "undefined") return;
   try {
     posthog.identify(id, props);
+  } catch {
+    /* noop */
+  }
+};
+
+/** Tenant-level grouping so events/persons can be filtered or rolled up by business. */
+export const group = (groupType: string, groupKey: string, props?: Record<string, unknown>) => {
+  if (typeof window === "undefined") return;
+  try {
+    posthog.group(groupType, groupKey, props);
   } catch {
     /* noop */
   }

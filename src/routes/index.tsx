@@ -241,7 +241,7 @@ import {
   type SessionService,
 } from "@/features/services/types";
 
-import { initPostHog, track, identify, resetAnalytics } from "../lib/posthog";
+import { initPostHog, track, resetAnalytics } from "../lib/posthog";
 
 
 initPostHog();
@@ -7118,7 +7118,8 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
         }
       } else await signInWithEmail(email, password);
       toast.success(mode === "signin" ? "Welcome back" : "Account created");
-      identify(email, { name: email, role: "owner" });
+      // Identity (tenant_id, business name/type) is set centrally in AuthProvider
+      // once the real session + profile resolve — not here, and not keyed on email.
       track("user_logged_in", { method: "email" });
       onAuthed(mode === "signup");
     } catch (err) {
@@ -7169,7 +7170,9 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
       }
       setPinAttempts(0);
       toast.success("Logged in");
-      identify(`staff-${pin}`, { role: "staff" });
+      // Identity is set centrally in AuthProvider once the real (shadow-account)
+      // session + profile resolve — not here. The raw PIN was never a safe identity
+      // key: two tenants sharing a PIN would have collided into one PostHog person.
       track("user_logged_in", { method: "pin" });
       onAuthed(false);
       return;
