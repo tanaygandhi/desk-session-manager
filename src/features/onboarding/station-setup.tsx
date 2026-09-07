@@ -29,6 +29,7 @@ import {
   type DeviceTypeOption,
 } from "@/features/settings/api";
 import type { SettingsStation } from "@/components/settings-tabs";
+import { track } from "@/lib/posthog";
 
 /* ---------------------------------------------------------- add station form */
 
