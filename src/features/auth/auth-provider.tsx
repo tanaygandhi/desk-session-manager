@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -52,6 +53,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profileChecked, setProfileChecked] = useState(false);
 
   const userId = session?.user?.id ?? null;
+  // Tracks the last user id we already fired user_logged_in for, so a
+  // tab-focus-triggered SIGNED_IN re-emit for the same already-signed-in user
+  // (a known supabase-js behavior — SIGNED_IN isn't reserved for genuine new
+  // logins) doesn't get counted as another login.
+  const lastTrackedLoginUserId = useRef<string | null>(null);
 
   const loadProfile = useCallback(async (uid: string | null): Promise<AuthProfile | null> => {
     if (!uid) {
@@ -94,13 +100,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!active) return;
         setSession(next);
         setLoading(false);
-        // Google is a redirect flow — this listener firing with a fresh SIGNED_IN
-        // is the only place a successful Google sign-in is actually observable.
+        // Google is a redirect flow — this listener firing SIGNED_IN is the only
+        // place a successful Google sign-in is actually observable. But SIGNED_IN
+        // also re-fires on tab focus/visibility regain for a user who was already
+        // signed in (a known supabase-js behavior, not a new login) — only track
+        // when the signed-in user id actually changed from what we last saw.
         // Email/PIN track "user_logged_in" at their own call sites instead, since
         // those succeed synchronously without a redirect round-trip.
-        if (_event === "SIGNED_IN" && next?.user?.app_metadata?.provider === "google") {
+        const nextUserId = next?.user?.id ?? null;
+        if (
+          _event === "SIGNED_IN" &&
+          next?.user?.app_metadata?.provider === "google" &&
+          nextUserId !== lastTrackedLoginUserId.current
+        ) {
           track("user_logged_in", { method: "google" });
         }
+        lastTrackedLoginUserId.current = nextUserId;
       });
       unsubscribe = () => subscription.unsubscribe();
     } catch (err) {
