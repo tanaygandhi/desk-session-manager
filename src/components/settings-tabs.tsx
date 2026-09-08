@@ -431,7 +431,7 @@ export function RateCardsTab({
                 ))}
               </div>
 
-              {rc.isHappyHour && (
+              {rc.isHappyHour && rc.happyHourStart != null && rc.happyHourEnd != null && (
                 <p className="mt-3 text-xs text-muted-foreground">
                   {(rc.happyHourDays ?? [])
                     .map((d) => DAYS[DAY_VALUES.indexOf(d)])
