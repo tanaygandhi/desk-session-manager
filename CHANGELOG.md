@@ -14,6 +14,22 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-08 — Fixed double-counted Google logins, found via WAGMI's real data
+
+Found while reviewing WAGMI's actual Sep 7 activity (the first day the
+tenant_id tagging from the day before had real data to show): 29
+`user_logged_in` events against only 4 real sessions, including 3 logins
+13 seconds apart — not achievable via a genuine Google OAuth redirect
+round-trip. Root cause: `supabase-js`'s `onAuthStateChange` re-emits
+`SIGNED_IN` on tab focus/visibility regain for a user who's already
+signed in, not only on a real new login — a known `supabase-js` behavior.
+`src/features/auth/auth-provider.tsx`'s listener treated every `SIGNED_IN`
+as a fresh login. Fixed with a ref holding the last user id already
+counted, so a same-user re-emit is skipped; session/loading state updates
+are unaffected and still run on every event as before.
+
+---
+
 ## 2026-09-08 — Invoice print fix shipped; multi-hour pricing paused mid-build on a tooling bug
 
 **Fixed the invoice print blank page**: added a `byob-receipt-dialog`
