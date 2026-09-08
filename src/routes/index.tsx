@@ -2306,7 +2306,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
           setInvoiceFetch({ loading: false, error: null, empty: false, retry: null });
         }}
       >
-        <DialogContent className="max-h-[90vh] overflow-y-auto p-0 sm:max-w-md">
+        <DialogContent className="byob-receipt-dialog max-h-[90vh] overflow-y-auto p-0 sm:max-w-md">
           {activeInvoice ? (
             <InvoiceReceipt
               invoice={activeInvoice}

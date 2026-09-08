@@ -223,4 +223,17 @@
   .byob-no-print {
     display: none !important;
   }
+  /* shadcn's DialogContent is fixed + translate()'d for centering; .byob-receipt's
+     own position: absolute resolves against that ancestor, and browsers render
+     position: fixed inconsistently in print — together these produced a blank
+     printed page. Neutralize the dialog wrapper so .byob-receipt's absolute
+     positioning resolves against the page instead. */
+  .byob-receipt-dialog {
+    position: static !important;
+    transform: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
 }
