@@ -14,6 +14,41 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-08 — Invoice print fix shipped; multi-hour pricing paused mid-build on a tooling bug
+
+**Fixed the invoice print blank page**: added a `byob-receipt-dialog`
+marker class to the invoice `DialogContent` in `src/routes/index.tsx` and
+a matching `@media print` rule in `src/styles.css` that neutralizes the
+dialog's `position: fixed` + `transform` during print, so `.byob-receipt`'s
+own `position: absolute` resolves against the page instead of the dialog
+wrapper. Done directly rather than via a Lovable prompt.
+
+**Found and fixed a second live bug while starting multi-hour pricing**:
+`rate_cards` never actually had `happy_hour_days`/`happy_hour_start`/
+`happy_hour_end` columns — only `is_happy_hour`. Every save touching Happy
+Hour was silently failing server-side, and a real production card ("Car
+Spa Station") has `is_happy_hour = true` with no schedule to back it —
+the exact "undefined:00–undefined:00" bug, still live. Added the missing
+columns (migration `add_missing_happy_hour_columns_to_rate_cards`) and
+guarded the display in `src/components/settings-tabs.tsx` so a card
+without saved times renders nothing instead of "undefined:00".
+
+**Multi-hour (tiered duration) pricing — schema only, paused there.**
+Added `tiered_pricing_enabled`/`tier_after_blocks`/`tier_discounted_price`
+to `rate_cards` (migration `add_tiered_duration_pricing_to_rate_cards`) —
+purely additive, defaults off, zero behavior change. The client-side
+settings UI and live-estimate math were deliberately **not** shipped:
+the Supabase MCP's `deploy_edge_function` tool started returning a
+malformed schema (booleans/arrays arriving as strings, reproduced even
+on a trivial one-line test), blocking the `stop-session` edge function
+update that makes the server the authoritative source for the new
+pricing math. Shipping the frontend without that would mean a tenant
+sees a discounted running total live, then gets charged the old flat
+amount at checkout. Paused at the schema layer until the tool works
+again or the function is deployed manually.
+
+---
+
 ## 2026-09-07 — PostHog exception autocapture instead of Sentry
 
 Asked whether Sentry was needed at this stage — no: PostHog already has an
