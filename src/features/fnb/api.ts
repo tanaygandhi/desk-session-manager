@@ -3,6 +3,7 @@
  * Every call surfaces real errors; there is no mock fallback.
  */
 import { supabase } from "@/lib/supabase";
+import { getCurrentUserContext } from "@/lib/tenant-context";
 
 export interface DbFnbItem {
   id: string;
@@ -81,17 +82,7 @@ export async function recordStandaloneSale(
   lines: StandaloneCartLine[],
   paymentMethod: "cash" | "upi" | "card",
 ): Promise<void> {
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) throw new Error("Not authenticated");
-  const profile = await supabase
-    .from("profiles")
-    .select("tenant_id")
-    .eq("id", user.id)
-    .single();
-  if (profile.error) throw profile.error;
-  const tenantId = (profile.data as { tenant_id: string }).tenant_id;
+  const { userId, tenantId } = await getCurrentUserContext();
 
   for (const line of lines) {
     const { error } = await supabase.from("session_orders").insert({
@@ -103,7 +94,7 @@ export async function recordStandaloneSale(
       unit_price: line.price,
       line_total: line.price * line.quantity,
       payment_method: paymentMethod,
-      staff_id: user.id,
+      staff_id: userId,
     } as never);
     if (error) throw error;
 

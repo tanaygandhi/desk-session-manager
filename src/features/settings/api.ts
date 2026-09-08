@@ -244,6 +244,22 @@ export async function fetchRateCards(): Promise<RateCard[]> {
   }));
 }
 
+/**
+ * Raw, unmapped active rate-card rows for billing/operational use (the live
+ * session-pricing screens map only the fields they need). Settings screens
+ * that manage the full catalog — including inactive cards — should use
+ * `fetchRateCards()` instead.
+ */
+export async function fetchActiveRateCards(): Promise<Row[]> {
+  const { data, error } = await supabase
+    .from("rate_cards")
+    .select("*")
+    .eq("active", true)
+    .order("sort_order");
+  if (error) throw error;
+  return data ?? [];
+}
+
 export async function createRateCard(card: RateCard, sortOrder: number): Promise<void> {
   const tenant = await fetchTenant();
   const { error } = await supabase.from("rate_cards").insert({

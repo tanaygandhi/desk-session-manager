@@ -1,4 +1,5 @@
-import { supabase } from "../lib/supabase";
+import { supabase } from "@/lib/supabase";
+import { getCurrentTenantId } from "@/lib/tenant-context";
 
 export async function searchCustomerByPhone(phoneIdx: string) {
   const { data, error } = await supabase.rpc("lookup_customer_by_phone", {
@@ -41,20 +42,11 @@ export async function listCustomers(limit = 100) {
 }
 
 export async function createCustomer(name: string, phone?: string, email?: string) {
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) throw new Error("Not authenticated");
-  const profile = await supabase
-    .from("profiles")
-    .select("tenant_id")
-    .eq("id", user.id)
-    .single();
-  if (profile.error) throw profile.error;
+  const tenantId = await getCurrentTenantId();
   const { data, error } = await supabase
     .from("customers")
     .insert({
-      tenant_id: (profile.data as { tenant_id?: string } | null)?.tenant_id,
+      tenant_id: tenantId,
       customer_name_enc: name,
       customer_name_idx: name.toLowerCase().trim(),
       customer_phone_enc: phone ?? null,

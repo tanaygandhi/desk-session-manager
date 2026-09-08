@@ -64,6 +64,8 @@ import {
   AlertTriangle,
   Timer,
   Loader2,
+  Download,
+  Mail,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
@@ -150,6 +152,7 @@ import {
   signInWithGoogle,
   signInWithPin,
   signOut,
+  resendSignupConfirmation,
 } from "@/lib/supabase";
 import {
   useAuth,
@@ -183,7 +186,6 @@ import {
   PIN_MAX_ATTEMPTS,
   PIN_LOCKOUT_SECONDS,
 } from "@/features/auth/pin-login";
-import { listStations } from "@/services/stations";
 import {
   fetchStationsWithSessions,
   completeSession,
@@ -192,13 +194,11 @@ import {
   transferStationRpc,
   subscribeStations,
 } from "@/features/stations/api";
-import { startSession, stopSession, getTodayRevenue } from "@/services/sessions";
-import { listRateCards } from "@/services/rate-cards";
-import { listInvoices } from "@/services/invoices";
 import {
   fetchInvoiceDetail,
   fetchInvoiceForSession,
   generateInvoiceForSession,
+  listInvoices,
 } from "@/features/invoices/api";
 import {
   FNB_MENU,
@@ -212,7 +212,7 @@ import {
   fetchSessionOrders,
   recordStandaloneSale,
 } from "@/features/fnb/api";
-import { searchCustomerByPhone, searchCustomers, listCustomers, createCustomer } from "@/services/customers";
+import { searchCustomerByPhone, searchCustomers, listCustomers, createCustomer } from "@/features/customers/api";
 import {
   listMembershipPlans,
   assignMembership,
@@ -221,9 +221,9 @@ import {
   createMembershipPlan,
   updateMembershipPlan,
   deleteMembershipPlan,
-} from "@/services/membership";
+} from "@/features/membership/api";
 import * as settingsApi from "@/features/settings/api";
-import { fetchServiceCategories, fetchServices } from "@/features/settings/api";
+import { fetchServiceCategories, fetchServices, fetchActiveRateCards } from "@/features/settings/api";
 import {
   addSessionService,
   removeSessionService,
@@ -231,7 +231,12 @@ import {
 } from "@/features/services/api";
 import { ServicePicker, SelectedServices } from "@/features/services/service-picker";
 import { recordAddonSale } from "@/features/services/api";
-import { fetchSessionHistory } from "@/features/sessions/api";
+import {
+  fetchSessionHistory,
+  startSession,
+  stopSession,
+  getTodayRevenue,
+} from "@/features/sessions/api";
 import {
   addServiceLine,
   applicableServices,
@@ -1164,7 +1169,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   // Load rate cards from Supabase; keep defaults on failure.
   useEffect(() => {
     let cancelled = false;
-    listRateCards()
+    fetchActiveRateCards()
       .then((cards) => {
         if (cancelled || !cards || cards.length === 0) return;
         setRateCards(
@@ -1369,38 +1374,14 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         ? startRatePriceRaw
         : undefined;
 
-    // Persist to Supabase (non-blocking); local state is the source of truth for the UI.
-    startSession({
-      station_id: stationId,
-      billing_mode: stationBillingMode,
-      rate_card_id: isServiceMode ? undefined : startRateCard?.id,
-      rate_label: isServiceMode ? undefined : billingLabel,
-      rate_price: startRatePrice,
-      customer_name: customer,
-    })
-
-      .then((row: any) => {
-        if (row?.id) sessionIds.current[stationId] = String(row.id);
-        // Reconcile the optimistic price with what the DB actually stored.
-        const stored = row?.rate_price;
-        if (stored != null && Number.isFinite(Number(stored))) {
-          setStations((prev) =>
-            prev.map((s) => (s.id === stationId ? { ...s, ratePrice: Number(stored) } : s)),
-          );
-        }
-        return setStationStatus(stationId, "occupied");
-      })
-      .catch((err) => {
-        console.warn("[Supabase] Session start failed, continuing with local state:", err?.message);
-      });
-
-    // Link the session to a known customer, or create a lightweight local profile.
+    // Link the session to a known customer, or create one — every session must resolve
+    // to a real `customers` row so the Members tab and loyalty/points stay populated.
     let linked: CustomerRecord | null = found ?? null;
-    if (!linked && phone.replace(/\D/g, "").length >= 10) {
+    if (!linked) {
       linked = {
         id: `cust-${Date.now()}`,
         customer_name_enc: customer,
-        customer_phone_enc: phone,
+        customer_phone_enc: phone || null,
         total_sessions: 0,
         total_spent: 0,
         loyalty_points: 0,
@@ -1409,13 +1390,62 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         plan_name: null,
       };
       setCustomers((prev) => [linked as CustomerRecord, ...prev]);
-      createCustomer(customer, phone).catch((err) =>
-        console.warn("[Supabase] Customer create failed:", err?.message),
-      );
     }
-    if (linked) {
-      const l = linked;
-      setSessionCustomers((prev) => ({ ...prev, [stationId]: l }));
+    setSessionCustomers((prev) => ({ ...prev, [stationId]: linked as CustomerRecord }));
+
+    const startWithCustomerId = async (customerId: string | undefined) => {
+      try {
+        const row: any = await startSession({
+          station_id: stationId,
+          billing_mode: stationBillingMode,
+          rate_card_id: isServiceMode ? undefined : startRateCard?.id,
+          rate_label: isServiceMode ? undefined : billingLabel,
+          rate_price: startRatePrice,
+          customer_name: customer,
+          customer_id: customerId,
+        });
+        if (row?.id) sessionIds.current[stationId] = String(row.id);
+        // Reconcile the optimistic price with what the DB actually stored.
+        const stored = row?.rate_price;
+        if (stored != null && Number.isFinite(Number(stored))) {
+          setStations((prev) =>
+            prev.map((s) => (s.id === stationId ? { ...s, ratePrice: Number(stored) } : s)),
+          );
+        }
+        await setStationStatus(stationId, "occupied");
+      } catch (err) {
+        console.warn(
+          "[Supabase] Session start failed, continuing with local state:",
+          (err as Error)?.message,
+        );
+      }
+    };
+
+    if (found?.id) {
+      // Already a known customer — start immediately with the real id.
+      void startWithCustomerId(found.id);
+    } else {
+      // New customer: create the row first so the session can carry a real customer_id,
+      // then patch the optimistic local record's synthetic id with the real one.
+      void createCustomer(customer, phone || undefined)
+        .then((created: any) => {
+          if (created?.id) {
+            setCustomers((prev) =>
+              prev.map((c) => (c.id === linked!.id ? { ...c, id: created.id } : c)),
+            );
+            setSessionCustomers((prev) => {
+              const current = prev[stationId];
+              return current && current.id === linked!.id
+                ? { ...prev, [stationId]: { ...current, id: created.id } }
+                : prev;
+            });
+          }
+          return startWithCustomerId(created?.id);
+        })
+        .catch((err) => {
+          console.warn("[Supabase] Customer create failed:", (err as Error)?.message);
+          void startWithCustomerId(undefined);
+        });
     }
 
     setStations((prev) =>
@@ -2910,6 +2940,36 @@ function RewardsView({
     );
   });
 
+  /** CSV-escape a single field: wrap in quotes and double up any embedded quotes. */
+  const csvField = (value: unknown): string => `"${String(value ?? "").replace(/"/g, '""')}"`;
+
+  const downloadCustomersCsv = () => {
+    const rows = filtered.map((c) => {
+      const plan = planForCustomer(c, plans);
+      return [
+        c.customer_name_enc,
+        c.customer_phone_enc ?? "",
+        c.total_sessions ?? 0,
+        c.total_spent ?? 0,
+        c.loyalty_points ?? 0,
+        plan?.name ?? "",
+        c.last_visit ?? "",
+      ];
+    });
+    const header = ["Name", "Phone", "Total Visits", "Total Spent", "Loyalty Points", "Membership Plan", "Last Visit"];
+    const csv = [header, ...rows].map((row) => row.map(csvField).join(",")).join("\r\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `customers-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    track("customers_exported", { count: filtered.length });
+  };
+
   const blankPlan = (): MembershipPlan => ({
     id: `plan-${Date.now()}`,
     name: "",
@@ -2969,14 +3029,25 @@ function RewardsView({
 
         {/* ---- Customers ---- */}
         <TabsContent value="customers" className="mt-5 space-y-4">
-          <div className="relative max-w-sm">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search by name or phone"
-              className="pl-9"
-            />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="relative max-w-sm flex-1">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search by name or phone"
+                className="pl-9"
+              />
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={filtered.length === 0}
+              onClick={downloadCustomersCsv}
+            >
+              <Download className="mr-2 h-4 w-4" />
+              Download CSV
+            </Button>
           </div>
 
           {filtered.length === 0 ? (
@@ -5066,7 +5137,7 @@ function StartSessionForm({
   const [phone, setPhone] = useState("");
   const [billingLabel, setBillingLabel] = useState<string | null>(null);
   const [rigSlot, setRigSlot] = useState<RigSlotKey | null>(null);
-  const [errors, setErrors] = useState<{ name?: string; slot?: string; billing?: string }>({});
+  const [errors, setErrors] = useState<{ name?: string; phone?: string; slot?: string; billing?: string }>({});
   const happyActive = useMemo(() => isHappyHourActive(), []);
   const [foundCustomer, setFoundCustomer] = useState<CustomerRecord | null>(null);
   const [lookupDone, setLookupDone] = useState(false);
@@ -5184,6 +5255,7 @@ function StartSessionForm({
   const submit = () => {
     const next: typeof errors = {};
     if (!name.trim()) next.name = "Customer name is required";
+    if (phone.replace(/\D/g, "").length < 10) next.phone = "10-digit phone number is required";
     if (isRig && !rigSlot) next.slot = "Select a slot";
     if (!isRig && !isService && !billingLabel) next.billing = "Select a rate";
     setErrors(next);
@@ -5211,7 +5283,7 @@ function StartSessionForm({
       <div className="space-y-5 py-2">
         <div className="space-y-1.5">
           <Label htmlFor="customer-lookup">
-            Customer lookup <span className="text-muted-foreground">(phone)</span>
+            Customer phone <span className="text-destructive">*</span>
           </Label>
           <div className="relative">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -5223,6 +5295,7 @@ function StartSessionForm({
                 setSelectedCustomerId(null);
                 setFoundCustomer(null);
                 setLookupDone(false);
+                if (errors.phone) setErrors((p) => ({ ...p, phone: undefined }));
                 handleCustomerSearch(e.target.value, "phone");
                 if (e.target.value.replace(/\D/g, "").length >= 10) runLookup(e.target.value);
               }}
@@ -5276,6 +5349,7 @@ function StartSessionForm({
               </ul>
             )}
           </div>
+          {errors.phone && <p className="text-xs text-destructive">{errors.phone}</p>}
           {looking && <p className="text-xs text-muted-foreground">Searching…</p>}
           {foundCustomer && (
             <div className="rounded-lg border border-border bg-muted/40 p-3 text-sm">
@@ -7023,6 +7097,8 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [showPassword, setShowPassword] = useState(false);
   const [pendingEmail, setPendingEmail] = useState<string | null>(null);
+  const [checkingVerification, setCheckingVerification] = useState(false);
+  const [resending, setResending] = useState(false);
   const [pinOpen, setPinOpen] = useState(false);
   const [slide, setSlide] = useState(0);
   const [digits, setDigits] = useState<string[]>(["", "", "", ""]);
@@ -7134,6 +7210,38 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
       } else {
         toast.error(message || "Could not create account");
       }
+    }
+  };
+
+  /** Re-checks the session after the user claims to have clicked the confirmation
+   *  link — Supabase persists the session to localStorage once that link's redirect
+   *  completes, even if it happened in a different tab, so this tab can pick it up. */
+  const handleCheckVerification = async () => {
+    setCheckingVerification(true);
+    try {
+      const { data } = await supabase.auth.getSession();
+      if (data.session) {
+        toast.success("Email verified");
+        track("user_logged_in", { method: "email" });
+        onAuthed(true);
+      } else {
+        toast.error("Not verified yet — click the link in your email, then try again");
+      }
+    } finally {
+      setCheckingVerification(false);
+    }
+  };
+
+  const handleResendConfirmation = async () => {
+    if (!pendingEmail) return;
+    setResending(true);
+    try {
+      await resendSignupConfirmation(pendingEmail);
+      toast.success("Confirmation email resent");
+    } catch (err) {
+      toast.error((err as Error)?.message || "Could not resend email");
+    } finally {
+      setResending(false);
     }
   };
 
@@ -7292,6 +7400,49 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
             </div>
           </div>
 
+          {mode === "signup" && pendingEmail ? (
+            <div className="animate-fade-in py-4 text-center">
+              <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-primary/10">
+                <Mail className="h-7 w-7 text-primary" />
+              </div>
+              <h1 className="mt-5 text-2xl font-semibold tracking-tight">Check your inbox</h1>
+              <p className="mx-auto mt-2 max-w-xs text-sm text-muted-foreground">
+                Click the link we sent to{" "}
+                <span className="font-medium text-foreground">{pendingEmail}</span> to finish
+                setting up your account.
+              </p>
+
+              <Button
+                className="mt-6 w-full min-h-12 text-base"
+                onClick={handleCheckVerification}
+                disabled={checkingVerification}
+              >
+                {checkingVerification && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {checkingVerification ? "Checking…" : "I've verified my email"}
+              </Button>
+
+              <p className="mt-4 text-xs text-muted-foreground">
+                Didn't receive an email?{" "}
+                <button
+                  type="button"
+                  onClick={handleResendConfirmation}
+                  disabled={resending}
+                  className="font-medium text-foreground hover:underline disabled:opacity-50"
+                >
+                  {resending ? "Sending…" : "Resend"}
+                </button>
+              </p>
+
+              <button
+                type="button"
+                onClick={() => setPendingEmail(null)}
+                className="mt-6 text-xs text-muted-foreground hover:text-foreground"
+              >
+                ← Use a different email
+              </button>
+            </div>
+          ) : (
+            <>
           {/* Tabs */}
           <div className="mb-6 inline-flex rounded-lg border border-border bg-muted/40 p-1 text-sm">
             <button
@@ -7347,17 +7498,6 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
             <span className="text-xs uppercase tracking-widest text-muted-foreground">or</span>
             <div className="h-px flex-1 bg-border" />
           </div>
-
-          {mode === "signup" && pendingEmail && (
-            <div className="mb-4 rounded-lg border border-border bg-muted/40 p-4 text-sm">
-              <div className="font-medium text-foreground">Check your email!</div>
-              <p className="mt-1 text-muted-foreground">
-                We sent a confirmation link to{" "}
-                <span className="font-medium text-foreground">{pendingEmail}</span>. Click it to
-                get started.
-              </p>
-            </div>
-          )}
 
           <form onSubmit={handleAuthSubmit} className="space-y-3">
             {mode === "signup" && (
@@ -7545,6 +7685,8 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
               </div>
             )}
           </div>
+            </>
+          )}
 
           <p className="mt-6 text-center text-xs text-muted-foreground">
             Learn more at{" "}

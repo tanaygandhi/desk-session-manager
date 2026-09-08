@@ -45,3 +45,13 @@ export async function fetchInvoiceForSession(
   if (error) throw error;
   return (data as unknown as InvoiceSummaryRow | null) ?? null;
 }
+
+export async function listInvoices(limit = 50) {
+  const { data, error } = await supabase
+    .from("invoices")
+    .select("*")
+    .order("issued_at", { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  return data;
+}

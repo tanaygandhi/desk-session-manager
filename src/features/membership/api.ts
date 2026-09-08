@@ -1,4 +1,5 @@
-import { supabase } from "../lib/supabase";
+import { supabase } from "@/lib/supabase";
+import { getCurrentTenantId } from "@/lib/tenant-context";
 
 export interface MembershipPlanInput {
   name: string;
@@ -10,22 +11,8 @@ export interface MembershipPlanInput {
   fnb_discount_percent: number;
 }
 
-async function currentTenantId(): Promise<string> {
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) throw new Error("Not authenticated");
-  const profile = await supabase
-    .from("profiles")
-    .select("tenant_id")
-    .eq("id", user.id)
-    .single();
-  if (profile.error) throw profile.error;
-  return (profile.data as { tenant_id: string }).tenant_id;
-}
-
 export async function createMembershipPlan(plan: MembershipPlanInput) {
-  const tenant_id = await currentTenantId();
+  const tenant_id = await getCurrentTenantId();
   const { data, error } = await supabase
     .from("membership_plans")
     .insert({ tenant_id, ...plan, active: true })

@@ -7,6 +7,7 @@
  * also restrict SELECT to owner/manager roles.
  */
 import { supabase } from "@/lib/supabase";
+import { getCurrentUserContext } from "@/lib/tenant-context";
 
 export type AnalyticsRange = "1d" | "7d" | "30d" | "90d";
 
@@ -164,23 +165,12 @@ function buildStats(cur: Totals, prior: Totals | null): AnalyticsStat[] {
 }
 
 async function getTenantId(): Promise<string> {
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) throw new Error("Not authenticated");
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("tenant_id, role")
-    .eq("id", user.id)
-    .maybeSingle();
-  if (error) throw error;
-  const tenantId = (data as Row | null)?.['tenant_id'];
-  if (!tenantId) throw new Error("No workspace found for this account");
-  const role = String((data as Row | null)?.['role'] ?? "").toLowerCase();
+  const { tenantId, role: rawRole } = await getCurrentUserContext();
+  const role = String(rawRole ?? "").toLowerCase();
   if (role && role !== "owner" && role !== "manager" && role !== "admin") {
     throw new AnalyticsPermissionError();
   }
-  return tenantId as string;
+  return tenantId;
 }
 
 export async function fetchAnalytics(range: AnalyticsRange): Promise<AnalyticsData> {

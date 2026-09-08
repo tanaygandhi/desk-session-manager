@@ -1,0 +1,33 @@
+import { supabase } from "@/lib/supabase";
+
+export interface CurrentUserContext {
+  userId: string;
+  tenantId: string;
+  role: string | null;
+}
+
+/**
+ * Resolves the signed-in user's tenant (and role) in one round trip. This is
+ * the single place that pipeline lives — every data-access function that
+ * needs tenant scoping should call this instead of re-deriving it inline.
+ */
+export async function getCurrentUserContext(): Promise<CurrentUserContext> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) throw new Error("Not authenticated");
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("tenant_id, role")
+    .eq("id", user.id)
+    .maybeSingle();
+  if (error) throw error;
+  const row = data as { tenant_id?: string; role?: string } | null;
+  if (!row?.tenant_id) throw new Error("No workspace found for this account");
+  return { userId: user.id, tenantId: row.tenant_id, role: row.role ?? null };
+}
+
+/** Convenience wrapper for call sites that only need the tenant id. */
+export async function getCurrentTenantId(): Promise<string> {
+  return (await getCurrentUserContext()).tenantId;
+}
