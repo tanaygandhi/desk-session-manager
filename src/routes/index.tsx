@@ -1707,8 +1707,9 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 
     // AWAIT the session stop -- must complete before invoice generation,
     // since generate_invoice_from_session requires status = 'completed'.
+    let stoppedSession: { total_charged?: number } | null = null;
     try {
-      await stopSession({
+      stoppedSession = await stopSession({
         session_id: sessionId,
         payment_method:
           m === "cash" || m === "upi" || m === "card" || m === "free" ? (m as any) : "other",
@@ -1725,6 +1726,19 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       return; // Don't proceed to invoice if stop failed.
     }
 
+    // The server computes total_charged independently -- it never trusts the
+    // client's amount. Comparing them here surfaces a mismatch (wrong rate
+    // card, a discount that didn't make it through, a stale client estimate)
+    // the moment it happens, instead of needing to be reverse-engineered from
+    // downstream data days later, the way the last one was found.
+    const serverTotal = stoppedSession?.total_charged;
+    const amountMismatch = typeof serverTotal === "number" && Math.abs(serverTotal - amount) > 0.5;
+    if (amountMismatch) {
+      console.warn(
+        `[BillingMismatch] station ${stationId}: client showed ₹${amount}, server charged ₹${serverTotal}`,
+      );
+    }
+
     // Track only a billing that actually went through -- a session that was
     // already completed by a prior call (e.g. a race from a fast double-tap)
     // fails the stopSession() above and returns before this ever fires.
@@ -1734,6 +1748,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       billing_type: billed?.billing,
       duration_minutes: billed?.startedAt ? Math.round((Date.now() - billed.startedAt) / 60000) : 0,
       amount,
+      server_total_charged: serverTotal ?? null,
+      amount_mismatch: amountMismatch,
       payment_method: method,
       points_earned: meta?.pointsEarned ?? 0,
       points_redeemed: meta?.pointsRedeemed ?? 0,
