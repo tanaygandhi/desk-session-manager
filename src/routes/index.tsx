@@ -1744,9 +1744,18 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     const diverges = (a: unknown, b: unknown) =>
       typeof a === "number" && typeof b === "number" && Math.abs(a - b) > 0.5;
     const serverTotal = stoppedSession?.total_charged;
+    // stop-session clamps discount_amount to [0, subtotal] before storing it
+    // (a session can never be discounted below ₹0) -- mirror that clamp here,
+    // or a discount that legitimately exceeds the subtotal (a big points
+    // redemption on a short session, a comped visit) reads as a false
+    // mismatch even though the server did exactly the right thing.
+    const expectedDiscount = Math.max(
+      0,
+      Math.min(meta?.discountAmount ?? 0, meta?.clientSubtotal ?? Number.POSITIVE_INFINITY),
+    );
     const mismatch = {
       subtotal: diverges(meta?.clientSubtotal, stoppedSession?.subtotal),
-      discount: diverges(meta?.discountAmount ?? 0, stoppedSession?.discount_amount ?? 0),
+      discount: diverges(expectedDiscount, stoppedSession?.discount_amount ?? 0),
       tax: diverges(meta?.clientTaxAmount, stoppedSession?.tax_amount),
       total: diverges(amount, serverTotal),
     };
