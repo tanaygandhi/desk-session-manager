@@ -1694,7 +1694,12 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     stationName: string,
     amount: number,
     method: string,
-    meta?: { pointsEarned: number; pointsRedeemed: number },
+    meta?: {
+      pointsEarned: number;
+      pointsRedeemed: number;
+      discountAmount?: number;
+      discountReason?: string;
+    },
   ) => {
     const m = method.toLowerCase();
     const billed = stations.find((s) => s.id === stationId);
@@ -1707,7 +1712,12 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         session_id: sessionId,
         payment_method:
           m === "cash" || m === "upi" || m === "card" || m === "free" ? (m as any) : "other",
-        discount_amount: 0,
+        // The checkout screen's total already reflects any manual/membership/
+        // points discount -- this used to be hardcoded to 0, so the server
+        // always billed the full undiscounted amount regardless of what the
+        // customer was actually shown and charged.
+        discount_amount: meta?.discountAmount ?? 0,
+        discount_reason: meta?.discountReason,
       });
     } catch (err) {
       console.error("[Supabase] Session stop failed:", err);
@@ -1727,6 +1737,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       payment_method: method,
       points_earned: meta?.pointsEarned ?? 0,
       points_redeemed: meta?.pointsRedeemed ?? 0,
+      discount_amount: meta?.discountAmount ?? 0,
+      discount_reason: meta?.discountReason,
     });
 
     // Clean up local state only after the session is confirmed stopped.
@@ -5667,7 +5679,12 @@ function SessionDetails({
   onBill: (
     amount: number,
     method: PayMethod,
-    meta?: { pointsEarned: number; pointsRedeemed: number },
+    meta?: {
+      pointsEarned: number;
+      pointsRedeemed: number;
+      discountAmount?: number;
+      discountReason?: string;
+    },
   ) => void | Promise<void>;
   customer?: CustomerRecord | null;
   plan?: MembershipPlan | null;
@@ -5885,6 +5902,25 @@ function SessionDetails({
   const taxAmount = Math.round(((netAmount * effectiveTaxRate) / 100) * 100) / 100;
   /** What the customer actually pays — tax inclusive. */
   const finalAmount = Math.round((netAmount + taxAmount) * 100) / 100;
+  /** Combined discount across manual/membership/points sources — this is what
+   *  the server needs to charge the same total it's showing on screen; it used
+   *  to be dropped entirely, so a discounted total shown here still billed the
+   *  full undiscounted amount server-side. */
+  const totalDiscountAmount =
+    Math.round((discountValue + memberDiscount + redeemValue) * 100) / 100;
+  const discountReason = (() => {
+    const parts: string[] = [];
+    if (discountValue > 0) {
+      parts.push(
+        discountMode === "percent"
+          ? `Manual ${discountPercent}% off`
+          : `Manual ₹${discountValue} off`,
+      );
+    }
+    if (memberDiscount > 0 && plan) parts.push(`${plan.name} member (${plan.discount_percent}%)`);
+    if (redeemValue > 0) parts.push(`${redeemPoints} pts redeemed (₹${redeemValue})`);
+    return parts.length > 0 ? parts.join("; ") : undefined;
+  })();
   const splitTotal = splitPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
   const splitRemaining = Math.round((finalAmount - splitTotal) * 100) / 100;
   const splitValid = method !== "Split" || (splitPayments.length > 0 && splitRemaining === 0);
@@ -6512,6 +6548,8 @@ function SessionDetails({
                   await onBill(finalAmount, method, {
                     pointsEarned,
                     pointsRedeemed: redeemPoints,
+                    discountAmount: totalDiscountAmount,
+                    discountReason,
                   });
                 } finally {
                   setSubmittingBill(false);
