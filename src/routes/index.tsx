@@ -1,5 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ComponentType } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ComponentType,
+} from "react";
 import {
   Gamepad2,
   Monitor,
@@ -120,6 +128,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   Select,
@@ -128,22 +137,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
-import { cn } from "@/lib/utils";
+import { cn, isPasswordStrong } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { motion, AnimatePresence } from "framer-motion";
-import {
-  ShiftSidebar,
-  newShift,
-  type ShiftState,
-  type Booking,
-} from "@/components/shift-sidebar";
+import { ShiftSidebar, newShift, type ShiftState, type Booking } from "@/components/shift-sidebar";
 import { TransferStationModal } from "@/components/transfer-station-modal";
 import {
   supabase,
@@ -153,6 +152,7 @@ import {
   signInWithPin,
   signOut,
   resendSignupConfirmation,
+  requestPasswordReset,
 } from "@/lib/supabase";
 import {
   useAuth,
@@ -176,16 +176,9 @@ import {
   type PinStatus,
 } from "@/features/staff/api";
 import { provisionTenant } from "@/features/onboarding/provision";
-import {
-  EmptyStationsState,
-  StationSetupStep,
-} from "@/features/onboarding/station-setup";
+import { EmptyStationsState, StationSetupStep } from "@/features/onboarding/station-setup";
 
-import {
-  loginWithPin,
-  PIN_MAX_ATTEMPTS,
-  PIN_LOCKOUT_SECONDS,
-} from "@/features/auth/pin-login";
+import { loginWithPin, PIN_MAX_ATTEMPTS, PIN_LOCKOUT_SECONDS } from "@/features/auth/pin-login";
 import {
   fetchStationsWithSessions,
   completeSession,
@@ -200,19 +193,14 @@ import {
   generateInvoiceForSession,
   listInvoices,
 } from "@/features/invoices/api";
+import { FNB_MENU, menuItemId, useFnbMenu, type MenuCategory } from "@/features/fnb/menu-store";
+import { addSessionOrder, fetchSessionOrders, recordStandaloneSale } from "@/features/fnb/api";
 import {
-  FNB_MENU,
-  
-  menuItemId,
-  useFnbMenu,
-  type MenuCategory,
-} from "@/features/fnb/menu-store";
-import {
-  addSessionOrder,
-  fetchSessionOrders,
-  recordStandaloneSale,
-} from "@/features/fnb/api";
-import { searchCustomerByPhone, searchCustomers, listCustomers, createCustomer } from "@/features/customers/api";
+  searchCustomerByPhone,
+  searchCustomers,
+  listCustomers,
+  createCustomer,
+} from "@/features/customers/api";
 import {
   listMembershipPlans,
   assignMembership,
@@ -223,7 +211,11 @@ import {
   deleteMembershipPlan,
 } from "@/features/membership/api";
 import * as settingsApi from "@/features/settings/api";
-import { fetchServiceCategories, fetchServices, fetchActiveRateCards } from "@/features/settings/api";
+import {
+  fetchServiceCategories,
+  fetchServices,
+  fetchActiveRateCards,
+} from "@/features/settings/api";
 import {
   addSessionService,
   removeSessionService,
@@ -248,7 +240,6 @@ import {
 
 import { initPostHog, track, resetAnalytics } from "../lib/posthog";
 
-
 initPostHog();
 
 const pageVariants = {
@@ -259,13 +250,7 @@ const pageVariants = {
 
 function MotionWrapper({ id, children }: { id: string; children: React.ReactNode }) {
   return (
-    <motion.div
-      key={id}
-      variants={pageVariants}
-      initial="initial"
-      animate="animate"
-      exit="exit"
-    >
+    <motion.div key={id} variants={pageVariants} initial="initial" animate="animate" exit="exit">
       {children}
     </motion.div>
   );
@@ -322,7 +307,16 @@ function MobileBottomNav({
   );
 }
 
-type NavKey = "stations" | "sessions" | "bookings" | "fnb" | "analytics" | "invoices" | "settings" | "staff" | "rewards";
+type NavKey =
+  | "stations"
+  | "sessions"
+  | "bookings"
+  | "fnb"
+  | "analytics"
+  | "invoices"
+  | "settings"
+  | "staff"
+  | "rewards";
 
 interface NavItem {
   key: NavKey;
@@ -341,16 +335,60 @@ interface ModuleDef {
 }
 
 const MODULE_DEFS: Record<ModuleKey, ModuleDef> = {
-  stations: { key: "stations", label: "Stations", icon: LayoutGrid, description: "Real-time station management dashboard", locked: true },
-  sessions: { key: "sessions", label: "Sessions", icon: History, description: "Session history and logs" },
-  bookings: { key: "bookings", label: "Bookings", icon: Calendar, description: "Booking management and calendar" },
-  fnb: { key: "fnb", label: "F&B", icon: Coffee, description: "Food & beverage orders and inventory" },
-  analytics: { key: "analytics", label: "Analytics", icon: BarChart3, description: "Revenue charts, utilization, and insights" },
-  invoices: { key: "invoices", label: "Invoices", icon: Receipt, description: "View and manage invoices" },
-  staff: { key: "staff", label: "Staff", icon: Users, description: "Team management and access control" },
+  stations: {
+    key: "stations",
+    label: "Stations",
+    icon: LayoutGrid,
+    description: "Real-time station management dashboard",
+    locked: true,
+  },
+  sessions: {
+    key: "sessions",
+    label: "Sessions",
+    icon: History,
+    description: "Session history and logs",
+  },
+  bookings: {
+    key: "bookings",
+    label: "Bookings",
+    icon: Calendar,
+    description: "Booking management and calendar",
+  },
+  fnb: {
+    key: "fnb",
+    label: "F&B",
+    icon: Coffee,
+    description: "Food & beverage orders and inventory",
+  },
+  analytics: {
+    key: "analytics",
+    label: "Analytics",
+    icon: BarChart3,
+    description: "Revenue charts, utilization, and insights",
+  },
+  invoices: {
+    key: "invoices",
+    label: "Invoices",
+    icon: Receipt,
+    description: "View and manage invoices",
+  },
+  staff: {
+    key: "staff",
+    label: "Staff",
+    icon: Users,
+    description: "Team management and access control",
+  },
 };
 
-const DEFAULT_MODULE_ORDER: ModuleKey[] = ["stations", "sessions", "bookings", "fnb", "analytics", "invoices", "staff"];
+const DEFAULT_MODULE_ORDER: ModuleKey[] = [
+  "stations",
+  "sessions",
+  "bookings",
+  "fnb",
+  "analytics",
+  "invoices",
+  "staff",
+];
 
 interface ModuleState {
   key: ModuleKey;
@@ -391,7 +429,6 @@ interface SessionLogEntry {
   total: number;
   paymentMethod: string;
 }
-
 
 function formatDurationMins(mins: number): string {
   const h = Math.floor(mins / 60);
@@ -445,7 +482,6 @@ const EMPTY_INVOICE: InvoiceRecord = {
   payment_method: "Cash",
   status: "issued",
 };
-
 
 function money(n: number): string {
   return `₹${n.toFixed(2)}`;
@@ -519,9 +555,6 @@ function invoiceToText(inv: InvoiceRecord): string {
     .join("\n");
 }
 
-
-
-
 type RigSlotKey = "30" | "60" | "90" | "120";
 
 const RIG_SLOTS: { key: RigSlotKey; label: string }[] = [
@@ -530,10 +563,6 @@ const RIG_SLOTS: { key: RigSlotKey; label: string }[] = [
   { key: "90", label: "1.5 hr" },
   { key: "120", label: "2 hr" },
 ];
-
-function isPasswordStrong(pw: string): boolean {
-  return pw.length >= 8 && /[a-zA-Z]/.test(pw) && /[0-9]/.test(pw);
-}
 
 function isHappyHourActive(d: Date = new Date()): boolean {
   const day = d.getDay(); // 0 Sun - 6 Sat
@@ -564,13 +593,7 @@ export const Route = createFileRoute("/")({
 });
 
 function RouteRoot() {
-  const {
-    user,
-    loading: authLoading,
-    signOut: ctxSignOut,
-    isNewUser,
-    profileLoading,
-  } = useAuth();
+  const { user, loading: authLoading, signOut: ctxSignOut, isNewUser, profileLoading } = useAuth();
   const [demoAuthed, setDemoAuthed] = useState(false);
 
   const userId = user?.id;
@@ -582,8 +605,7 @@ function RouteRoot() {
   // 4. User hasn't completed onboarding in this browser session (per-user key)
   const onboardingKey = userId ? `byob_onboarding_complete_${userId}` : null;
   const onboardingDoneInBrowser = onboardingKey
-    ? typeof window !== "undefined" &&
-      window.localStorage.getItem(onboardingKey) === "true"
+    ? typeof window !== "undefined" && window.localStorage.getItem(onboardingKey) === "true"
     : false;
 
   // The real signal: authenticated but no profile row, and hasn't completed onboarding locally
@@ -691,8 +713,6 @@ const DEFAULT_LOYALTY: LoyaltySettings = {
   minRedeem: 100,
 };
 
-
-
 /** Mask middle digits: "+91 98765 43210" -> "+91 987xx xx210". */
 function maskPhone(phone?: string | null) {
   if (!phone) return "—";
@@ -711,8 +731,7 @@ function planBadgeClass(planName?: string | null) {
     return "bg-purple-100 text-purple-700 dark:bg-purple-500/15 dark:text-purple-300";
   if (n.includes("gold"))
     return "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300";
-  if (n.includes("silver"))
-    return "bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300";
+  if (n.includes("silver")) return "bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300";
   if (n) return "bg-muted text-muted-foreground";
   return "";
 }
@@ -721,7 +740,6 @@ function planForCustomer(c: CustomerRecord | null, plans: MembershipPlan[]) {
   if (!c?.plan_name) return null;
   return plans.find((p) => p.name === c.plan_name) ?? null;
 }
-
 
 interface FnbItem {
   name: string;
@@ -758,7 +776,6 @@ interface Player {
   id?: string;
 }
 
-
 function menuStock(name: string): number {
   return FNB_MENU.find((m) => m.name === name)?.stock ?? Infinity;
 }
@@ -771,7 +788,6 @@ function usedStock(stations: Station[]): Record<string, number> {
   }
   return used;
 }
-
 
 function unitPrice(item: FnbItem): number {
   const menu = FNB_MENU.find((m) => m.name === item.name);
@@ -865,7 +881,12 @@ function calcCharge(
   billing: string | undefined,
   startedAt: number | undefined,
   now: number,
-  opts: { ratePrice?: number; rateCards?: RateCard[]; graceMinutes?: number; playerCount?: number } = {},
+  opts: {
+    ratePrice?: number;
+    rateCards?: RateCard[];
+    graceMinutes?: number;
+    playerCount?: number;
+  } = {},
 ): number {
   if (!billing || !startedAt) return 0;
   const cards = opts.rateCards ?? [];
@@ -928,7 +949,6 @@ function formatCountdown(totalSeconds: number): string {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
-
 function fnbTotal(items?: FnbItem[]): number {
   return (items ?? []).reduce((sum, i) => sum + i.price, 0);
 }
@@ -988,8 +1008,7 @@ function typeAccent(type: DeviceType) {
         icon: Monitor,
         dotClass: "bg-station-pc-accent",
         ringClass: "ring-station-pc-accent/20",
-        tintClass:
-          "bg-station-pc-accent/10 text-station-pc-accent dark:text-station-pc-accent/80",
+        tintClass: "bg-station-pc-accent/10 text-station-pc-accent dark:text-station-pc-accent/80",
         bgClass: "bg-gradient-to-br from-station-pc-from to-station-pc-to",
         borderClass: "border-l-4 border-l-station-pc-accent",
         label: "PC",
@@ -1090,8 +1109,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [shift, setShift] = useState<ShiftState | null>(null);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [transferOpen, setTransferOpen] = useState(false);
-  const nextInvoiceNumber = () =>
-    `INV-${String(invoiceSeq.current++).padStart(4, "0")}`;
+  const nextInvoiceNumber = () => `INV-${String(invoiceSeq.current++).padStart(4, "0")}`;
 
   // Load stations (+ active sessions) from Supabase; fall back to mock data on any failure.
   const [deviceTypeNames, setDeviceTypeNames] = useState<string[] | null>(null);
@@ -1110,17 +1128,14 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         const id = String(s.id ?? i);
         const active = byStation.get(id);
         if (active) sessionIds.current[id] = String(active.id);
-        const occupied =
-          Boolean(active) || String(s.status).toLowerCase() === "occupied";
+        const occupied = Boolean(active) || String(s.status).toLowerCase() === "occupied";
         return {
           id,
           name: String(s.name ?? `Station ${i + 1}`),
           type,
           deviceTypeName: s.device_type?.name ? String(s.device_type.name) : undefined,
           billingMode: (active?.billing_mode ?? s.billing_mode ?? "time") as
-            | "time"
-            | "service"
-            | "custom",
+            "time" | "service" | "custom",
           status: occupied ? "Occupied" : "Available",
           customer: active?.customer_name ?? undefined,
           startedAt: active?.started_at ? new Date(active.started_at).getTime() : undefined,
@@ -1137,9 +1152,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     } catch (err: any) {
       console.warn("[Supabase] Station fetch failed:", err?.message);
       setStations([]);
-      setStationsError(
-        "Could not load stations. Please check your connection and refresh.",
-      );
+      setStationsError("Could not load stations. Please check your connection and refresh.");
     }
   }, []);
 
@@ -1233,9 +1246,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       .then((rows: any) => {
         if (Array.isArray(rows)) setPlans(rows as MembershipPlan[]);
       })
-      .catch((err) =>
-        console.warn("[Supabase] Plan fetch failed, using mock data:", err?.message),
-      );
+      .catch((err) => console.warn("[Supabase] Plan fetch failed, using mock data:", err?.message));
     settingsApi
       .fetchTenant()
       .then((t) => {
@@ -1276,13 +1287,9 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         );
       })
       .catch((err) =>
-        console.warn(
-          "[Supabase] Session history fetch failed, using mock data:",
-          err?.message,
-        ),
+        console.warn("[Supabase] Session history fetch failed, using mock data:", err?.message),
       );
   }, []);
-
 
   const navItems = useMemo<NavItem[]>(() => {
     return modules
@@ -1351,9 +1358,6 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     persistModules(DEFAULT_MODULES);
   };
 
-
-
-
   const handleStart = (
     stationId: string,
     customer: string,
@@ -1370,7 +1374,9 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     const startRatePriceRaw = startRateCard?.pricePerUnit;
     const startRatePrice =
       !isServiceMode &&
-      typeof startRatePriceRaw === "number" && Number.isFinite(startRatePriceRaw) && startRatePriceRaw > 0
+      typeof startRatePriceRaw === "number" &&
+      Number.isFinite(startRatePriceRaw) &&
+      startRatePriceRaw > 0
         ? startRatePriceRaw
         : undefined;
 
@@ -1479,8 +1485,6 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       }`,
     });
   };
-
-
 
   const clearStation = (stationId: string) => {
     setStations((prev) =>
@@ -1605,7 +1609,6 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     setSelected((prev) => (prev && prev.id === stationId ? { ...prev, fnb: next } : prev));
   };
 
-
   const remoteStop = (
     stationId: string,
     method: "cash" | "upi" | "card" | "free" | "other",
@@ -1700,9 +1703,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       station_id: stationId,
       device_type: billed?.type,
       billing_type: billed?.billing,
-      duration_minutes: billed?.startedAt
-        ? Math.round((Date.now() - billed.startedAt) / 60000)
-        : 0,
+      duration_minutes: billed?.startedAt ? Math.round((Date.now() - billed.startedAt) / 60000) : 0,
       amount,
       payment_method: method,
       points_earned: meta?.pointsEarned ?? 0,
@@ -1789,17 +1790,11 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     });
   };
 
-
-
-
-
   const occupiedCount = stations.filter((s) => s.status === "Occupied").length;
   useEffect(() => {
     if (!shift) return;
     setShift((prev) =>
-      prev && occupiedCount > prev.peakOccupancy
-        ? { ...prev, peakOccupancy: occupiedCount }
-        : prev,
+      prev && occupiedCount > prev.peakOccupancy ? { ...prev, peakOccupancy: occupiedCount } : prev,
     );
   }, [occupiedCount, shift?.startedAt]);
 
@@ -1953,45 +1948,47 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
           </Button>
         </div>
       ) : (
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {!booted
-          ? Array.from({ length: 8 }).map((_, i) => <StationCardSkeleton key={i} />)
-          : filtered.map((s) => (
-              <motion.div
-                key={s.id}
-                layout
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                whileHover={{ y: -4, transition: { duration: 0.15 } }}
-                transition={{ duration: 0.2, ease: "easeOut" }}
-              >
-                <StationCard
-                  station={s}
-                  now={now}
-                  rateCards={rateCards}
-                  graceMinutes={cafeProfile.gracePeriodMinutes}
-                  playerCount={1 + (sessionPlayers[s.id]?.length ?? 0)}
-                  onClick={() => {
-                    setDetailsInitialView("details");
-                    setSelected(s);
-                  }}
-                  onBill={() => {
-                    setDetailsInitialView("bill");
-                    setSelected(s);
-                  }}
-                  onPause={() => handlePause(s.id)}
-                  onResume={() => handleResume(s.id)}
-                  onAddItem={() => setAddItemsFor(s.id)}
-                  onAddPlayers={() => setPlayersFor(s.id)}
-                />
-              </motion.div>
-            ))}
-      </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {!booted
+            ? Array.from({ length: 8 }).map((_, i) => <StationCardSkeleton key={i} />)
+            : filtered.map((s) => (
+                <motion.div
+                  key={s.id}
+                  layout
+                  initial={{ opacity: 0, scale: 0.95 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.95 }}
+                  whileHover={{ y: -4, transition: { duration: 0.15 } }}
+                  transition={{ duration: 0.2, ease: "easeOut" }}
+                >
+                  <StationCard
+                    station={s}
+                    now={now}
+                    rateCards={rateCards}
+                    graceMinutes={cafeProfile.gracePeriodMinutes}
+                    playerCount={1 + (sessionPlayers[s.id]?.length ?? 0)}
+                    onClick={() => {
+                      setDetailsInitialView("details");
+                      setSelected(s);
+                    }}
+                    onBill={() => {
+                      setDetailsInitialView("bill");
+                      setSelected(s);
+                    }}
+                    onPause={() => handlePause(s.id)}
+                    onResume={() => handleResume(s.id)}
+                    onAddItem={() => setAddItemsFor(s.id)}
+                    onAddPlayers={() => setPlayersFor(s.id)}
+                  />
+                </motion.div>
+              ))}
+        </div>
       )}
 
-      {booted && !stationsError && filtered.length === 0 && (
-        stations.length === 0 ? (
+      {booted &&
+        !stationsError &&
+        filtered.length === 0 &&
+        (stations.length === 0 ? (
           <EmptyStationsState
             onRefresh={() => refetchStations()}
             onGoToSettings={() => setActiveNav("settings")}
@@ -2000,9 +1997,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
           <div className="mt-12 text-center text-sm text-muted-foreground">
             No stations match this filter.
           </div>
-        )
-      )}
-
+        ))}
     </>
   );
 
@@ -2056,7 +2051,10 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                   >
                     <Avatar className="h-8 w-8">
                       {avatarUrlOf(authUser) && (
-                        <AvatarImage src={avatarUrlOf(authUser)} alt={displayNameOf(authUser) || "User"} />
+                        <AvatarImage
+                          src={avatarUrlOf(authUser)}
+                          alt={displayNameOf(authUser) || "User"}
+                        />
                       )}
                       <AvatarFallback className="text-xs">
                         {authUser ? authInitialsOf(authUser) : "WG"}
@@ -2099,7 +2097,6 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               onSelect={handleNavClick}
               items={navItems}
             />
-
           </aside>
 
           {/* Mobile sidebar via Sheet */}
@@ -2189,7 +2186,9 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                       onUpdatePlan={async (plan) => {
                         const { id, ...fields } = plan;
                         const row = await updateMembershipPlan(id, fields);
-                        setPlans((prev) => prev.map((p) => (p.id === id ? (row as MembershipPlan) : p)));
+                        setPlans((prev) =>
+                          prev.map((p) => (p.id === id ? (row as MembershipPlan) : p)),
+                        );
                       }}
                       onDeletePlan={async (id) => {
                         await deleteMembershipPlan(id);
@@ -2229,7 +2228,6 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                       }}
                     />
                   </MotionWrapper>
-
                 ) : activeNav === "staff" ? (
                   <MotionWrapper id="staff">
                     <StaffView />
@@ -2246,178 +2244,174 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 
         <MobileBottomNav active={activeNav} onSelect={handleNavClick} items={navItems} />
 
-
-
-      <Dialog open={!!selected} onOpenChange={(o) => !o && setSelected(null)}>
-        <DialogContent className="sm:max-w-lg">
-          {selected?.status === "Available" ? (
-            <StartSessionForm
-              station={selected}
-              rateCards={rateCards}
-              onCancel={() => setSelected(null)}
-              onStart={handleStart}
-              plans={plans}
-            />
-          ) : selected ? (
-            <SessionDetails
-              key={`${selected.id}-${detailsInitialView}`}
-              station={selected}
-              initialView={detailsInitialView}
-              rateCards={rateCards}
-              graceMinutes={cafeProfile.gracePeriodMinutes}
-              taxRate={cafeProfile.taxEnabled ? Number(cafeProfile.taxRate) || 0 : 0}
-              taxLabel={cafeProfile.taxLabel}
-              sessionId={sessionIds.current[selected.id] ?? selected.id}
-              now={now}
-              players={sessionPlayers[selected.id] ?? []}
-              onResume={() => handleResume(selected.id)}
-              onClose={() => setSelected(null)}
-              onUpdateFnb={(items) => handleUpdateFnb(selected.id, items)}
-              fnbUsed={usedStock(stations)}
-              customer={sessionCustomers[selected.id] ?? null}
-              plan={planForCustomer(sessionCustomers[selected.id] ?? null, plans)}
-              loyalty={loyalty}
-              onCancelSession={() => {
-                handleEnd(selected.id, selected.name);
-                setSelected(null);
-              }}
-              onBill={async (amount, method, meta) => {
-                await handleBill(selected.id, selected.name, amount, method, meta);
-                setSelected(null);
-              }}
-            />
-
-          ) : null}
-        </DialogContent>
+        <Dialog open={!!selected} onOpenChange={(o) => !o && setSelected(null)}>
+          <DialogContent className="sm:max-w-lg">
+            {selected?.status === "Available" ? (
+              <StartSessionForm
+                station={selected}
+                rateCards={rateCards}
+                onCancel={() => setSelected(null)}
+                onStart={handleStart}
+                plans={plans}
+              />
+            ) : selected ? (
+              <SessionDetails
+                key={`${selected.id}-${detailsInitialView}`}
+                station={selected}
+                initialView={detailsInitialView}
+                rateCards={rateCards}
+                graceMinutes={cafeProfile.gracePeriodMinutes}
+                taxRate={cafeProfile.taxEnabled ? Number(cafeProfile.taxRate) || 0 : 0}
+                taxLabel={cafeProfile.taxLabel}
+                sessionId={sessionIds.current[selected.id] ?? selected.id}
+                now={now}
+                players={sessionPlayers[selected.id] ?? []}
+                onResume={() => handleResume(selected.id)}
+                onClose={() => setSelected(null)}
+                onUpdateFnb={(items) => handleUpdateFnb(selected.id, items)}
+                fnbUsed={usedStock(stations)}
+                customer={sessionCustomers[selected.id] ?? null}
+                plan={planForCustomer(sessionCustomers[selected.id] ?? null, plans)}
+                loyalty={loyalty}
+                onCancelSession={() => {
+                  handleEnd(selected.id, selected.name);
+                  setSelected(null);
+                }}
+                onBill={async (amount, method, meta) => {
+                  await handleBill(selected.id, selected.name, amount, method, meta);
+                  setSelected(null);
+                }}
+              />
+            ) : null}
+          </DialogContent>
         </Dialog>
 
-      <Dialog open={!!addItemsFor} onOpenChange={(o) => !o && setAddItemsFor(null)}>
-        <DialogContent className="sm:max-w-lg">
-          {(() => {
-            const st = stations.find((s) => s.id === addItemsFor);
-            if (!st) return null;
-            return (
-              <AddItemsModal
-                station={st}
-                fnbUsed={usedStock(stations)}
-                onUpdateFnb={(items) => handleUpdateFnb(st.id, items)}
-                onDone={() => setAddItemsFor(null)}
-                sessionId={sessionIds.current[st.id] ?? st.id}
+        <Dialog open={!!addItemsFor} onOpenChange={(o) => !o && setAddItemsFor(null)}>
+          <DialogContent className="sm:max-w-lg">
+            {(() => {
+              const st = stations.find((s) => s.id === addItemsFor);
+              if (!st) return null;
+              return (
+                <AddItemsModal
+                  station={st}
+                  fnbUsed={usedStock(stations)}
+                  onUpdateFnb={(items) => handleUpdateFnb(st.id, items)}
+                  onDone={() => setAddItemsFor(null)}
+                  sessionId={sessionIds.current[st.id] ?? st.id}
+                />
+              );
+            })()}
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={!!playersFor} onOpenChange={(o) => !o && setPlayersFor(null)}>
+          <DialogContent className="sm:max-w-md">
+            {(() => {
+              const st = stations.find((s) => s.id === playersFor);
+              if (!st) return null;
+              return (
+                <PlayersModal
+                  station={st}
+                  players={sessionPlayers[st.id] ?? []}
+                  onAdd={(p) => handleAddPlayer(st.id, p)}
+                  onRemove={(i) => handleRemovePlayer(st.id, i)}
+                  onDone={() => setPlayersFor(null)}
+                />
+              );
+            })()}
+          </DialogContent>
+        </Dialog>
+
+        <Dialog
+          open={invoiceOpen}
+          onOpenChange={(o) => {
+            if (o) return;
+            setInvoiceOpen(false);
+            setActiveInvoice(null);
+            setInvoiceFetch({ loading: false, error: null, empty: false, retry: null });
+          }}
+        >
+          <DialogContent className="byob-receipt-dialog max-h-[90vh] overflow-y-auto p-0 sm:max-w-md">
+            {activeInvoice ? (
+              <InvoiceReceipt
+                invoice={activeInvoice}
+                onClose={() => {
+                  setInvoiceOpen(false);
+                  setActiveInvoice(null);
+                }}
               />
-            );
-          })()}
-        </DialogContent>
-      </Dialog>
+            ) : (
+              <div className="p-6">
+                <DialogHeader>
+                  <DialogTitle>
+                    {invoiceFetch.loading
+                      ? "Loading receipt…"
+                      : invoiceFetch.empty
+                        ? "No receipt found"
+                        : "Receipt unavailable"}
+                  </DialogTitle>
+                </DialogHeader>
 
-      <Dialog open={!!playersFor} onOpenChange={(o) => !o && setPlayersFor(null)}>
-        <DialogContent className="sm:max-w-md">
-          {(() => {
-            const st = stations.find((s) => s.id === playersFor);
-            if (!st) return null;
-            return (
-              <PlayersModal
-                station={st}
-                players={sessionPlayers[st.id] ?? []}
-                onAdd={(p) => handleAddPlayer(st.id, p)}
-                onRemove={(i) => handleRemovePlayer(st.id, i)}
-                onDone={() => setPlayersFor(null)}
-              />
-            );
-          })()}
-        </DialogContent>
-      </Dialog>
-
-      <Dialog
-        open={invoiceOpen}
-        onOpenChange={(o) => {
-          if (o) return;
-          setInvoiceOpen(false);
-          setActiveInvoice(null);
-          setInvoiceFetch({ loading: false, error: null, empty: false, retry: null });
-        }}
-      >
-        <DialogContent className="byob-receipt-dialog max-h-[90vh] overflow-y-auto p-0 sm:max-w-md">
-          {activeInvoice ? (
-            <InvoiceReceipt
-              invoice={activeInvoice}
-              onClose={() => {
-                setInvoiceOpen(false);
-                setActiveInvoice(null);
-              }}
-            />
-          ) : (
-            <div className="p-6">
-              <DialogHeader>
-                <DialogTitle>
-                  {invoiceFetch.loading
-                    ? "Loading receipt…"
-                    : invoiceFetch.empty
-                      ? "No receipt found"
-                      : "Receipt unavailable"}
-                </DialogTitle>
-              </DialogHeader>
-
-              {invoiceFetch.loading ? (
-                <div className="mt-5 space-y-3">
-                  <div className="h-5 w-1/2 animate-pulse rounded bg-muted" />
-                  <div className="h-3 w-2/3 animate-pulse rounded bg-muted" />
-                  <div className="h-24 animate-pulse rounded-lg bg-muted" />
-                  <div className="h-3 w-1/3 animate-pulse rounded bg-muted" />
-                </div>
-              ) : (
-                <>
-                  <p className="mt-3 text-sm text-muted-foreground">
-                    {invoiceFetch.empty
-                      ? "No invoice was generated for this session yet. It may still be processing, or the session was closed without billing."
-                      : invoiceFetch.error}
-                  </p>
-                  <div className="mt-5 flex justify-end gap-2">
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        setInvoiceOpen(false);
-                        setInvoiceFetch({
-                          loading: false,
-                          error: null,
-                          empty: false,
-                          retry: null,
-                        });
-                      }}
-                    >
-                      Close
-                    </Button>
-                    {invoiceFetch.retry && (
-                      <Button onClick={() => invoiceFetch.retry?.()}>
-                        <RefreshCw className="mr-2 h-4 w-4" />
-                        Try again
-                      </Button>
-                    )}
+                {invoiceFetch.loading ? (
+                  <div className="mt-5 space-y-3">
+                    <div className="h-5 w-1/2 animate-pulse rounded bg-muted" />
+                    <div className="h-3 w-2/3 animate-pulse rounded bg-muted" />
+                    <div className="h-24 animate-pulse rounded-lg bg-muted" />
+                    <div className="h-3 w-1/3 animate-pulse rounded bg-muted" />
                   </div>
-                </>
-              )}
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+                ) : (
+                  <>
+                    <p className="mt-3 text-sm text-muted-foreground">
+                      {invoiceFetch.empty
+                        ? "No invoice was generated for this session yet. It may still be processing, or the session was closed without billing."
+                        : invoiceFetch.error}
+                    </p>
+                    <div className="mt-5 flex justify-end gap-2">
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          setInvoiceOpen(false);
+                          setInvoiceFetch({
+                            loading: false,
+                            error: null,
+                            empty: false,
+                            retry: null,
+                          });
+                        }}
+                      >
+                        Close
+                      </Button>
+                      {invoiceFetch.retry && (
+                        <Button onClick={() => invoiceFetch.retry?.()}>
+                          <RefreshCw className="mr-2 h-4 w-4" />
+                          Try again
+                        </Button>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
 
-      <ShiftSidebar
-        open={shiftOpen}
-        onClose={() => setShiftOpen(false)}
-        shift={shift}
-        onStartShift={() => setShift(newShift("Staff"))}
-        onEndShift={() => setShift(null)}
-        bookings={bookings}
-        onAddBooking={(b) => setBookings((prev) => [...prev, b])}
-      />
+        <ShiftSidebar
+          open={shiftOpen}
+          onClose={() => setShiftOpen(false)}
+          shift={shift}
+          onStartShift={() => setShift(newShift("Staff"))}
+          onEndShift={() => setShift(null)}
+          bookings={bookings}
+          onAddBooking={(b) => setBookings((prev) => [...prev, b])}
+        />
 
-      <TransferStationModal
-        open={transferOpen}
-        onOpenChange={setTransferOpen}
-        stations={stations}
-        now={now}
-        onTransfer={handleTransfer}
-      />
-
+        <TransferStationModal
+          open={transferOpen}
+          onOpenChange={setTransferOpen}
+          stations={stations}
+          now={now}
+          onTransfer={handleTransfer}
+        />
       </div>
     </TooltipProvider>
   );
@@ -2490,7 +2484,6 @@ function SidebarNav({
   );
 }
 
-
 function SidebarItem({
   item,
   expanded,
@@ -2559,13 +2552,13 @@ function StationStatBar({
     "Racing Rig": "#8b5cf6",
   };
   const fallbackPalette = ["#10b981", "#ec4899", "#eab308", "#06b6d4", "#f43f5e"];
-  const counts = Array.from(
-    new Set(stations.map((s) => s.deviceTypeName || s.type)),
-  ).map((t, i) => ({
-    type: t,
-    count: stations.filter((s) => (s.deviceTypeName || s.type) === t).length,
-    color: typeColors[t] ?? fallbackPalette[i % fallbackPalette.length],
-  }));
+  const counts = Array.from(new Set(stations.map((s) => s.deviceTypeName || s.type))).map(
+    (t, i) => ({
+      type: t,
+      count: stations.filter((s) => (s.deviceTypeName || s.type) === t).length,
+      color: typeColors[t] ?? fallbackPalette[i % fallbackPalette.length],
+    }),
+  );
 
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/40 bg-card/80 px-5 py-3 shadow-sm backdrop-blur-sm">
@@ -2575,10 +2568,7 @@ function StationStatBar({
             key={c.type}
             className="inline-flex items-center gap-1.5 rounded-full bg-muted/50 px-3 py-1 text-xs font-medium text-muted-foreground"
           >
-            <span
-              className="h-2 w-2 rounded-full"
-              style={{ background: c.color }}
-            />
+            <span className="h-2 w-2 rounded-full" style={{ background: c.color }} />
             {c.type}: <span className="font-semibold tabular-nums text-foreground">{c.count}</span>
           </span>
         ))}
@@ -2614,8 +2604,7 @@ function StationStatBar({
           size="sm"
           className={cn(
             "h-8 gap-1.5 rounded-full text-xs",
-            !shiftActive &&
-              "animate-pulse border-amber-500/40 text-amber-600 dark:text-amber-400",
+            !shiftActive && "animate-pulse border-amber-500/40 text-amber-600 dark:text-amber-400",
           )}
           onClick={() => onToggleShift?.()}
         >
@@ -2873,11 +2862,7 @@ function AddonsDialog({
 
         {!loading && !loadError && services.length > 0 && (
           <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-              disabled={busy}
-            >
+            <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
               Cancel
             </Button>
             <Button onClick={handleConfirm} disabled={busy || lines.length === 0}>
@@ -2898,10 +2883,22 @@ function AddonsDialog({
 }
 
 const REWARD_FEATURES = [
-  { icon: CreditCard, title: "Membership Plans", desc: "Create tiered membership plans with perks and discounts" },
-  { icon: BarChart3, title: "Membership Report", desc: "Track active members, renewals, and churn" },
+  {
+    icon: CreditCard,
+    title: "Membership Plans",
+    desc: "Create tiered membership plans with perks and discounts",
+  },
+  {
+    icon: BarChart3,
+    title: "Membership Report",
+    desc: "Track active members, renewals, and churn",
+  },
   { icon: Flag, title: "Loyalty Program", desc: "Points-based rewards for repeat customers" },
-  { icon: Users, title: "Customer Details", desc: "Customer profiles, visit history, and preferences" },
+  {
+    icon: Users,
+    title: "Customer Details",
+    desc: "Customer profiles, visit history, and preferences",
+  },
 ];
 
 function RewardsView({
@@ -2956,7 +2953,15 @@ function RewardsView({
         c.last_visit ?? "",
       ];
     });
-    const header = ["Name", "Phone", "Total Visits", "Total Spent", "Loyalty Points", "Membership Plan", "Last Visit"];
+    const header = [
+      "Name",
+      "Phone",
+      "Total Visits",
+      "Total Spent",
+      "Loyalty Points",
+      "Membership Plan",
+      "Last Visit",
+    ];
     const csv = [header, ...rows].map((row) => row.map(csvField).join(",")).join("\r\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -3195,53 +3200,53 @@ function RewardsView({
           ) : (
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
               {plans.map((p) => (
-              <Card key={p.id}>
-                <CardContent className="space-y-3 p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <Badge
-                      className={cn(
-                        "rounded-full border-transparent px-2.5 py-0.5 text-[11px] font-medium",
-                        planBadgeClass(p.name),
-                      )}
-                    >
-                      {p.name}
-                    </Badge>
-                    <span className="text-lg font-semibold tabular-nums">₹{p.price}</span>
-                  </div>
-                  <ul className="space-y-1 text-xs text-muted-foreground">
-                    <li>{p.duration_days} days validity</li>
-                    <li>{p.discount_percent}% session discount</li>
-                    <li>{p.points_multiplier}x loyalty points</li>
-                    <li>{p.free_hours_per_month}h free per month</li>
-                    <li>{p.fnb_discount_percent}% F&B discount</li>
-                  </ul>
-                  <div className="flex gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="flex-1"
-                      onClick={() => setEditing(p)}
-                    >
-                      Edit
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="text-destructive"
-                      onClick={async () => {
-                        try {
-                          await onDeletePlan(p.id);
-                          toast.success(`${p.name} removed`);
-                        } catch (err) {
-                          toast.error((err as Error)?.message || "Could not remove plan");
-                        }
-                      }}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
+                <Card key={p.id}>
+                  <CardContent className="space-y-3 p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <Badge
+                        className={cn(
+                          "rounded-full border-transparent px-2.5 py-0.5 text-[11px] font-medium",
+                          planBadgeClass(p.name),
+                        )}
+                      >
+                        {p.name}
+                      </Badge>
+                      <span className="text-lg font-semibold tabular-nums">₹{p.price}</span>
+                    </div>
+                    <ul className="space-y-1 text-xs text-muted-foreground">
+                      <li>{p.duration_days} days validity</li>
+                      <li>{p.discount_percent}% session discount</li>
+                      <li>{p.points_multiplier}x loyalty points</li>
+                      <li>{p.free_hours_per_month}h free per month</li>
+                      <li>{p.fnb_discount_percent}% F&B discount</li>
+                    </ul>
+                    <div className="flex gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="flex-1"
+                        onClick={() => setEditing(p)}
+                      >
+                        Edit
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="text-destructive"
+                        onClick={async () => {
+                          try {
+                            await onDeletePlan(p.id);
+                            toast.success(`${p.name} removed`);
+                          } catch (err) {
+                            toast.error((err as Error)?.message || "Could not remove plan");
+                          }
+                        }}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
               ))}
             </div>
           )}
@@ -3289,7 +3294,11 @@ function RewardsView({
                     ))}
                   </div>
                   <DialogFooter className="gap-2">
-                    <Button variant="outline" onClick={() => setEditing(null)} disabled={savingPlan}>
+                    <Button
+                      variant="outline"
+                      onClick={() => setEditing(null)}
+                      disabled={savingPlan}
+                    >
                       Cancel
                     </Button>
                     <Button onClick={savePlan} disabled={savingPlan}>
@@ -3349,8 +3358,8 @@ function RewardsView({
                   <span className="font-medium text-foreground">
                     {Math.floor(500 * draft.pointsPerRupee)} pts
                   </span>{" "}
-                  (worth ₹
-                  {Math.round(500 * draft.pointsPerRupee * draft.pointValue)}). Gold members earn 2x.
+                  (worth ₹{Math.round(500 * draft.pointsPerRupee * draft.pointValue)}). Gold members
+                  earn 2x.
                 </p>
               </div>
 
@@ -3402,7 +3411,11 @@ function FnbQuickSalePanel({
   const [attachTo, setAttachTo] = useState<string>("standalone");
   const [cart, setCart] = useState<Record<string, number>>({});
   const [method, setMethod] = useState<QuickSaleMethod>("Cash");
-  const [receipt, setReceipt] = useState<{ total: number; method: QuickSaleMethod | null; station?: string } | null>(null);
+  const [receipt, setReceipt] = useState<{
+    total: number;
+    method: QuickSaleMethod | null;
+    station?: string;
+  } | null>(null);
 
   const occupied = stations.filter((s) => s.status === "Occupied");
   const attachedStation = occupied.find((s) => s.id === attachTo);
@@ -3427,7 +3440,15 @@ function FnbQuickSalePanel({
     .map(([name, qty]) => {
       const entry = menu.find((m) => m.name === name);
       const unit = entry?.unit ?? 0;
-      return { name, qty, unit, total: unit * qty, id: entry?.id ?? "", stock: entry?.stock ?? 0, category: entry?.category ?? "Other" };
+      return {
+        name,
+        qty,
+        unit,
+        total: unit * qty,
+        id: entry?.id ?? "",
+        stock: entry?.stock ?? 0,
+        category: entry?.category ?? "Other",
+      };
     });
   const cartCount = cartLines.reduce((a, l) => a + l.qty, 0);
   const cartTotal = cartLines.reduce((a, l) => a + l.total, 0);
@@ -3510,7 +3531,6 @@ function FnbQuickSalePanel({
     }
   };
 
-
   if (view === "done" && receipt) {
     return (
       <div className="mx-auto max-w-md py-10 text-center animate-fade-in">
@@ -3574,7 +3594,9 @@ function FnbQuickSalePanel({
                   <td className="px-4 py-3 font-medium" colSpan={2}>
                     Total
                   </td>
-                  <td className="px-4 py-3 text-right text-lg font-bold tabular-nums">₹{cartTotal}</td>
+                  <td className="px-4 py-3 text-right text-lg font-bold tabular-nums">
+                    ₹{cartTotal}
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -3665,8 +3687,7 @@ function FnbQuickSalePanel({
         {categories.map((key) => {
           const Icon = categoryIcon(key);
           const active = category === key;
-          const count =
-            key === "All" ? menu.length : menu.filter((m) => m.category === key).length;
+          const count = key === "All" ? menu.length : menu.filter((m) => m.category === key).length;
           return (
             <button
               key={key}
@@ -3674,7 +3695,9 @@ function FnbQuickSalePanel({
               onClick={() => setCategory(key)}
               className={cn(
                 "relative z-10 flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium transition-colors",
-                active ? "border-primary" : "border-border bg-background hover:border-foreground/40",
+                active
+                  ? "border-primary"
+                  : "border-border bg-background hover:border-foreground/40",
               )}
             >
               {active && (
@@ -3701,7 +3724,9 @@ function FnbQuickSalePanel({
               <span
                 className={cn(
                   "relative rounded-full px-1.5 text-[10px] tabular-nums",
-                  active ? "bg-primary-foreground/20 text-primary-foreground" : "bg-muted text-muted-foreground",
+                  active
+                    ? "bg-primary-foreground/20 text-primary-foreground"
+                    : "bg-muted text-muted-foreground",
                 )}
               >
                 {count}
@@ -3787,7 +3812,9 @@ function FnbQuickSalePanel({
                       </span>
                     )}
                     <div className="text-sm font-medium">{m.name}</div>
-                    <div className="mt-1 text-base font-semibold tabular-nums text-primary">₹{m.unit}</div>
+                    <div className="mt-1 text-base font-semibold tabular-nums text-primary">
+                      ₹{m.unit}
+                    </div>
                     <div
                       className={cn(
                         "mt-1 text-xs tabular-nums",
@@ -3960,7 +3987,6 @@ const RANGE_LABEL: Record<RangeKey, string> = {
 // Stats, revenue trend, and device mix are loaded from Supabase rollup tables
 // (see src/features/analytics/api.ts). The remaining sections below are mock.
 
-
 const CHART_BLUE = "#3b82f6";
 const CHART_INDIGO = "#6366f1";
 
@@ -3968,8 +3994,13 @@ const CHART_INDIGO = "#6366f1";
 
 const HEAT_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 const DAY_FULL: Record<string, string> = {
-  Mon: "Monday", Tue: "Tuesday", Wed: "Wednesday", Thu: "Thursday",
-  Fri: "Friday", Sat: "Saturday", Sun: "Sunday",
+  Mon: "Monday",
+  Tue: "Tuesday",
+  Wed: "Wednesday",
+  Thu: "Thursday",
+  Fri: "Friday",
+  Sat: "Saturday",
+  Sun: "Sunday",
 };
 const HEAT_HOURS = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
 
@@ -3980,7 +4011,6 @@ function hourLabel(h: number) {
 }
 
 const EMPTY_HEATMAP: number[][] = HEAT_DAYS.map(() => HEAT_HOURS.map(() => 0));
-
 
 function heatColor(pct: number) {
   // gray-100 -> blue-300 -> indigo-600
@@ -4003,7 +4033,6 @@ type TopCustomer = { name: string; sessions: number; spent: number };
 type PaySlice = { name: string; pct: number; amount: number; color: string };
 
 const PAY_COLORS = ["#3b82f6", "#6366f1", "#818cf8", "#c7d2fe", "#a5b4fc"];
-
 
 function AnalyticsView() {
   const [range, setRange] = useState<RangeKey>("7d");
@@ -4052,10 +4081,13 @@ function AnalyticsView() {
   const peakHours = extras?.hasPeakHours ? extras.peakHours : [];
 
   const trendTitle =
-    range === "1d" ? "Revenue — Today (hourly)"
-    : range === "7d" ? "Revenue — Last 7 Days"
-    : range === "30d" ? "Revenue — Last 30 Days"
-    : "Revenue — Last 90 Days (weekly)";
+    range === "1d"
+      ? "Revenue — Today (hourly)"
+      : range === "7d"
+        ? "Revenue — Last 7 Days"
+        : range === "30d"
+          ? "Revenue — Last 30 Days"
+          : "Revenue — Last 90 Days (weekly)";
 
   return (
     <div className="space-y-6">
@@ -4096,7 +4128,9 @@ function AnalyticsView() {
         <Card>
           <CardContent className="flex flex-col items-center gap-2 py-16 text-center">
             <Lock className="h-8 w-8 text-muted-foreground/60" />
-            <h2 className="text-base font-semibold">Analytics is only available to owners and managers</h2>
+            <h2 className="text-base font-semibold">
+              Analytics is only available to owners and managers
+            </h2>
             <p className="max-w-sm text-sm text-muted-foreground">
               Ask a workspace owner to upgrade your role if you need access.
             </p>
@@ -4165,88 +4199,118 @@ function AnalyticsView() {
         </Card>
       ) : (
         <>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {stats.map((stat) => (
-          <StatCardTile key={stat.label} stat={stat} />
-        ))}
-      </div>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Card>
-          <CardContent className="p-6">
-            <div className="mb-4">
-              <h2 className="text-base font-semibold">{trendTitle}</h2>
-              <p className="text-xs text-muted-foreground">Revenue (₹)</p>
-            </div>
-            <div className="h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={trend} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="byob-rev" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor={CHART_BLUE} stopOpacity={0.45} />
-                      <stop offset="100%" stopColor={CHART_INDIGO} stopOpacity={0.02} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                  <XAxis dataKey="label" stroke="var(--muted-foreground)" fontSize={12} tickLine={false} axisLine={false} />
-                  <YAxis stroke="var(--muted-foreground)" fontSize={12} tickLine={false} axisLine={false} />
-                  <RechartsTooltip
-                    contentStyle={{
-                      background: "var(--popover)",
-                      border: "1px solid var(--border)",
-                      borderRadius: 8,
-                      fontSize: 12,
-                    }}
-                    labelStyle={{ color: "var(--foreground)" }}
-                    formatter={(value: number) => [`₹${value.toLocaleString()}`, "Revenue"]}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="revenue"
-                    stroke={CHART_BLUE}
-                    strokeWidth={2}
-                    fill="url(#byob-rev)"
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </CardContent>
-        </Card>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {stats.map((stat) => (
+              <StatCardTile key={stat.label} stat={stat} />
+            ))}
+          </div>
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <Card>
+              <CardContent className="p-6">
+                <div className="mb-4">
+                  <h2 className="text-base font-semibold">{trendTitle}</h2>
+                  <p className="text-xs text-muted-foreground">Revenue (₹)</p>
+                </div>
+                <div className="h-64 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={trend} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                      <defs>
+                        <linearGradient id="byob-rev" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor={CHART_BLUE} stopOpacity={0.45} />
+                          <stop offset="100%" stopColor={CHART_INDIGO} stopOpacity={0.02} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid
+                        strokeDasharray="3 3"
+                        stroke="var(--border)"
+                        vertical={false}
+                      />
+                      <XAxis
+                        dataKey="label"
+                        stroke="var(--muted-foreground)"
+                        fontSize={12}
+                        tickLine={false}
+                        axisLine={false}
+                      />
+                      <YAxis
+                        stroke="var(--muted-foreground)"
+                        fontSize={12}
+                        tickLine={false}
+                        axisLine={false}
+                      />
+                      <RechartsTooltip
+                        contentStyle={{
+                          background: "var(--popover)",
+                          border: "1px solid var(--border)",
+                          borderRadius: 8,
+                          fontSize: 12,
+                        }}
+                        labelStyle={{ color: "var(--foreground)" }}
+                        formatter={(value: number) => [`₹${value.toLocaleString()}`, "Revenue"]}
+                      />
+                      <Area
+                        type="monotone"
+                        dataKey="revenue"
+                        stroke={CHART_BLUE}
+                        strokeWidth={2}
+                        fill="url(#byob-rev)"
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+              </CardContent>
+            </Card>
 
-        <Card>
-          <CardContent className="p-6">
-            <div className="mb-4">
-              <h2 className="text-base font-semibold">Sessions by Device</h2>
-              <p className="text-xs text-muted-foreground">{RANGE_LABEL[range]}</p>
-            </div>
-            <div className="h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={deviceMix} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="byob-bar" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor={CHART_BLUE} stopOpacity={0.95} />
-                      <stop offset="100%" stopColor={CHART_INDIGO} stopOpacity={0.7} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                  <XAxis dataKey="device" stroke="var(--muted-foreground)" fontSize={12} tickLine={false} axisLine={false} />
-                  <YAxis stroke="var(--muted-foreground)" fontSize={12} tickLine={false} axisLine={false} />
-                  <RechartsTooltip
-                    cursor={{ fill: "var(--muted)", opacity: 0.4 }}
-                    contentStyle={{
-                      background: "var(--popover)",
-                      border: "1px solid var(--border)",
-                      borderRadius: 8,
-                      fontSize: 12,
-                    }}
-                    labelStyle={{ color: "var(--foreground)" }}
-                  />
-                  <Bar dataKey="sessions" fill="url(#byob-bar)" radius={[6, 6, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+            <Card>
+              <CardContent className="p-6">
+                <div className="mb-4">
+                  <h2 className="text-base font-semibold">Sessions by Device</h2>
+                  <p className="text-xs text-muted-foreground">{RANGE_LABEL[range]}</p>
+                </div>
+                <div className="h-64 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={deviceMix} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                      <defs>
+                        <linearGradient id="byob-bar" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor={CHART_BLUE} stopOpacity={0.95} />
+                          <stop offset="100%" stopColor={CHART_INDIGO} stopOpacity={0.7} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid
+                        strokeDasharray="3 3"
+                        stroke="var(--border)"
+                        vertical={false}
+                      />
+                      <XAxis
+                        dataKey="device"
+                        stroke="var(--muted-foreground)"
+                        fontSize={12}
+                        tickLine={false}
+                        axisLine={false}
+                      />
+                      <YAxis
+                        stroke="var(--muted-foreground)"
+                        fontSize={12}
+                        tickLine={false}
+                        axisLine={false}
+                      />
+                      <RechartsTooltip
+                        cursor={{ fill: "var(--muted)", opacity: 0.4 }}
+                        contentStyle={{
+                          background: "var(--popover)",
+                          border: "1px solid var(--border)",
+                          borderRadius: 8,
+                          fontSize: 12,
+                        }}
+                        labelStyle={{ color: "var(--foreground)" }}
+                      />
+                      <Bar dataKey="sessions" fill="url(#byob-bar)" radius={[6, 6, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
         </>
       )}
 
@@ -4271,7 +4335,6 @@ function AnalyticsView() {
           <PeakHoursCard data={peakHours} range={range} />
         </>
       )}
-
     </div>
   );
 }
@@ -4297,7 +4360,15 @@ function staffDateTime(iso: string | null) {
   });
 }
 
-function StaffEmpty({ icon: Icon, title, hint }: { icon: ComponentType<any>; title: string; hint: string }) {
+function StaffEmpty({
+  icon: Icon,
+  title,
+  hint,
+}: {
+  icon: ComponentType<any>;
+  title: string;
+  hint: string;
+}) {
   return (
     <div className="flex flex-col items-center gap-2 py-12 text-center">
       <Icon className="h-7 w-7 text-muted-foreground/60" />
@@ -4315,9 +4386,7 @@ function PinStatusBadge({ status }: { status: PinStatus }) {
       : status === "Locked"
         ? "bg-amber-500/10 text-amber-600 dark:text-amber-400"
         : "bg-muted text-muted-foreground";
-  return (
-    <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", tone)}>{status}</span>
-  );
+  return <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", tone)}>{status}</span>;
 }
 
 function StaffView() {
@@ -4541,7 +4610,9 @@ function StaffView() {
                         <div className="text-xs capitalize text-muted-foreground">{p.role}</div>
                       </td>
                       <td className="py-2.5 pr-3 text-right tabular-nums">{p.sessions}</td>
-                      <td className="py-2.5 pr-3 text-right tabular-nums">{staffMoney(p.revenue)}</td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums">
+                        {staffMoney(p.revenue)}
+                      </td>
                       <td className="py-2.5 pr-3 text-right tabular-nums">
                         {staffMoney(p.fnbRevenue)}
                       </td>
@@ -4720,7 +4791,6 @@ function TopCustomersCard({ rows }: { rows: TopCustomer[] }) {
               ))
             )}
           </tbody>
-
         </table>
       </CardContent>
     </Card>
@@ -4842,8 +4912,19 @@ function PeakHoursCard({
                 </linearGradient>
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-              <XAxis dataKey="hour" stroke="var(--muted-foreground)" fontSize={11} tickLine={false} axisLine={false} />
-              <YAxis stroke="var(--muted-foreground)" fontSize={12} tickLine={false} axisLine={false} />
+              <XAxis
+                dataKey="hour"
+                stroke="var(--muted-foreground)"
+                fontSize={11}
+                tickLine={false}
+                axisLine={false}
+              />
+              <YAxis
+                stroke="var(--muted-foreground)"
+                fontSize={12}
+                tickLine={false}
+                axisLine={false}
+              />
               <RechartsTooltip
                 cursor={{ fill: "var(--muted)", opacity: 0.4 }}
                 contentStyle={{
@@ -4864,8 +4945,6 @@ function PeakHoursCard({
   );
 }
 
-
-
 function StatCardTile({ stat }: { stat: StatCard }) {
   const change = stat.change;
   const positive = (change ?? 0) >= 0;
@@ -4874,9 +4953,7 @@ function StatCardTile({ stat }: { stat: StatCard }) {
       <CardContent className="p-6">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <div className="text-3xl font-semibold tracking-tight tabular-nums">
-              {stat.value}
-            </div>
+            <div className="text-3xl font-semibold tracking-tight tabular-nums">{stat.value}</div>
             <div className="mt-1 text-sm text-muted-foreground">{stat.label}</div>
           </div>
           {change != null && (
@@ -4955,7 +5032,6 @@ function SettingsPage({
           <TabsTrigger value="business">Business Profile</TabsTrigger>
         </TabsList>
 
-
         <TabsContent value="modules" className="mt-0">
           <div className="mb-4">
             <h2 className="text-lg font-semibold tracking-tight">Manage Modules</h2>
@@ -5006,7 +5082,9 @@ function SettingsPage({
                   <div
                     className={cn(
                       "flex h-8 w-6 shrink-0 items-center justify-center text-muted-foreground",
-                      def.locked ? "cursor-not-allowed opacity-40" : "cursor-grab active:cursor-grabbing",
+                      def.locked
+                        ? "cursor-not-allowed opacity-40"
+                        : "cursor-grab active:cursor-grabbing",
                     )}
                     aria-hidden
                   >
@@ -5056,8 +5134,8 @@ function SettingsPage({
                           </div>
                         </TooltipTrigger>
                         <TooltipContent side="left" className="max-w-56">
-                          {m.enabled ? "Hide" : "Show"} “{def.label}” in the sidebar and mobile
-                          nav. Turning it off doesn’t delete any data.
+                          {m.enabled ? "Hide" : "Show"} “{def.label}” in the sidebar and mobile nav.
+                          Turning it off doesn’t delete any data.
                         </TooltipContent>
                       </Tooltip>
                     )}
@@ -5108,8 +5186,6 @@ function SettingsPage({
   );
 }
 
-
-
 function StartSessionForm({
   station,
   onCancel,
@@ -5137,7 +5213,12 @@ function StartSessionForm({
   const [phone, setPhone] = useState("");
   const [billingLabel, setBillingLabel] = useState<string | null>(null);
   const [rigSlot, setRigSlot] = useState<RigSlotKey | null>(null);
-  const [errors, setErrors] = useState<{ name?: string; phone?: string; slot?: string; billing?: string }>({});
+  const [errors, setErrors] = useState<{
+    name?: string;
+    phone?: string;
+    slot?: string;
+    billing?: string;
+  }>({});
   const happyActive = useMemo(() => isHappyHourActive(), []);
   const [foundCustomer, setFoundCustomer] = useState<CustomerRecord | null>(null);
   const [lookupDone, setLookupDone] = useState(false);
@@ -5324,9 +5405,7 @@ function StartSessionForm({
                       className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-muted"
                     >
                       <span className="min-w-0">
-                        <span className="block truncate font-medium">
-                          {row.customer_name_enc}
-                        </span>
+                        <span className="block truncate font-medium">{row.customer_name_enc}</span>
                         <span className="block truncate text-xs text-muted-foreground">
                           {row.customer_phone_enc ?? "—"}
                         </span>
@@ -5422,9 +5501,7 @@ function StartSessionForm({
                     className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-muted"
                   >
                     <span className="min-w-0">
-                      <span className="block truncate font-medium">
-                        {row.customer_name_enc}
-                      </span>
+                      <span className="block truncate font-medium">{row.customer_name_enc}</span>
                       <span className="block truncate text-xs text-muted-foreground">
                         {row.customer_phone_enc ?? "—"}
                       </span>
@@ -5446,19 +5523,15 @@ function StartSessionForm({
               ))}
             </ul>
           )}
-          {errors.name && (
-            <p className="text-xs text-destructive">{errors.name}</p>
-          )}
+          {errors.name && <p className="text-xs text-destructive">{errors.name}</p>}
         </div>
-
 
         {isService ? (
           <div className="rounded-lg border border-dashed border-border px-3 py-3 text-sm text-muted-foreground">
-            This station is billed by service. Start the session, then add services from
-            Session Details.
+            This station is billed by service. Start the session, then add services from Session
+            Details.
           </div>
         ) : isRig ? (
-
           <div className="space-y-2">
             <Label>Select Slot</Label>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -5471,8 +5544,7 @@ function StartSessionForm({
                     type="button"
                     onClick={() => {
                       setRigSlot(slot.key);
-                      if (errors.slot)
-                        setErrors((p) => ({ ...p, slot: undefined }));
+                      if (errors.slot) setErrors((p) => ({ ...p, slot: undefined }));
                     }}
                     className={cn(
                       "flex flex-col items-center justify-center rounded-lg border px-2 py-3 text-xs font-medium transition-colors",
@@ -5485,9 +5557,7 @@ function StartSessionForm({
                     <span
                       className={cn(
                         "mt-0.5 text-[11px]",
-                        active
-                          ? "text-primary-foreground/80"
-                          : "text-muted-foreground",
+                        active ? "text-primary-foreground/80" : "text-muted-foreground",
                       )}
                     >
                       {slotPrice != null ? `₹${slotPrice}` : "Rate not set"}
@@ -5496,25 +5566,21 @@ function StartSessionForm({
                 );
               })}
             </div>
-            {errors.slot && (
-              <p className="text-xs text-destructive">{errors.slot}</p>
-            )}
+            {errors.slot && <p className="text-xs text-destructive">{errors.slot}</p>}
           </div>
         ) : (
           <div className="space-y-2">
             <Label>Billing type</Label>
             {applicableRates.length === 0 ? (
               <p className="rounded-lg border border-dashed border-border px-3 py-3 text-sm text-muted-foreground">
-                No rates configured for this station type yet — add one in
-                Settings → Rate Cards.
+                No rates configured for this station type yet — add one in Settings → Rate Cards.
               </p>
             ) : (
               <RadioGroup
                 value={billingLabel ?? ""}
                 onValueChange={(v) => {
                   setBillingLabel(v);
-                  if (errors.billing)
-                    setErrors((p) => ({ ...p, billing: undefined }));
+                  if (errors.billing) setErrors((p) => ({ ...p, billing: undefined }));
                 }}
                 className="gap-2"
               >
@@ -5541,9 +5607,7 @@ function StartSessionForm({
                 })}
               </RadioGroup>
             )}
-            {errors.billing && (
-              <p className="text-xs text-destructive">{errors.billing}</p>
-            )}
+            {errors.billing && <p className="text-xs text-destructive">{errors.billing}</p>}
           </div>
         )}
       </div>
@@ -5614,7 +5678,6 @@ function SessionDetails({
   const [redeemOn, setRedeemOn] = useState(false);
   const [redeemPts, setRedeemPts] = useState("100");
 
-
   const items = station.fnb ?? [];
 
   /** Units still available for this session (stock minus other sessions' usage). */
@@ -5638,9 +5701,7 @@ function SessionDetails({
       toast.error(`Only ${capped} ${name} left in stock`);
     }
     onUpdateFnb(
-      items.map((i) =>
-        i.name === name ? { ...i, qty: capped, price: unitPrice(i) * capped } : i,
-      ),
+      items.map((i) => (i.name === name ? { ...i, qty: capped, price: unitPrice(i) * capped } : i)),
     );
   };
 
@@ -5773,7 +5834,6 @@ function SessionDetails({
       });
   };
 
-
   const accent = typeAccent(station.type);
   const DeviceIcon = accent.icon;
   const isServiceMode = station.billingMode === "service";
@@ -5793,7 +5853,6 @@ function SessionDetails({
     : 0;
   const total = sessionCharge + fnbCharge;
 
-
   const discountPercent =
     discountMode === "percent" ? Math.max(0, Math.min(100, Number(discount) || 0)) : 0;
   const discountValue =
@@ -5812,10 +5871,7 @@ function SessionDetails({
       : 0;
   const redeemValue = Math.round(redeemPoints * loyalty.pointValue);
   /** Pre-tax amount owed after all discounts. */
-  const netAmount = Math.max(
-    0,
-    total - discountValue - memberDiscount - redeemValue,
-  );
+  const netAmount = Math.max(0, total - discountValue - memberDiscount - redeemValue);
   const effectiveTaxRate = Math.max(0, Number(taxRate) || 0);
   const taxAmount = Math.round(((netAmount * effectiveTaxRate) / 100) * 100) / 100;
   /** What the customer actually pays — tax inclusive. */
@@ -5825,9 +5881,7 @@ function SessionDetails({
   const splitValid = method !== "Split" || (splitPayments.length > 0 && splitRemaining === 0);
   const selectSplit = () => {
     setMethod("Split");
-    setSplitPayments((prev) =>
-      prev.length ? prev : [{ method: "cash", amount: finalAmount }],
-    );
+    setSplitPayments((prev) => (prev.length ? prev : [{ method: "cash", amount: finalAmount }]));
   };
   const addSplit = () => {
     setSplitPayments((prev) =>
@@ -5840,8 +5894,7 @@ function SessionDetails({
               amount: Math.max(
                 0,
                 Math.round(
-                  (finalAmount - prev.reduce((s, p) => s + (Number(p.amount) || 0), 0)) *
-                    100,
+                  (finalAmount - prev.reduce((s, p) => s + (Number(p.amount) || 0), 0)) * 100,
                 ) / 100,
               ),
             },
@@ -5851,9 +5904,7 @@ function SessionDetails({
   const fillLastSplit = () => {
     setSplitPayments((prev) => {
       if (!prev.length) return prev;
-      const others = prev
-        .slice(0, -1)
-        .reduce((s, p) => s + (Number(p.amount) || 0), 0);
+      const others = prev.slice(0, -1).reduce((s, p) => s + (Number(p.amount) || 0), 0);
       const last = prev[prev.length - 1];
       const rest = Math.max(0, Math.round((finalAmount - others) * 100) / 100);
       if (last.amount === rest) return prev;
@@ -5864,7 +5915,6 @@ function SessionDetails({
     customer && loyalty.enabled
       ? Math.floor(finalAmount * loyalty.pointsPerRupee * (plan?.points_multiplier ?? 1))
       : 0;
-
 
   return (
     <div className="relative overflow-hidden">
@@ -5945,8 +5995,6 @@ function SessionDetails({
             ) : null;
           })()}
 
-
-
           {station.isPaused && (
             <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
               <span className="font-medium text-amber-700 dark:text-amber-300">
@@ -6001,7 +6049,6 @@ function SessionDetails({
           )}
 
           <div className="border-t border-border pt-4">
-
             <div className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
               F&B Add-ons
             </div>
@@ -6020,62 +6067,62 @@ function SessionDetails({
                     {items.map((item) => {
                       const left = availableFor(item.name) - item.qty;
                       return (
-                      <tr key={item.name} className="border-t border-border">
-                        <td className="px-3 py-2">
-                          {item.name}
-                          <span className="ml-1 text-xs text-muted-foreground">
-                            ₹{unitPrice(item)} ea
-                          </span>
-                          <span
-                            className={cn(
-                              "ml-1 text-xs",
-                              left <= 0 ? "text-destructive" : "text-muted-foreground",
-                            )}
-                          >
-                            · {left <= 0 ? "max stock" : `${left} left`}
-                          </span>
-                        </td>
-                        <td className="px-3 py-2">
-                          <div className="flex items-center justify-center gap-1">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="icon"
-                              className="h-7 w-7"
-                              aria-label={`Decrease ${item.name}`}
-                              onClick={() => setQty(item.name, item.qty - 1)}
+                        <tr key={item.name} className="border-t border-border">
+                          <td className="px-3 py-2">
+                            {item.name}
+                            <span className="ml-1 text-xs text-muted-foreground">
+                              ₹{unitPrice(item)} ea
+                            </span>
+                            <span
+                              className={cn(
+                                "ml-1 text-xs",
+                                left <= 0 ? "text-destructive" : "text-muted-foreground",
+                              )}
                             >
-                              <Minus className="h-3.5 w-3.5" />
-                            </Button>
-                            <span className="w-6 text-center tabular-nums">{item.qty}</span>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="icon"
-                              className="h-7 w-7"
-                              disabled={left <= 0}
-                              aria-label={`Increase ${item.name}`}
-                              onClick={() => setQty(item.name, item.qty + 1)}
-                            >
-                              <Plus className="h-3.5 w-3.5" />
-                            </Button>
-                          </div>
-                        </td>
+                              · {left <= 0 ? "max stock" : `${left} left`}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2">
+                            <div className="flex items-center justify-center gap-1">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="icon"
+                                className="h-7 w-7"
+                                aria-label={`Decrease ${item.name}`}
+                                onClick={() => setQty(item.name, item.qty - 1)}
+                              >
+                                <Minus className="h-3.5 w-3.5" />
+                              </Button>
+                              <span className="w-6 text-center tabular-nums">{item.qty}</span>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="icon"
+                                className="h-7 w-7"
+                                disabled={left <= 0}
+                                aria-label={`Increase ${item.name}`}
+                                onClick={() => setQty(item.name, item.qty + 1)}
+                              >
+                                <Plus className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                          </td>
 
-                        <td className="px-3 py-2 text-right tabular-nums">₹{item.price}</td>
-                        <td className="px-2 py-2">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="h-7 w-7 text-muted-foreground hover:text-destructive"
-                            aria-label={`Remove ${item.name}`}
-                            onClick={() => setQty(item.name, 0)}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
-                        </td>
-                      </tr>
+                          <td className="px-3 py-2 text-right tabular-nums">₹{item.price}</td>
+                          <td className="px-2 py-2">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                              aria-label={`Remove ${item.name}`}
+                              onClick={() => setQty(item.name, 0)}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </td>
+                        </tr>
                       );
                     })}
                     <tr className="border-t border-border bg-muted/30 font-medium">
@@ -6125,7 +6172,6 @@ function SessionDetails({
                 </Button>
               )}
             </div>
-
           </div>
 
           <div className="mt-4 space-y-1.5 rounded-lg border border-border bg-muted/40 p-4 text-sm">
@@ -6155,7 +6201,11 @@ function SessionDetails({
               <Button variant="ghost" onClick={onClose}>
                 Cancel
               </Button>
-              <Button onClick={() => setView("bill")} size="lg" className="bg-emerald-600 text-white hover:bg-emerald-700">
+              <Button
+                onClick={() => setView("bill")}
+                size="lg"
+                className="bg-emerald-600 text-white hover:bg-emerald-700"
+              >
                 <Receipt className="mr-1.5 h-4 w-4" />
                 Generate Bill
               </Button>
@@ -6358,9 +6408,7 @@ function SessionDetails({
                           onChange={(e) => setRedeemPts(e.target.value)}
                           className="h-8 w-28"
                         />
-                        <span className="text-xs text-muted-foreground">
-                          = ₹{redeemValue} off
-                        </span>
+                        <span className="text-xs text-muted-foreground">= ₹{redeemValue} off</span>
                       </div>
                     )}
                   </div>
@@ -6459,28 +6507,16 @@ function SessionDetails({
               Confirm Payment — ₹{finalAmount}
             </Button>
           </DialogFooter>
-
         </div>
       )}
     </div>
   );
 }
 
-
-function InfoField({
-  label,
-  value,
-  mono,
-}: {
-  label: string;
-  value: string;
-  mono?: boolean;
-}) {
+function InfoField({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (
     <div className="min-w-0">
-      <div className="text-xs uppercase tracking-wider text-muted-foreground">
-        {label}
-      </div>
+      <div className="text-xs uppercase tracking-wider text-muted-foreground">{label}</div>
       <div
         className={cn(
           "mt-1 truncate text-sm font-semibold text-foreground",
@@ -6492,8 +6528,6 @@ function InfoField({
     </div>
   );
 }
-
-
 
 function AddItemsModal({
   station,
@@ -6544,7 +6578,9 @@ function AddItemsModal({
     const existing = items.find((i) => i.name === name);
     if (existing) {
       onUpdateFnb(
-        items.map((i) => (i.name === name ? { ...i, qty: capped, price: unitPrice(i) * capped } : i)),
+        items.map((i) =>
+          i.name === name ? { ...i, qty: capped, price: unitPrice(i) * capped } : i,
+        ),
       );
     } else {
       const unit = menu.find((m) => m.name === name)?.unit ?? 0;
@@ -6851,7 +6887,6 @@ function StationCard({
   const nextBlock =
     occupied && !paused ? nextBlockInfo(station, now, rateCards, graceMinutes, playerCount) : null;
 
-
   return (
     <Card
       onClick={onClick}
@@ -6864,24 +6899,16 @@ function StationCard({
         accent.borderClass,
       )}
     >
-      <span
-        className={cn("absolute inset-x-0 top-0 h-1", accent.dotClass)}
-        aria-hidden
-      />
+      <span className={cn("absolute inset-x-0 top-0 h-1", accent.dotClass)} aria-hidden />
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-2 min-w-0">
           <div
-            className={cn(
-              "grid h-9 w-9 shrink-0 place-items-center rounded-lg",
-              accent.tintClass,
-            )}
+            className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-lg", accent.tintClass)}
           >
             <Icon className="h-4 w-4" />
           </div>
           <div className="min-w-0">
-            <div className="truncate text-base font-semibold tracking-tight">
-              {station.name}
-            </div>
+            <div className="truncate text-base font-semibold tracking-tight">{station.name}</div>
             <div className="text-xs text-muted-foreground">
               {station.deviceTypeName ?? accent.label}
             </div>
@@ -6982,7 +7009,6 @@ function StationCard({
               </span>
             </div>
           )}
-
 
           <div className="flex items-center gap-1.5 pt-1">
             <Tooltip>
@@ -7099,6 +7125,8 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
   const [pendingEmail, setPendingEmail] = useState<string | null>(null);
   const [checkingVerification, setCheckingVerification] = useState(false);
   const [resending, setResending] = useState(false);
+  const [resettingPassword, setResettingPassword] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const [pinOpen, setPinOpen] = useState(false);
   const [slide, setSlide] = useState(0);
   const [digits, setDigits] = useState<string[]>(["", "", "", ""]);
@@ -7146,7 +7174,6 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
   };
 
   const setDigit = (i: number, v: string) => {
-
     const clean = v.replace(/\D/g, "").slice(-1);
     setDigits((prev) => {
       const next = [...prev];
@@ -7163,6 +7190,10 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
   };
 
   const handleGoogle = async () => {
+    if (mode === "signup" && !termsAccepted) {
+      toast.error("Please accept the Terms & Conditions to continue");
+      return;
+    }
     try {
       await signInWithGoogle();
       // Redirect flow; auth listener completes sign-in on return.
@@ -7180,6 +7211,10 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
     const fullName = (form.querySelector("#name") as HTMLInputElement | null)?.value ?? "";
     try {
       if (mode === "signup") {
+        if (!termsAccepted) {
+          toast.error("Please accept the Terms & Conditions to continue");
+          return;
+        }
         if (!isPasswordStrong(password)) {
           toast.error("Password must be at least 8 characters, with a letter and a number");
           return;
@@ -7245,6 +7280,25 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
     }
   };
 
+  const handleForgotPassword = async () => {
+    const emailInput = document.getElementById("email") as HTMLInputElement | null;
+    const email = emailInput?.value.trim() ?? "";
+    if (!email) {
+      toast.error("Enter your email first");
+      emailInput?.focus();
+      return;
+    }
+    setResettingPassword(true);
+    try {
+      await requestPasswordReset(email);
+      toast.success(`Password reset link sent to ${email}`);
+    } catch (err) {
+      toast.error((err as Error)?.message || "Could not send reset link");
+    } finally {
+      setResettingPassword(false);
+    }
+  };
+
   const handlePin = async () => {
     setPinError(null);
     if (lockedUntil > 0) {
@@ -7254,7 +7308,8 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
     }
     const slug = pinSlug.trim().toLowerCase();
     if (!slug) {
-      const msg = "Workspace ID is required — enter the ID your cafe was created with (e.g. your-cafe).";
+      const msg =
+        "Workspace ID is required — enter the ID your cafe was created with (e.g. your-cafe).";
       setPinError(msg);
       toast.error("Enter your workspace ID");
       return;
@@ -7306,15 +7361,16 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
     }
   };
 
-
-
   return (
     <div className="flex min-h-screen w-full bg-background text-foreground">
       {/* LEFT — showcase */}
       <div className="relative hidden w-[55%] flex-col overflow-hidden byob-animated-gradient p-10 text-white lg:flex">
         <div className="pointer-events-none absolute -left-24 -top-24 h-96 w-96 rounded-full bg-indigo-500/30 blur-3xl byob-blob-a" />
         <div className="pointer-events-none absolute bottom-0 right-0 h-96 w-96 rounded-full bg-blue-500/30 blur-3xl byob-blob-b" />
-        <div className="pointer-events-none absolute top-1/3 right-1/4 h-72 w-72 rounded-full bg-violet-500/20 blur-3xl byob-blob-a" style={{ animationDelay: "-4s" }} />
+        <div
+          className="pointer-events-none absolute top-1/3 right-1/4 h-72 w-72 rounded-full bg-violet-500/20 blur-3xl byob-blob-a"
+          style={{ animationDelay: "-4s" }}
+        />
 
         <div className="relative flex items-center gap-2">
           <div className="grid h-9 w-9 place-items-center rounded-lg bg-white/10 backdrop-blur">
@@ -7322,7 +7378,9 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
           </div>
           <div className="leading-tight">
             <div className="text-lg font-bold tracking-tight">BYOB</div>
-            <div className="text-[10px] uppercase tracking-widest text-white/60">Build Your Own Billing</div>
+            <div className="text-[10px] uppercase tracking-widest text-white/60">
+              Build Your Own Billing
+            </div>
           </div>
         </div>
 
@@ -7336,18 +7394,14 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
                   key={f.title}
                   className={cn(
                     "transition-opacity duration-700 ease-out",
-                    active
-                      ? "relative opacity-100"
-                      : "pointer-events-none absolute opacity-0",
+                    active ? "relative opacity-100" : "pointer-events-none absolute opacity-0",
                   )}
                   aria-hidden={!active}
                 >
                   <div className="mb-6 grid h-14 w-14 place-items-center rounded-2xl bg-white/10 ring-1 ring-white/15 backdrop-blur">
                     <Icon className="h-7 w-7" />
                   </div>
-                  <h2 className="text-3xl font-semibold leading-tight tracking-tight">
-                    {f.title}
-                  </h2>
+                  <h2 className="text-3xl font-semibold leading-tight tracking-tight">{f.title}</h2>
                   <p className="mt-4 max-w-md text-base leading-relaxed text-white/70">
                     {f.subtitle}
                   </p>
@@ -7443,248 +7497,277 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
             </div>
           ) : (
             <>
-          {/* Tabs */}
-          <div className="mb-6 inline-flex rounded-lg border border-border bg-muted/40 p-1 text-sm">
-            <button
-              onClick={() => setMode("signin")}
-              className={cn(
-                "rounded-md px-4 py-1.5 font-medium transition-colors",
-                mode === "signin"
-                  ? "bg-background text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              Sign In
-            </button>
-            <button
-              onClick={() => setMode("signup")}
-              className={cn(
-                "rounded-md px-4 py-1.5 font-medium transition-colors",
-                mode === "signup"
-                  ? "bg-background text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              Sign Up
-            </button>
-          </div>
-
-          {mode === "signin" ? (
-            <>
-              <h1 className="text-2xl font-semibold tracking-tight">Welcome to BYOB</h1>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Sign in to your BYOB account
-              </p>
-            </>
-          ) : (
-            <>
-              <h1 className="text-2xl font-semibold tracking-tight">Create your account</h1>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Get your cafe on BYOB in minutes
-              </p>
-            </>
-          )}
-
-          <button
-            onClick={handleGoogle}
-            className="mt-6 flex w-full items-center justify-center gap-3 rounded-lg border border-border bg-white px-4 py-2.5 text-sm font-medium text-slate-800 shadow-sm transition-colors hover:bg-slate-50"
-          >
-            <GoogleGlyph />
-            <span>{mode === "signin" ? "Sign in with Google" : "Sign up with Google"}</span>
-          </button>
-
-          <div className="my-5 flex items-center gap-3">
-            <div className="h-px flex-1 bg-border" />
-            <span className="text-xs uppercase tracking-widest text-muted-foreground">or</span>
-            <div className="h-px flex-1 bg-border" />
-          </div>
-
-          <form onSubmit={handleAuthSubmit} className="space-y-3">
-            {mode === "signup" && (
-              <>
-                <div className="space-y-1.5">
-                  <Label htmlFor="cafe">Cafe name</Label>
-                  <Input id="cafe" placeholder="Your Gaming Lounge" required />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="name">Your name</Label>
-                  <Input id="name" placeholder="Tanay G." required />
-                </div>
-              </>
-            )}
-            <div className="space-y-1.5">
-              <Label htmlFor="email">Email</Label>
-              <Input id="email" type="email" placeholder="you@cafe.com" required />
-            </div>
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="password">Password</Label>
-                {mode === "signin" && (
-                  <button
-                    type="button"
-                    className="text-xs text-muted-foreground hover:text-foreground"
-                    onClick={(e) => e.preventDefault()}
-                  >
-                    Forgot password?
-                  </button>
-                )}
-              </div>
-              <div className="relative">
-                <Input
-                  id="password"
-                  type={showPassword ? "text" : "password"}
-                  placeholder="••••••••"
-                  required
-                  className="pr-10"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-              {mode === "signup" && (
-                <p className="text-xs text-muted-foreground">At least 8 characters, with a letter and a number</p>
-              )}
-            </div>
-            {mode === "signup" && (
-              <div className="space-y-1.5">
-                <Label htmlFor="phone">
-                  Phone <span className="text-muted-foreground">(optional)</span>
-                </Label>
-                <Input id="phone" type="tel" placeholder="+91 98765 43210" />
-              </div>
-            )}
-
-            <Button type="submit" className="w-full min-h-12 text-base">
-              {mode === "signin" ? "Sign In" : "Create Account"}
-            </Button>
-
-            {mode === "signup" && (
-              <p className="text-center text-[11px] text-muted-foreground">
-                By signing up, you agree to our Terms and Privacy Policy
-              </p>
-            )}
-          </form>
-
-          <p className="mt-5 text-center text-sm text-muted-foreground">
-            {mode === "signin" ? (
-              <>
-                Don't have an account?{" "}
-                <button
-                  onClick={() => setMode("signup")}
-                  className="font-medium text-foreground hover:underline"
-                >
-                  Sign Up
-                </button>
-              </>
-            ) : (
-              <>
-                Already have an account?{" "}
+              {/* Tabs */}
+              <div className="mb-6 inline-flex rounded-lg border border-border bg-muted/40 p-1 text-sm">
                 <button
                   onClick={() => setMode("signin")}
-                  className="font-medium text-foreground hover:underline"
+                  className={cn(
+                    "rounded-md px-4 py-1.5 font-medium transition-colors",
+                    mode === "signin"
+                      ? "bg-background text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
                 >
                   Sign In
                 </button>
-              </>
-            )}
-          </p>
+                <button
+                  onClick={() => setMode("signup")}
+                  className={cn(
+                    "rounded-md px-4 py-1.5 font-medium transition-colors",
+                    mode === "signup"
+                      ? "bg-background text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  Sign Up
+                </button>
+              </div>
 
-          {/* Staff PIN collapsible */}
-          <div className="mt-6 rounded-lg border border-border bg-muted/20">
-            <button
-              onClick={() => setPinOpen((v) => !v)}
-              className="flex w-full items-center justify-between px-4 py-3 text-sm font-medium text-foreground"
-              aria-expanded={pinOpen}
-            >
-              <span className="flex items-center gap-2">
-                <UserIcon className="h-4 w-4 text-muted-foreground" />
-                Staff? Use PIN login
-              </span>
-              <ChevronDown
-                className={cn(
-                  "h-4 w-4 text-muted-foreground transition-transform",
-                  pinOpen && "rotate-180",
-                )}
-              />
-            </button>
-            {pinOpen && (
-              <div className="border-t border-border p-4">
-                <Label className="text-xs uppercase tracking-widest text-muted-foreground">
-                  Workspace ID
-                </Label>
-                <Input
-                  value={pinSlug}
-                  onChange={(e) => {
-                    updatePinSlug(e.target.value);
-                    if (pinError) setPinError(null);
-                  }}
-                  placeholder="your-cafe"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  disabled={lockedUntil > 0 || pinBusy}
-                  aria-invalid={!!pinError}
-                  className="mt-2 min-h-12"
-                />
-                <Label className="mt-4 block text-xs uppercase tracking-widest text-muted-foreground">
-                  Staff PIN
-                </Label>
-                <div className="mt-2 flex gap-2 sm:gap-3">
-                  {digits.map((d, i) => (
-                    <input
-                      key={i}
-                      ref={(el) => {
-                        inputs.current[i] = el;
-                      }}
-                      value={d ? "•" : ""}
-                      onChange={(e) => {
-                        const raw = e.target.value.replace("•", "");
-                        setDigit(i, raw);
-                        if (pinError) setPinError(null);
-                      }}
-                      onKeyDown={(e) => handlePinKey(i, e)}
-                      onFocus={(e) => e.target.select()}
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      maxLength={1}
-                      disabled={lockedUntil > 0 || pinBusy}
-                      aria-label={`PIN digit ${i + 1}`}
-                      className="h-16 w-full rounded-xl border border-border bg-background text-center text-2xl font-semibold tabular-nums outline-none transition-colors focus:border-foreground/60 focus:ring-2 focus:ring-foreground/10 disabled:opacity-50 sm:h-14 sm:text-xl"
-                    />
-                  ))}
-                </div>
-                {pinError && !lockedUntil && (
-                  <div
-                    role="alert"
-                    className="mt-3 flex gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2.5"
-                  >
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
-                    <div className="text-xs leading-relaxed text-destructive">
-                      <p className="font-semibold">Login failed</p>
-                      <p>{pinError}</p>
+              {mode === "signin" ? (
+                <>
+                  <h1 className="text-2xl font-semibold tracking-tight">Welcome to BYOB</h1>
+                  <p className="mt-1 text-sm text-muted-foreground">Sign in to your BYOB account</p>
+                </>
+              ) : (
+                <>
+                  <h1 className="text-2xl font-semibold tracking-tight">Create your account</h1>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Get your cafe on BYOB in minutes
+                  </p>
+                </>
+              )}
+
+              <button
+                onClick={handleGoogle}
+                className="mt-6 flex w-full items-center justify-center gap-3 rounded-lg border border-border bg-white px-4 py-2.5 text-sm font-medium text-slate-800 shadow-sm transition-colors hover:bg-slate-50"
+              >
+                <GoogleGlyph />
+                <span>{mode === "signin" ? "Sign in with Google" : "Sign up with Google"}</span>
+              </button>
+
+              <div className="my-5 flex items-center gap-3">
+                <div className="h-px flex-1 bg-border" />
+                <span className="text-xs uppercase tracking-widest text-muted-foreground">or</span>
+                <div className="h-px flex-1 bg-border" />
+              </div>
+
+              <form onSubmit={handleAuthSubmit} className="space-y-3">
+                {mode === "signup" && (
+                  <>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="cafe">Cafe name</Label>
+                      <Input id="cafe" placeholder="Your Gaming Lounge" required />
                     </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="name">Your name</Label>
+                      <Input id="name" placeholder="Tanay G." required />
+                    </div>
+                  </>
+                )}
+                <div className="space-y-1.5">
+                  <Label htmlFor="email">Email</Label>
+                  <Input id="email" type="email" placeholder="you@cafe.com" required />
+                </div>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="password">Password</Label>
+                    {mode === "signin" && (
+                      <button
+                        type="button"
+                        className="text-xs text-muted-foreground hover:text-foreground disabled:opacity-50"
+                        disabled={resettingPassword}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          void handleForgotPassword();
+                        }}
+                      >
+                        {resettingPassword ? "Sending…" : "Forgot password?"}
+                      </button>
+                    )}
+                  </div>
+                  <div className="relative">
+                    <Input
+                      id="password"
+                      type={showPassword ? "text" : "password"}
+                      placeholder="••••••••"
+                      required
+                      className="pr-10"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                  {mode === "signup" && (
+                    <p className="text-xs text-muted-foreground">
+                      At least 8 characters, with a letter and a number
+                    </p>
+                  )}
+                </div>
+                {mode === "signup" && (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="phone">
+                      Phone <span className="text-muted-foreground">(optional)</span>
+                    </Label>
+                    <Input id="phone" type="tel" placeholder="+91 98765 43210" />
                   </div>
                 )}
-                {lockedUntil > 0 && (
-                  <p className="mt-3 text-center text-xs font-medium text-destructive">
-                    Too many failed attempts — try again in {lockRemaining}s
+
+                {mode === "signup" && (
+                  <div className="flex items-start gap-2 pt-1">
+                    <Checkbox
+                      id="terms"
+                      checked={termsAccepted}
+                      onCheckedChange={(v) => setTermsAccepted(v === true)}
+                      className="mt-0.5"
+                    />
+                    <Label
+                      htmlFor="terms"
+                      className="text-xs font-normal leading-relaxed text-muted-foreground"
+                    >
+                      I agree to the{" "}
+                      <a
+                        href="/terms"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-medium text-foreground hover:underline"
+                      >
+                        Terms &amp; Conditions
+                      </a>
+                    </Label>
+                  </div>
+                )}
+
+                <Button type="submit" className="w-full min-h-12 text-base">
+                  {mode === "signin" ? "Sign In" : "Create Account"}
+                </Button>
+
+                {mode === "signup" && (
+                  <p className="text-center text-[11px] text-muted-foreground">
+                    By signing up, you agree to our Terms and Privacy Policy
                   </p>
                 )}
-                <Button
-                  className="mt-4 w-full min-h-12 text-base"
-                  onClick={handlePin}
-                  disabled={lockedUntil > 0 || pinBusy}
+              </form>
+
+              <p className="mt-5 text-center text-sm text-muted-foreground">
+                {mode === "signin" ? (
+                  <>
+                    Don't have an account?{" "}
+                    <button
+                      onClick={() => setMode("signup")}
+                      className="font-medium text-foreground hover:underline"
+                    >
+                      Sign Up
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    Already have an account?{" "}
+                    <button
+                      onClick={() => setMode("signin")}
+                      className="font-medium text-foreground hover:underline"
+                    >
+                      Sign In
+                    </button>
+                  </>
+                )}
+              </p>
+
+              {/* Staff PIN collapsible */}
+              <div className="mt-6 rounded-lg border border-border bg-muted/20">
+                <button
+                  onClick={() => setPinOpen((v) => !v)}
+                  className="flex w-full items-center justify-between px-4 py-3 text-sm font-medium text-foreground"
+                  aria-expanded={pinOpen}
                 >
-                  {pinBusy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                  {pinBusy ? "Verifying…" : "Login"}
-                </Button>
+                  <span className="flex items-center gap-2">
+                    <UserIcon className="h-4 w-4 text-muted-foreground" />
+                    Staff? Use PIN login
+                  </span>
+                  <ChevronDown
+                    className={cn(
+                      "h-4 w-4 text-muted-foreground transition-transform",
+                      pinOpen && "rotate-180",
+                    )}
+                  />
+                </button>
+                {pinOpen && (
+                  <div className="border-t border-border p-4">
+                    <Label className="text-xs uppercase tracking-widest text-muted-foreground">
+                      Workspace ID
+                    </Label>
+                    <Input
+                      value={pinSlug}
+                      onChange={(e) => {
+                        updatePinSlug(e.target.value);
+                        if (pinError) setPinError(null);
+                      }}
+                      placeholder="your-cafe"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      disabled={lockedUntil > 0 || pinBusy}
+                      aria-invalid={!!pinError}
+                      className="mt-2 min-h-12"
+                    />
+                    <Label className="mt-4 block text-xs uppercase tracking-widest text-muted-foreground">
+                      Staff PIN
+                    </Label>
+                    <div className="mt-2 flex gap-2 sm:gap-3">
+                      {digits.map((d, i) => (
+                        <input
+                          key={i}
+                          ref={(el) => {
+                            inputs.current[i] = el;
+                          }}
+                          value={d ? "•" : ""}
+                          onChange={(e) => {
+                            const raw = e.target.value.replace("•", "");
+                            setDigit(i, raw);
+                            if (pinError) setPinError(null);
+                          }}
+                          onKeyDown={(e) => handlePinKey(i, e)}
+                          onFocus={(e) => e.target.select()}
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          maxLength={1}
+                          disabled={lockedUntil > 0 || pinBusy}
+                          aria-label={`PIN digit ${i + 1}`}
+                          className="h-16 w-full rounded-xl border border-border bg-background text-center text-2xl font-semibold tabular-nums outline-none transition-colors focus:border-foreground/60 focus:ring-2 focus:ring-foreground/10 disabled:opacity-50 sm:h-14 sm:text-xl"
+                        />
+                      ))}
+                    </div>
+                    {pinError && !lockedUntil && (
+                      <div
+                        role="alert"
+                        className="mt-3 flex gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2.5"
+                      >
+                        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+                        <div className="text-xs leading-relaxed text-destructive">
+                          <p className="font-semibold">Login failed</p>
+                          <p>{pinError}</p>
+                        </div>
+                      </div>
+                    )}
+                    {lockedUntil > 0 && (
+                      <p className="mt-3 text-center text-xs font-medium text-destructive">
+                        Too many failed attempts — try again in {lockRemaining}s
+                      </p>
+                    )}
+                    <Button
+                      className="mt-4 w-full min-h-12 text-base"
+                      onClick={handlePin}
+                      disabled={lockedUntil > 0 || pinBusy}
+                    >
+                      {pinBusy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                      {pinBusy ? "Verifying…" : "Login"}
+                    </Button>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
             </>
           )}
 
@@ -7708,10 +7791,22 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
 function GoogleGlyph() {
   return (
     <svg className="h-4 w-4" viewBox="0 0 48 48" aria-hidden>
-      <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.8 32.3 29.3 35.5 24 35.5c-6.4 0-11.5-5.1-11.5-11.5S17.6 12.5 24 12.5c2.9 0 5.6 1.1 7.6 2.9l5.7-5.7C33.6 6.3 29 4.5 24 4.5 13.2 4.5 4.5 13.2 4.5 24S13.2 43.5 24 43.5 43.5 34.8 43.5 24c0-1.2-.1-2.3-.4-3.5z" />
-      <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.6 19 12.5 24 12.5c2.9 0 5.6 1.1 7.6 2.9l5.7-5.7C33.6 6.3 29 4.5 24 4.5 16.3 4.5 9.7 8.9 6.3 14.7z" />
-      <path fill="#4CAF50" d="M24 43.5c5 0 9.5-1.7 12.9-4.6l-6-5.1c-2 1.4-4.4 2.2-6.9 2.2-5.3 0-9.8-3.2-11.3-7.9l-6.6 5.1C9.6 39 16.2 43.5 24 43.5z" />
-      <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.1-4 5.5l6 5.1c-.4.4 6.7-4.9 6.7-14.6 0-1.2-.1-2.3-.4-3.5z" />
+      <path
+        fill="#FFC107"
+        d="M43.6 20.5H42V20H24v8h11.3C33.8 32.3 29.3 35.5 24 35.5c-6.4 0-11.5-5.1-11.5-11.5S17.6 12.5 24 12.5c2.9 0 5.6 1.1 7.6 2.9l5.7-5.7C33.6 6.3 29 4.5 24 4.5 13.2 4.5 4.5 13.2 4.5 24S13.2 43.5 24 43.5 43.5 34.8 43.5 24c0-1.2-.1-2.3-.4-3.5z"
+      />
+      <path
+        fill="#FF3D00"
+        d="M6.3 14.7l6.6 4.8C14.7 15.6 19 12.5 24 12.5c2.9 0 5.6 1.1 7.6 2.9l5.7-5.7C33.6 6.3 29 4.5 24 4.5 16.3 4.5 9.7 8.9 6.3 14.7z"
+      />
+      <path
+        fill="#4CAF50"
+        d="M24 43.5c5 0 9.5-1.7 12.9-4.6l-6-5.1c-2 1.4-4.4 2.2-6.9 2.2-5.3 0-9.8-3.2-11.3-7.9l-6.6 5.1C9.6 39 16.2 43.5 24 43.5z"
+      />
+      <path
+        fill="#1976D2"
+        d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.1-4 5.5l6 5.1c-.4.4 6.7-4.9 6.7-14.6 0-1.2-.1-2.3-.4-3.5z"
+      />
     </svg>
   );
 }
@@ -7838,16 +7933,79 @@ const BIZ_TYPES: BizType[] = [
 ];
 
 const WIZ_COUNTRIES = [
-  { code: "IN", label: "India", currency: "INR", language: "English", taxRate: "18", taxLabel: "GST" },
-  { code: "US", label: "United States", currency: "USD", language: "English", taxRate: "0", taxLabel: "Sales Tax" },
-  { code: "UK", label: "United Kingdom", currency: "GBP", language: "English", taxRate: "20", taxLabel: "VAT" },
+  {
+    code: "IN",
+    label: "India",
+    currency: "INR",
+    language: "English",
+    taxRate: "18",
+    taxLabel: "GST",
+  },
+  {
+    code: "US",
+    label: "United States",
+    currency: "USD",
+    language: "English",
+    taxRate: "0",
+    taxLabel: "Sales Tax",
+  },
+  {
+    code: "UK",
+    label: "United Kingdom",
+    currency: "GBP",
+    language: "English",
+    taxRate: "20",
+    taxLabel: "VAT",
+  },
   { code: "AE", label: "UAE", currency: "AED", language: "Arabic", taxRate: "5", taxLabel: "VAT" },
-  { code: "SG", label: "Singapore", currency: "SGD", language: "English", taxRate: "9", taxLabel: "GST" },
-  { code: "AU", label: "Australia", currency: "AUD", language: "English", taxRate: "10", taxLabel: "GST" },
-  { code: "CA", label: "Canada", currency: "CAD", language: "English", taxRate: "5", taxLabel: "GST" },
-  { code: "DE", label: "Germany", currency: "EUR", language: "German", taxRate: "19", taxLabel: "VAT" },
-  { code: "JP", label: "Japan", currency: "JPY", language: "Japanese", taxRate: "10", taxLabel: "Consumption Tax" },
-  { code: "BR", label: "Brazil", currency: "BRL", language: "Portuguese", taxRate: "17", taxLabel: "ICMS" },
+  {
+    code: "SG",
+    label: "Singapore",
+    currency: "SGD",
+    language: "English",
+    taxRate: "9",
+    taxLabel: "GST",
+  },
+  {
+    code: "AU",
+    label: "Australia",
+    currency: "AUD",
+    language: "English",
+    taxRate: "10",
+    taxLabel: "GST",
+  },
+  {
+    code: "CA",
+    label: "Canada",
+    currency: "CAD",
+    language: "English",
+    taxRate: "5",
+    taxLabel: "GST",
+  },
+  {
+    code: "DE",
+    label: "Germany",
+    currency: "EUR",
+    language: "German",
+    taxRate: "19",
+    taxLabel: "VAT",
+  },
+  {
+    code: "JP",
+    label: "Japan",
+    currency: "JPY",
+    language: "Japanese",
+    taxRate: "10",
+    taxLabel: "Consumption Tax",
+  },
+  {
+    code: "BR",
+    label: "Brazil",
+    currency: "BRL",
+    language: "Portuguese",
+    taxRate: "17",
+    taxLabel: "ICMS",
+  },
 ] as const;
 
 const WIZ_CURRENCIES = ["INR", "USD", "GBP", "AED", "SGD", "AUD", "CAD", "EUR", "JPY", "BRL"];
@@ -7860,7 +8018,6 @@ const WIZ_STEPS = [
   { n: 4, label: "Stations" },
   { n: 5, label: "Done" },
 ];
-
 
 function slugify(value: string): string {
   return value
@@ -8032,7 +8189,6 @@ function OnboardingWizard({ onDone }: { onDone: () => void }) {
     onDone();
   };
 
-
   return (
     <div className="min-h-screen w-full bg-gradient-to-b from-muted/30 to-background px-4 py-8 sm:py-12">
       <div className="mx-auto w-full max-w-[720px]">
@@ -8073,10 +8229,7 @@ function OnboardingWizard({ onDone }: { onDone: () => void }) {
                 </div>
                 {i < WIZ_STEPS.length - 1 && (
                   <div
-                    className={cn(
-                      "mx-2 h-px flex-1",
-                      step > s.n ? "bg-primary" : "bg-border",
-                    )}
+                    className={cn("mx-2 h-px flex-1", step > s.n ? "bg-primary" : "bg-border")}
                   />
                 )}
               </div>
@@ -8112,7 +8265,8 @@ function OnboardingWizard({ onDone }: { onDone: () => void }) {
                   <div className="min-w-0">
                     <div className="truncate text-sm font-semibold">{email}</div>
                     <div className="mt-0.5 text-xs text-muted-foreground">
-                      {authProvider === "google" ? "Verified via Google" : "Verified via email"} — used for login and notifications
+                      {authProvider === "google" ? "Verified via Google" : "Verified via email"} —
+                      used for login and notifications
                     </div>
                   </div>
                 </div>
@@ -8342,7 +8496,6 @@ function OnboardingWizard({ onDone }: { onDone: () => void }) {
 
           {/* Step 5 — Summary */}
           {step === 5 && (
-
             <div className="text-center">
               <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-emerald-500/15 text-emerald-500 animate-scale-in">
                 <Check className="h-8 w-8" strokeWidth={3} />
@@ -8361,9 +8514,7 @@ function OnboardingWizard({ onDone }: { onDone: () => void }) {
                       Owner
                     </div>
                     <div className="mt-0.5 font-semibold">{ownerName || "—"}</div>
-                    {phone && (
-                      <div className="text-xs text-muted-foreground">+91 {phone}</div>
-                    )}
+                    {phone && <div className="text-xs text-muted-foreground">+91 {phone}</div>}
                   </div>
                   <div>
                     <div className="text-xs uppercase tracking-wide text-muted-foreground">
@@ -8380,9 +8531,7 @@ function OnboardingWizard({ onDone }: { onDone: () => void }) {
                     <div className="text-xs text-muted-foreground">{currency}</div>
                   </div>
                   <div>
-                    <div className="text-xs uppercase tracking-wide text-muted-foreground">
-                      Tax
-                    </div>
+                    <div className="text-xs uppercase tracking-wide text-muted-foreground">Tax</div>
                     <div className="mt-0.5 font-semibold">{taxRate || "0"}%</div>
                     <div className="text-xs text-muted-foreground">{taxLabel}</div>
                   </div>
@@ -8410,8 +8559,8 @@ function OnboardingWizard({ onDone }: { onDone: () => void }) {
               </div>
 
               <p className="mx-auto mt-4 max-w-md text-xs leading-relaxed text-muted-foreground">
-                Stations, rate cards, and modules have been pre-configured for your business
-                type. You can customize everything in Settings.
+                Stations, rate cards, and modules have been pre-configured for your business type.
+                You can customize everything in Settings.
               </p>
 
               <Button onClick={finish} className="mt-8 h-11 w-full max-w-xs text-base">
@@ -8439,7 +8588,6 @@ function OnboardingWizard({ onDone }: { onDone: () => void }) {
             >
               {creating ? "Setting up..." : step === 3 ? "Finish" : "Next"}
             </Button>
-
           </div>
         )}
       </div>
@@ -8505,13 +8653,7 @@ function buildLocalInvoice(
   };
 }
 
-function InvoiceReceipt({
-  invoice,
-  onClose,
-}: {
-  invoice: InvoiceRecord;
-  onClose: () => void;
-}) {
+function InvoiceReceipt({ invoice, onClose }: { invoice: InvoiceRecord; onClose: () => void }) {
   const issued = new Date(invoice.issued_at);
 
   const handleShare = async () => {
@@ -8557,7 +8699,8 @@ function InvoiceReceipt({
         <div className="space-y-0.5 text-xs">
           <div className="font-semibold">INVOICE: {invoice.invoice_number}</div>
           <div className="text-neutral-600">
-            Date: {issued.toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })},{" "}
+            Date:{" "}
+            {issued.toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })},{" "}
             {issued.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
           </div>
           <div className="text-neutral-600">Customer: {invoice.customer_name}</div>
@@ -8695,8 +8838,7 @@ function InvoicesView({ onOpen }: { onOpen: (invoice: InvoiceRecord) => void }) 
     if (!q) return invoiceList;
     return invoiceList.filter(
       (inv) =>
-        inv.invoice_number.toLowerCase().includes(q) ||
-        inv.customer_name.toLowerCase().includes(q),
+        inv.invoice_number.toLowerCase().includes(q) || inv.customer_name.toLowerCase().includes(q),
     );
   }, [invoiceList, query]);
 
@@ -8709,9 +8851,7 @@ function InvoicesView({ onOpen }: { onOpen: (invoice: InvoiceRecord) => void }) 
     return Array.from(map.entries());
   }, [filtered]);
 
-  const revenue = filtered
-    .filter((i) => i.status !== "void")
-    .reduce((sum, i) => sum + i.total, 0);
+  const revenue = filtered.filter((i) => i.status !== "void").reduce((sum, i) => sum + i.total, 0);
   const avg = filtered.length > 0 ? revenue / filtered.length : 0;
 
   return (
@@ -8980,7 +9120,9 @@ function SessionHistoryView({
               </SelectContent>
             </Select>
 
-            {(query || stationFilter !== "all" || paymentFilter !== "all" ||
+            {(query ||
+              stationFilter !== "all" ||
+              paymentFilter !== "all" ||
               receiptFilter !== "all") && (
               <Button
                 variant="ghost"
