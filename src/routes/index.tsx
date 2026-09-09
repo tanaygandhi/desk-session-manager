@@ -1699,16 +1699,6 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     const m = method.toLowerCase();
     const billed = stations.find((s) => s.id === stationId);
     const sessionId = sessionIds.current[stationId] ?? stationId;
-    track("session_billed", {
-      station_id: stationId,
-      device_type: billed?.type,
-      billing_type: billed?.billing,
-      duration_minutes: billed?.startedAt ? Math.round((Date.now() - billed.startedAt) / 60000) : 0,
-      amount,
-      payment_method: method,
-      points_earned: meta?.pointsEarned ?? 0,
-      points_redeemed: meta?.pointsRedeemed ?? 0,
-    });
 
     // AWAIT the session stop -- must complete before invoice generation,
     // since generate_invoice_from_session requires status = 'completed'.
@@ -1724,6 +1714,20 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       toast.error("Could not stop session. Please try again.");
       return; // Don't proceed to invoice if stop failed.
     }
+
+    // Track only a billing that actually went through -- a session that was
+    // already completed by a prior call (e.g. a race from a fast double-tap)
+    // fails the stopSession() above and returns before this ever fires.
+    track("session_billed", {
+      station_id: stationId,
+      device_type: billed?.type,
+      billing_type: billed?.billing,
+      duration_minutes: billed?.startedAt ? Math.round((Date.now() - billed.startedAt) / 60000) : 0,
+      amount,
+      payment_method: method,
+      points_earned: meta?.pointsEarned ?? 0,
+      points_redeemed: meta?.pointsRedeemed ?? 0,
+    });
 
     // Clean up local state only after the session is confirmed stopped.
     delete sessionIds.current[stationId];
@@ -5664,7 +5668,7 @@ function SessionDetails({
     amount: number,
     method: PayMethod,
     meta?: { pointsEarned: number; pointsRedeemed: number },
-  ) => void;
+  ) => void | Promise<void>;
   customer?: CustomerRecord | null;
   plan?: MembershipPlan | null;
   loyalty?: LoyaltySettings;
@@ -5677,6 +5681,11 @@ function SessionDetails({
   const [addItem, setAddItem] = useState("");
   const [redeemOn, setRedeemOn] = useState(false);
   const [redeemPts, setRedeemPts] = useState("100");
+  // Guards the checkout button against double-submission: onBill is an async
+  // network round-trip, and a second tap before it resolves used to fire a
+  // second billing attempt — tracked twice even though only the first write
+  // ever lands (the session is no longer "active" for the second one).
+  const [submittingBill, setSubmittingBill] = useState(false);
 
   const items = station.fnb ?? [];
 
@@ -6495,16 +6504,22 @@ function SessionDetails({
             </Button>
             <Button
               size="lg"
-              disabled={!splitValid}
-              onClick={() =>
-                onBill(finalAmount, method, {
-                  pointsEarned,
-                  pointsRedeemed: redeemPoints,
-                })
-              }
+              disabled={!splitValid || submittingBill}
+              onClick={async () => {
+                if (submittingBill) return;
+                setSubmittingBill(true);
+                try {
+                  await onBill(finalAmount, method, {
+                    pointsEarned,
+                    pointsRedeemed: redeemPoints,
+                  });
+                } finally {
+                  setSubmittingBill(false);
+                }
+              }}
               className="bg-emerald-600 text-white hover:bg-emerald-700"
             >
-              Confirm Payment — ₹{finalAmount}
+              {submittingBill ? "Processing…" : `Confirm Payment — ₹${finalAmount}`}
             </Button>
           </DialogFooter>
         </div>
