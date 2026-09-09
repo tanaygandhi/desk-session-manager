@@ -1699,6 +1699,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       pointsRedeemed: number;
       discountAmount?: number;
       discountReason?: string;
+      clientSubtotal?: number;
+      clientTaxAmount?: number;
     },
   ) => {
     const m = method.toLowerCase();
@@ -1707,7 +1709,12 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 
     // AWAIT the session stop -- must complete before invoice generation,
     // since generate_invoice_from_session requires status = 'completed'.
-    let stoppedSession: { total_charged?: number } | null = null;
+    let stoppedSession: {
+      total_charged?: number;
+      subtotal?: number;
+      tax_amount?: number;
+      discount_amount?: number;
+    } | null = null;
     try {
       stoppedSession = await stopSession({
         session_id: sessionId,
@@ -1726,17 +1733,40 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       return; // Don't proceed to invoice if stop failed.
     }
 
-    // The server computes total_charged independently -- it never trusts the
-    // client's amount. Comparing them here surfaces a mismatch (wrong rate
-    // card, a discount that didn't make it through, a stale client estimate)
-    // the moment it happens, instead of needing to be reverse-engineered from
-    // downstream data days later, the way the last one was found.
+    // The server computes every figure independently -- it never trusts the
+    // client's numbers. Comparing each component (not just the bottom line)
+    // points straight at *which* figure diverged -- rate card, discount, or
+    // tax -- instead of just flagging that something's off and needing a full
+    // manual investigation to find where, the way the last one was found.
+    // True only when BOTH sides are known numbers and they actually differ --
+    // a missing client value (an older caller, a flat-rate flow that never
+    // computed it) must never read as a "mismatch"; there's nothing to compare.
+    const diverges = (a: unknown, b: unknown) =>
+      typeof a === "number" && typeof b === "number" && Math.abs(a - b) > 0.5;
     const serverTotal = stoppedSession?.total_charged;
-    const amountMismatch = typeof serverTotal === "number" && Math.abs(serverTotal - amount) > 0.5;
+    const mismatch = {
+      subtotal: diverges(meta?.clientSubtotal, stoppedSession?.subtotal),
+      discount: diverges(meta?.discountAmount ?? 0, stoppedSession?.discount_amount ?? 0),
+      tax: diverges(meta?.clientTaxAmount, stoppedSession?.tax_amount),
+      total: diverges(amount, serverTotal),
+    };
+    const amountMismatch = mismatch.subtotal || mismatch.discount || mismatch.tax || mismatch.total;
     if (amountMismatch) {
-      console.warn(
-        `[BillingMismatch] station ${stationId}: client showed ₹${amount}, server charged ₹${serverTotal}`,
-      );
+      console.warn(`[BillingMismatch] station ${stationId}:`, {
+        client: {
+          subtotal: meta?.clientSubtotal,
+          discount: meta?.discountAmount,
+          tax: meta?.clientTaxAmount,
+          total: amount,
+        },
+        server: {
+          subtotal: stoppedSession?.subtotal,
+          discount: stoppedSession?.discount_amount,
+          tax: stoppedSession?.tax_amount,
+          total: serverTotal,
+        },
+        diverged: mismatch,
+      });
     }
 
     // Track only a billing that actually went through -- a session that was
@@ -1750,6 +1780,14 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       amount,
       server_total_charged: serverTotal ?? null,
       amount_mismatch: amountMismatch,
+      client_subtotal: meta?.clientSubtotal ?? null,
+      server_subtotal: stoppedSession?.subtotal ?? null,
+      subtotal_mismatch: mismatch.subtotal,
+      client_tax_amount: meta?.clientTaxAmount ?? null,
+      server_tax_amount: stoppedSession?.tax_amount ?? null,
+      tax_mismatch: mismatch.tax,
+      server_discount_amount: stoppedSession?.discount_amount ?? null,
+      discount_mismatch: mismatch.discount,
       payment_method: method,
       points_earned: meta?.pointsEarned ?? 0,
       points_redeemed: meta?.pointsRedeemed ?? 0,
@@ -5700,6 +5738,8 @@ function SessionDetails({
       pointsRedeemed: number;
       discountAmount?: number;
       discountReason?: string;
+      clientSubtotal?: number;
+      clientTaxAmount?: number;
     },
   ) => void | Promise<void>;
   customer?: CustomerRecord | null;
@@ -6566,6 +6606,8 @@ function SessionDetails({
                     pointsRedeemed: redeemPoints,
                     discountAmount: totalDiscountAmount,
                     discountReason,
+                    clientSubtotal: total,
+                    clientTaxAmount: taxAmount,
                   });
                 } finally {
                   setSubmittingBill(false);
