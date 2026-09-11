@@ -161,6 +161,9 @@ import {
   initialsOf as authInitialsOf,
 } from "@/features/auth/auth-provider";
 import { runWelcomeSequence, shouldShowWelcome } from "@/features/welcome/welcome-toast";
+import { shouldShowComfortCheckIn } from "@/features/checkin/comfort-checkin";
+import { ComfortCheckInModal } from "@/features/checkin/ComfortCheckInModal";
+import { startVersionCheck } from "@/features/version-check/version-check";
 import { BookingsView } from "@/features/bookings/bookings-view";
 import {
   fetchAnalytics,
@@ -1050,6 +1053,26 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       return;
     welcomeFired.current = true;
     return runWelcomeSequence(() => setActiveNav("settings"));
+  }, [authUser?.id, authProfile?.created_at]);
+
+  // Detect a newer deploy on this long-lived tab and prompt a refresh -- see
+  // src/features/version-check for why this matters for a counter/kiosk tab.
+  useEffect(() => startVersionCheck(), []);
+
+  // "Welcome back" comfort check-in for returning users (skipped for brand-new
+  // accounts — the onboarding wizard + welcome toasts already cover those).
+  const [comfortCheckInOpen, setComfortCheckInOpen] = useState(false);
+  const comfortCheckInChecked = useRef(false);
+  useEffect(() => {
+    if (comfortCheckInChecked.current) return;
+    const uid = authUser?.id ?? null;
+    if (!uid) return;
+    comfortCheckInChecked.current = true;
+    if (
+      shouldShowComfortCheckIn({ userId: uid, profileCreatedAt: authProfile?.created_at ?? null })
+    ) {
+      setComfortCheckInOpen(true);
+    }
   }, [authUser?.id, authProfile?.created_at]);
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -2322,6 +2345,14 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         </div>
 
         <MobileBottomNav active={activeNav} onSelect={handleNavClick} items={navItems} />
+
+        {authUser?.id && (
+          <ComfortCheckInModal
+            open={comfortCheckInOpen}
+            onOpenChange={setComfortCheckInOpen}
+            userId={authUser.id}
+          />
+        )}
 
         <Dialog open={!!selected} onOpenChange={(o) => !o && setSelected(null)}>
           <DialogContent className="sm:max-w-lg">

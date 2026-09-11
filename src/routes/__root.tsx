@@ -79,6 +79,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
+      // Read by src/features/version-check to detect a newer deploy on a long-lived tab.
+      { name: "byob-build-id", content: __BUILD_ID__ },
       { name: "theme-color", content: "#0b1230", media: "(prefers-color-scheme: dark)" },
       { name: "theme-color", content: "#ffffff", media: "(prefers-color-scheme: light)" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
@@ -86,15 +88,35 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "apple-mobile-web-app-title", content: "BYOB" },
       { name: "format-detection", content: "telephone=no" },
       { title: "BYOB — Build Your Own Billing" },
-      { name: "description", content: "BYOB — Build Your Own Billing. Real-time gaming cafe station management with live billing for PS5, PC, and Racing Rigs." },
+      {
+        name: "description",
+        content:
+          "BYOB — Build Your Own Billing. Real-time gaming cafe station management with live billing for PS5, PC, and Racing Rigs.",
+      },
       { property: "og:title", content: "BYOB — Build Your Own Billing" },
-      { property: "og:description", content: "BYOB — Build Your Own Billing. Real-time gaming cafe station management with live billing for PS5, PC, and Racing Rigs." },
+      {
+        property: "og:description",
+        content:
+          "BYOB — Build Your Own Billing. Real-time gaming cafe station management with live billing for PS5, PC, and Racing Rigs.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:title", content: "BYOB — Build Your Own Billing" },
-      { name: "twitter:description", content: "BYOB — Build Your Own Billing. Real-time gaming cafe station management with live billing for PS5, PC, and Racing Rigs." },
-      { property: "og:image", content: "https://storage.googleapis.com/gpt-engineer-file-uploads/attachments/og-images/29cee7ee-429e-44f1-afc9-2587993aed3e" },
-      { name: "twitter:image", content: "https://storage.googleapis.com/gpt-engineer-file-uploads/attachments/og-images/29cee7ee-429e-44f1-afc9-2587993aed3e" },
+      {
+        name: "twitter:description",
+        content:
+          "BYOB — Build Your Own Billing. Real-time gaming cafe station management with live billing for PS5, PC, and Racing Rigs.",
+      },
+      {
+        property: "og:image",
+        content:
+          "https://storage.googleapis.com/gpt-engineer-file-uploads/attachments/og-images/29cee7ee-429e-44f1-afc9-2587993aed3e",
+      },
+      {
+        name: "twitter:image",
+        content:
+          "https://storage.googleapis.com/gpt-engineer-file-uploads/attachments/og-images/29cee7ee-429e-44f1-afc9-2587993aed3e",
+      },
     ],
     links: [
       {
