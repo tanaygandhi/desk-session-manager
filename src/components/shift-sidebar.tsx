@@ -852,6 +852,7 @@ export function AddBookingModal({
   const [partySize, setPartySize] = useState("1");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
+  const [phoneError, setPhoneError] = useState("");
   const [busy, setBusy] = useState(false);
   const [deviceTypes, setDeviceTypes] = useState<DeviceTypeOption[]>([]);
   const [stations, setStations] = useState<StationOption[]>([]);
@@ -885,6 +886,7 @@ export function AddBookingModal({
     setPartySize("1");
     setNotes("");
     setError("");
+    setPhoneError("");
   };
 
   const deviceName =
@@ -899,6 +901,15 @@ export function AddBookingModal({
       setError("Customer name is required");
       return;
     }
+    // Phone stays optional here, but if one is entered it must be a real
+    // number -- the session-start form enforces the same 10-digit rule, and a
+    // booking with an unusable phone number (e.g. "123") used to sail through
+    // only to be rejected later when that customer's session actually starts.
+    if (phone.trim() && phone.replace(/\D/g, "").length < 10) {
+      setPhoneError("Enter a valid 10-digit phone number");
+      return;
+    }
+    setPhoneError("");
     setBusy(true);
     try {
       await createBookingRpc({
@@ -971,10 +982,14 @@ export function AddBookingModal({
             <Input
               id="bk-phone"
               value={phone}
-              onChange={(e) => setPhone(e.target.value)}
+              onChange={(e) => {
+                setPhone(e.target.value);
+                setPhoneError("");
+              }}
               placeholder="9876543210"
               inputMode="numeric"
             />
+            {phoneError && <p className="text-xs text-destructive">{phoneError}</p>}
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">

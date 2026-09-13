@@ -467,6 +467,7 @@ interface InvoiceRecord {
   tax_label: string;
   total: number;
   payment_method: string;
+  payment_reference?: string;
   status: InvoiceStatus;
 }
 
@@ -532,6 +533,7 @@ function normalizeInvoice(raw: any, fallback: InvoiceRecord): InvoiceRecord {
     tax_label: String(row.tax_label ?? fallback.tax_label),
     total: Number(row.total ?? row.total_amount ?? fallback.total),
     payment_method: String(row.payment_method ?? fallback.payment_method),
+    payment_reference: row.payment_reference ?? fallback.payment_reference,
     status: (String(row.status ?? fallback.status).toLowerCase() as InvoiceStatus) ?? "paid",
   };
 }
@@ -552,7 +554,7 @@ function invoiceToText(inv: InvoiceRecord): string {
     inv.discount > 0 ? `Discount: -${money(inv.discount)}` : "",
     `${inv.tax_label}: ${money(inv.tax)}`,
     `TOTAL: ${money(inv.total)}`,
-    `Paid via: ${inv.payment_method}`,
+    `Paid via: ${inv.payment_method}${inv.payment_reference ? ` (${inv.payment_reference})` : ""}`,
   ]
     .filter(Boolean)
     .join("\n");
@@ -1152,6 +1154,10 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         const active = byStation.get(id);
         if (active) sessionIds.current[id] = String(active.id);
         const occupied = Boolean(active) || String(s.status).toLowerCase() === "occupied";
+        // An open (unresumed) pause record, if any -- restores the "paused since"
+        // timestamp so the timer stays frozen across a reload instead of quietly
+        // resuming as if the pause had never happened.
+        const openPause = active?.session_pauses?.find((p) => !p.resumed_at);
         return {
           id,
           name: String(s.name ?? `Station ${i + 1}`),
@@ -1168,6 +1174,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               ? Number(active.rate_price)
               : undefined,
           totalPausedSeconds: Number(active?.total_paused_seconds ?? 0),
+          isPaused: active?.status === "paused",
+          pausedAt: openPause ? new Date(openPause.paused_at) : null,
         };
       });
       setStations(mapped);
@@ -1724,6 +1732,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       discountReason?: string;
       clientSubtotal?: number;
       clientTaxAmount?: number;
+      paymentReference?: string;
     },
   ) => {
     const m = method.toLowerCase();
@@ -1743,6 +1752,10 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         session_id: sessionId,
         payment_method:
           m === "cash" || m === "upi" || m === "card" || m === "free" ? (m as any) : "other",
+        // The DB payment_method enum has no "split" value, so a split payment is
+        // stored as "other" -- payment_reference is what carries the actual
+        // per-method breakdown through to the invoice instead of losing it.
+        payment_reference: meta?.paymentReference,
         // The checkout screen's total already reflects any manual/membership/
         // points discount -- this used to be hardcoded to 0, so the server
         // always billed the full undiscounted amount regardless of what the
@@ -1884,6 +1897,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       cafeProfile,
       nextInvoiceNumber(),
       rateCards,
+      meta?.paymentReference,
     );
     openInvoiceAsync(async () => {
       const created = await generateInvoiceForSession(sessionId);
@@ -5780,6 +5794,7 @@ function SessionDetails({
       discountReason?: string;
       clientSubtotal?: number;
       clientTaxAmount?: number;
+      paymentReference?: string;
     },
   ) => void | Promise<void>;
   customer?: CustomerRecord | null;
@@ -6429,7 +6444,12 @@ function SessionDetails({
                           )
                         }
                         onBlur={() => {
-                          if (idx === splitPayments.length - 1) fillLastSplit();
+                          // Auto-balance the LAST row off of every OTHER row's amount --
+                          // not its own. This used to fire on the last row's own blur,
+                          // which (with a single row) meant typing a partial amount and
+                          // tabbing away immediately snapped it back to the full total,
+                          // since "every other row" summed to zero.
+                          if (idx !== splitPayments.length - 1) fillLastSplit();
                         }}
                         className="h-9 w-32"
                       />
@@ -6648,6 +6668,18 @@ function SessionDetails({
                     discountReason,
                     clientSubtotal: total,
                     clientTaxAmount: taxAmount,
+                    // The stored payment_method collapses to "other" for a split
+                    // (the DB enum has no "split" value) -- this is what lets the
+                    // invoice still show the real Cash/UPI/Card breakdown.
+                    paymentReference:
+                      method === "Split"
+                        ? splitPayments
+                            .map(
+                              (sp) =>
+                                `${sp.method === "upi" ? "UPI" : sp.method[0].toUpperCase() + sp.method.slice(1)} ₹${(Number(sp.amount) || 0).toFixed(2)}`,
+                            )
+                            .join(" + ")
+                        : undefined,
                   });
                 } finally {
                   setSubmittingBill(false);
@@ -8756,6 +8788,7 @@ function buildLocalInvoice(
   profile: CafeProfile,
   invoiceNumber: string,
   rateCards: RateCard[] = [],
+  paymentReference?: string,
 ): InvoiceRecord {
   const now = Date.now();
   const adjustedStart = station?.startedAt ? effectiveStart(station, now) : undefined;
@@ -8800,6 +8833,7 @@ function buildLocalInvoice(
     tax_label: `${profile.taxLabel || "Tax"} (${rate}%)`,
     total,
     payment_method: method,
+    payment_reference: paymentReference,
     status: total === 0 ? "issued" : "paid",
   };
 }
@@ -8908,7 +8942,10 @@ function InvoiceReceipt({ invoice, onClose }: { invoice: InvoiceRecord; onClose:
         <div className="my-3 border-t border-dashed border-neutral-300" />
 
         <div className="flex items-center justify-between text-xs">
-          <span className="text-neutral-600">Paid via: {invoice.payment_method}</span>
+          <span className="text-neutral-600">
+            Paid via: {invoice.payment_method}
+            {invoice.payment_reference ? ` (${invoice.payment_reference})` : ""}
+          </span>
           <span
             className={cn(
               "rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase",

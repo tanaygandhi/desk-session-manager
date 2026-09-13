@@ -27,6 +27,7 @@ export interface DbActiveSession {
   rate_label?: string | null;
   rate_price?: number | null;
   total_paused_seconds?: number | null;
+  session_pauses?: { paused_at: string; resumed_at: string | null }[] | null;
 }
 
 /** Stations + their active sessions. Throws so callers can fall back to mocks. */
@@ -47,9 +48,12 @@ export async function fetchStationsWithSessions(): Promise<{
     const { data, error: sessErr } = await supabase
       .from("sessions")
       .select(
-        "id, station_id, customer_name, started_at, status, billing_mode, rate_label, rate_price, total_paused_seconds",
+        "id, station_id, customer_name, started_at, status, billing_mode, rate_label, rate_price, total_paused_seconds, session_pauses(paused_at, resumed_at)",
       )
-      .eq("status", "active");
+      // A paused session is still "on" the station -- excluding it here (status
+      // used to filter to "active" only) was why a paused-then-reloaded station
+      // showed as Occupied with no customer, timer, or Resume/Generate Bill controls.
+      .in("status", ["active", "paused"]);
     if (sessErr) throw sessErr;
     sessions = (data ?? []) as unknown as DbActiveSession[];
   } catch (err) {
@@ -93,7 +97,7 @@ export async function fetchSessionDetails(stationId: string) {
       "*, station:stations(name, billing_mode), session_services(id, service_name, unit_price, quantity, line_total)",
     )
     .eq("station_id", stationId)
-    .eq("status", "active")
+    .in("status", ["active", "paused"])
     .maybeSingle();
   if (error) throw error;
   return data;
