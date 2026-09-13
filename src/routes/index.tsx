@@ -164,6 +164,7 @@ import { runWelcomeSequence, shouldShowWelcome } from "@/features/welcome/welcom
 import { shouldShowComfortCheckIn } from "@/features/checkin/comfort-checkin";
 import { ComfortCheckInModal } from "@/features/checkin/ComfortCheckInModal";
 import { startVersionCheck } from "@/features/version-check/version-check";
+import { WhatsNewMenu } from "@/features/whats-new/WhatsNewMenu";
 import { BookingsView } from "@/features/bookings/bookings-view";
 import {
   fetchAnalytics,
@@ -2146,6 +2147,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               </div>
             </div>
             <div className="flex items-center gap-2">
+              <WhatsNewMenu />
               <Button
                 variant="ghost"
                 size="icon"
