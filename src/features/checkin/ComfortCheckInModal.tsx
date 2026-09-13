@@ -43,8 +43,8 @@ export function ComfortCheckInModal({
         <DialogHeader>
           <DialogTitle>Welcome back! Let's check in on your setup.</DialogTitle>
           <DialogDescription>
-            How comfortable do you feel running BYOB day-to-day? This helps us tailor tips and
-            support for your team.
+            How comfortable do you feel running BYOB day-to-day? This helps us understand how BYOB
+            is landing for teams like yours.
           </DialogDescription>
         </DialogHeader>
 
