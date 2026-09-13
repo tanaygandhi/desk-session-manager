@@ -419,13 +419,14 @@ export async function fetchAnalyticsExtras(range: AnalyticsRange): Promise<Analy
 
     const names = new Map<string, string>();
     if (topIds.length > 0) {
-      const { data: custRaw, error: custErr } = await supabase
-        .from("customers")
-        .select("id, customer_name_enc")
-        .in("id", topIds.map(([id]) => id));
+      // customer_name_enc is encrypted at rest -- decrypt server-side via RPC
+      // rather than selecting the raw (ciphertext) column directly.
+      const { data: custRaw, error: custErr } = await supabase.rpc("get_customer_names_by_id", {
+        p_ids: topIds.map(([id]) => id),
+      });
       if (custErr) throw custErr;
       for (const c of (custRaw ?? []) as Row[]) {
-        const name = String(c['customer_name_enc'] ?? "").trim();
+        const name = String(c['name'] ?? "").trim();
         if (name) names.set(String(c['id']), name);
       }
     }

@@ -27,18 +27,12 @@ export async function searchCustomers(query: string, limit = 10) {
 }
 
 export async function listCustomers(limit = 100) {
-  const { data, error } = await supabase
-    .from("customers")
-    .select(
-      "*, membership:customer_memberships!customers_active_membership_id_fkey(plan:membership_plans(name))",
-    )
-    .order("last_visit", { ascending: false })
-    .limit(limit);
+  // Goes through the list_customers RPC (not a raw select) since
+  // customer_name_enc/customer_phone_enc are encrypted at rest -- the RPC
+  // decrypts them server-side before returning.
+  const { data, error } = await supabase.rpc("list_customers", { p_limit: limit });
   if (error) throw error;
-  return (data ?? []).map((row: any) => {
-    const { membership, ...rest } = row;
-    return { ...rest, plan_name: membership?.plan?.name ?? null };
-  });
+  return data ?? [];
 }
 
 export async function createCustomer(name: string, phone?: string, email?: string) {
