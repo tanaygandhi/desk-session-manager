@@ -40,6 +40,14 @@ export async function signUpWithEmail(email: string, password: string, fullName?
     },
   });
   if (error) throw error;
+  // Supabase returns a 200 with no error for a repeat signup on an existing,
+  // already-confirmed email -- it does NOT send a confirmation email, and
+  // signals this by returning an empty `identities` array. Without this
+  // check, the caller can't tell a real new signup apart from a no-op, and
+  // shows "check your email" for an email that was never sent.
+  if (data.user && data.user.identities && data.user.identities.length === 0) {
+    throw new Error("Email already registered");
+  }
   return data;
 }
 
