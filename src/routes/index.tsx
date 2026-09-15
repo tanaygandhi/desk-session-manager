@@ -1038,7 +1038,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [stations, setStations] = useState<Station[]>([]);
   const [stationsError, setStationsError] = useState<string | null>(null);
   const [filter, setFilter] = useState<string>("All");
-  const [dark, setDark] = useState(true);
+  const [dark, setDark] = useState(false);
   const [booted, setBooted] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [selected, setSelected] = useState<Station | null>(null);
@@ -6167,11 +6167,11 @@ function SessionDetails({
 
           <div className="border-t border-border pt-4">
             <div className="mb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Players ({1 + players.length})
+              Guests ({1 + players.length})
             </div>
             <div className="flex flex-wrap gap-1.5">
               <Badge variant="secondary" className="rounded-full px-2.5 py-0.5 text-xs">
-                {station.customer ?? "Player 1"} · primary
+                {station.customer ?? "Guest 1"} · primary
               </Badge>
               {players.map((p, i) => (
                 <Badge
@@ -6965,7 +6965,7 @@ function PlayersModal({
   const add = () => {
     const trimmed = name.trim();
     if (!trimmed) {
-      toast.error("Enter a player name");
+      toast.error("Enter a guest name");
       return;
     }
     onAdd({ name: trimmed, phone: phone.trim() || undefined, isPrimary: false });
@@ -6976,14 +6976,14 @@ function PlayersModal({
   return (
     <div>
       <DialogHeader>
-        <DialogTitle>Players — {station.name}</DialogTitle>
+        <DialogTitle>Guests — {station.name}</DialogTitle>
       </DialogHeader>
 
       <div className="mt-4 space-y-3">
         <div className="space-y-1.5 text-sm">
           <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
             <span>
-              1. {station.customer ?? "Player 1"}{" "}
+              1. {station.customer ?? "Guest 1"}{" "}
               <span className="text-xs text-muted-foreground">(primary)</span>
             </span>
           </div>
@@ -7016,7 +7016,7 @@ function PlayersModal({
           <Input
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Player name"
+            placeholder="Guest name"
             className="flex-1"
           />
           <Button type="button" onClick={add}>
@@ -7237,7 +7237,7 @@ function StationCard({
               <TooltipTrigger asChild>
                 <motion.button
                   type="button"
-                  aria-label="Add players"
+                  aria-label="Add guests"
                   whileTap={{ scale: 0.95 }}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -7248,7 +7248,7 @@ function StationCard({
                   <UserPlus className="h-3.5 w-3.5" />
                 </motion.button>
               </TooltipTrigger>
-              <TooltipContent>Add players</TooltipContent>
+              <TooltipContent>Add guests</TooltipContent>
             </Tooltip>
           </div>
           <Button

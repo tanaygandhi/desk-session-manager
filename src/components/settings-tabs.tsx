@@ -287,7 +287,7 @@ export function RateCardsTab({
     if (!(editing.pricePerUnit > 0)) return setError("Price must be greater than 0");
     if (editing.applicableTo.length === 0) return setError("Select at least one device type");
     if (editing.multiplayerEnabled && !((editing.extraPlayerPrice ?? 0) > 0)) {
-      return setError("Extra player price must be greater than 0");
+      return setError("Extra guest price must be greater than 0");
     }
     if (isNew) {
       const card = { ...editing, id: `rc_${Date.now()}`, label: editing.label.trim() };
@@ -376,7 +376,7 @@ export function RateCardsTab({
                     )}
                     {rc.multiplayerEnabled && (
                       <Badge variant="secondary" className="text-[10px]">
-                        Up to {rc.maxPlayers ?? 4} players
+                        Up to {rc.maxPlayers ?? 4} guests
                       </Badge>
                     )}
                   </div>
@@ -445,7 +445,7 @@ export function RateCardsTab({
               {rc.multiplayerEnabled && (rc.extraPlayerPrice ?? 0) > 0 && (
                 <p className="mt-3 text-xs text-muted-foreground">
                   +{currency}
-                  {rc.extraPlayerPrice} {rc.unit} per extra player
+                  {rc.extraPlayerPrice} {rc.unit} per extra guest
                 </p>
               )}
             </CardContent>
@@ -617,9 +617,9 @@ export function RateCardsTab({
 
                 <div className="flex items-center justify-between rounded-lg border border-border p-3">
                   <div>
-                    <p className="text-sm font-medium">Multi-player pricing</p>
+                    <p className="text-sm font-medium">Multi-guest pricing</p>
                     <p className="text-xs text-muted-foreground">
-                      Charge extra for additional players sharing this station (e.g. a 4-player split-screen game).
+                      Charge extra for additional guests sharing this station (e.g. a shared desk or a split-screen game).
                     </p>
                   </div>
                   <Switch
@@ -632,14 +632,14 @@ export function RateCardsTab({
                         extraPlayerPrice: editing.extraPlayerPrice ?? 0,
                       })
                     }
-                    aria-label="Multi-player pricing"
+                    aria-label="Multi-guest pricing"
                   />
                 </div>
 
                 {editing.multiplayerEnabled && (
                   <div className="grid gap-4 rounded-lg bg-muted/40 p-3 sm:grid-cols-2">
                     <div className="space-y-1.5">
-                      <FieldLabel htmlFor="rc-max-players" tip={"Most players this rate can bill for on one station, including the primary player."}>Max players</FieldLabel>
+                      <FieldLabel htmlFor="rc-max-players" tip={"Most guests this rate can bill for on one station, including the primary guest."}>Max guests</FieldLabel>
                       <Input
                         id="rc-max-players"
                         type="number"
@@ -652,7 +652,7 @@ export function RateCardsTab({
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <FieldLabel htmlFor="rc-extra-player-price" tip={`Added to the price above per extra player, at the same "${editing.unit}" cadence.`}>Extra player price ({currency})</FieldLabel>
+                      <FieldLabel htmlFor="rc-extra-player-price" tip={`Added to the price above per extra guest, at the same "${editing.unit}" cadence.`}>Extra guest price ({currency})</FieldLabel>
                       <Input
                         id="rc-extra-player-price"
                         type="number"
