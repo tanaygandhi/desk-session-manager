@@ -48,6 +48,8 @@ import {
   type StationOption,
 } from "@/features/bookings/api";
 import { useAuth } from "@/features/auth/auth-provider";
+import { fetchStaff } from "@/features/settings/api";
+import type { StaffMember } from "@/components/settings-tabs";
 import {
   endShiftRpc,
   fetchActiveShift,
@@ -190,6 +192,8 @@ export function ShiftSidebar({
   const [busy, setBusy] = useState(false);
   const [endNotes, setEndNotes] = useState("");
   const [nowTs, setNowTs] = useState(() => Date.now());
+  const [assignableStaff, setAssignableStaff] = useState<StaffMember[]>([]);
+  const [assignedStaffId, setAssignedStaffId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -200,6 +204,17 @@ export function ShiftSidebar({
   const staffName =
     profile?.display_name || (user?.user_metadata as { full_name?: string })?.full_name ||
     user?.email || "Staff";
+
+  const canAssignOthers = profile?.role === "owner" || profile?.role === "manager";
+
+  useEffect(() => {
+    if (!open || !canAssignOthers) return;
+    fetchStaff()
+      .then((rows) => setAssignableStaff(rows.filter((s) => s.active)))
+      .catch((err) => {
+        console.warn("[Supabase] Staff list fetch failed:", (err as Error)?.message);
+      });
+  }, [open, canAssignOthers]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -243,11 +258,15 @@ export function ShiftSidebar({
     setBusy(true);
     setError(null);
     try {
-      await startShiftRpc(staffName);
+      const assignee = assignedStaffId
+        ? assignableStaff.find((s) => s.id === assignedStaffId)
+        : null;
+      await startShiftRpc(assignee?.name ?? staffName, assignedStaffId);
       await load();
       setSummary(null);
+      setAssignedStaffId(null);
       onStartShift();
-      toast.success("Shift started");
+      toast.success(assignee ? `Shift started for ${assignee.name}` : "Shift started");
     } catch (err) {
       console.error("[Supabase] start_shift failed:", err);
       toast.error((err as Error)?.message || "Could not start the shift");
@@ -350,6 +369,11 @@ export function ShiftSidebar({
                     onStartShift={() => void handleStart()}
                     onRequestEnd={() => setConfirmEnd(true)}
                     onDismissSummary={() => setSummary(null)}
+                    canAssignOthers={canAssignOthers}
+                    assignableStaff={assignableStaff}
+                    assignedStaffId={assignedStaffId}
+                    onAssignedStaffChange={setAssignedStaffId}
+                    selfLabel={staffName}
                   />
                 ) : (
                   <BookingsTab
@@ -466,6 +490,11 @@ function ShiftTab({
   onStartShift,
   onRequestEnd,
   onDismissSummary,
+  canAssignOthers = false,
+  assignableStaff = [],
+  assignedStaffId = null,
+  onAssignedStaffChange,
+  selfLabel = "yourself",
 }: {
   shift: ShiftState | null;
   summary: ShiftSummary | null;
@@ -477,6 +506,11 @@ function ShiftTab({
   onStartShift: () => void;
   onRequestEnd: () => void;
   onDismissSummary: () => void;
+  canAssignOthers?: boolean;
+  assignableStaff?: StaffMember[];
+  assignedStaffId?: string | null;
+  onAssignedStaffChange?: (id: string | null) => void;
+  selfLabel?: string;
 }) {
   if (loading) {
     return (
@@ -548,6 +582,29 @@ function ShiftTab({
           <p className="mt-1 text-xs text-muted-foreground">
             Start a shift to track sessions and collections.
           </p>
+
+          {canAssignOthers && assignableStaff.length > 0 && (
+            <div className="mt-4 w-full max-w-56 text-left">
+              <Label className="text-xs text-muted-foreground">Starting shift for</Label>
+              <Select
+                value={assignedStaffId ?? "__self__"}
+                onValueChange={(v) => onAssignedStaffChange?.(v === "__self__" ? null : v)}
+              >
+                <SelectTrigger className="mt-1">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__self__">Myself ({selfLabel})</SelectItem>
+                  {assignableStaff.map((s) => (
+                    <SelectItem key={s.id} value={s.id}>
+                      {s.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
           <Button className="mt-4" onClick={onStartShift} disabled={busy}>
             {busy ? "Starting…" : "Start Shift"}
           </Button>
