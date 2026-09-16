@@ -11,6 +11,36 @@ export interface WhatsNewEntry {
  */
 export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
   {
+    id: "2026-09-16-nav",
+    date: "2026-09-16",
+    title: "Reorganized the sidebar",
+    body: "Stations and Session History are now one tab with a Live/History switch instead of two separate sections. Rewards moved up with the rest of the main menu, and there's a new Search User tool for looking up any customer by name or mobile number, with a full customer export.",
+  },
+  {
+    id: "2026-09-16-shifts",
+    date: "2026-09-16",
+    title: "Assign a shift to any staff member",
+    body: "Owners and managers can now start a shift on behalf of a staff member who hasn't logged in with their own PIN yet, instead of it always defaulting to whoever's signed in.",
+  },
+  {
+    id: "2026-09-16-menu-items",
+    date: "2026-09-16",
+    title: "Full menu item management for F&B",
+    body: "Settings > Menu Items now supports adding, editing, pricing, and stock updates for every item, plus archiving discontinued ones. F&B stays off by default for new tenants until you turn it on.",
+  },
+  {
+    id: "2026-09-16-rate-cards",
+    date: "2026-09-16",
+    title: "Rate Cards renamed to Set up price",
+    body: "Clearer labels throughout, and every editor now warns you before discarding unsaved changes instead of losing them silently.",
+  },
+  {
+    id: "2026-09-16-bugfixes",
+    date: "2026-09-16",
+    title: "Fixed GST not staying off, and new staff not showing up",
+    body: "Disabling GST now actually stays disabled. Staff added from Settings now appear immediately in the Staff tab instead of only after their first PIN login.",
+  },
+  {
     id: "2026-09-13-encryption",
     date: "2026-09-13",
     title: "Customer data is now encrypted at rest",
