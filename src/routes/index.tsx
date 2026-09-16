@@ -2151,7 +2151,6 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <WhatsNewMenu />
               <Button
                 variant="ghost"
                 size="icon"
@@ -2603,6 +2602,7 @@ function SidebarNav({
           active={active === REWARDS_NAV.key}
           onClick={() => onSelect(REWARDS_NAV.key)}
         />
+        <WhatsNewMenu expanded={expanded} />
         <SidebarItem
           item={SETTINGS_NAV}
           expanded={expanded}
