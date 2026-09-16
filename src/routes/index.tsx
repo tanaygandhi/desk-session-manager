@@ -400,7 +400,10 @@ interface ModuleState {
   enabled: boolean;
 }
 
-const DEFAULT_MODULES: ModuleState[] = DEFAULT_MODULE_ORDER.map((k) => ({ key: k, enabled: true }));
+const DEFAULT_MODULES: ModuleState[] = DEFAULT_MODULE_ORDER.map((k) => ({
+  key: k,
+  enabled: k !== "fnb",
+}));
 
 const SETTINGS_NAV: NavItem = { key: "settings", label: "Settings", icon: Settings };
 
