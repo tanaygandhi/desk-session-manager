@@ -142,31 +142,16 @@ export async function fetchSessionOrders(sessionId: string): Promise<DbSessionOr
   return (data ?? []) as unknown as DbSessionOrder[];
 }
 
-/** Standalone sale (no session): insert order rows and decrement stock. */
+/**
+ * Standalone sales are fail-closed until the database exposes an atomic RPC
+ * that resolves prices and stock server-side. Never restore a direct insert:
+ * browser cart prices are display values and are not authoritative.
+ */
 export async function recordStandaloneSale(
-  lines: StandaloneCartLine[],
-  paymentMethod: "cash" | "upi" | "card",
+  _lines: StandaloneCartLine[],
+  _paymentMethod: "cash" | "upi" | "card",
 ): Promise<void> {
-  const { userId, tenantId } = await getCurrentUserContext();
-
-  for (const line of lines) {
-    const { error } = await supabase.from("session_orders").insert({
-      tenant_id: tenantId,
-      item_id: line.id,
-      item_name: line.name,
-      item_category: line.category,
-      quantity: line.quantity,
-      unit_price: line.price,
-      line_total: line.price * line.quantity,
-      payment_method: paymentMethod,
-      staff_id: userId,
-    } as never);
-    if (error) throw error;
-
-    const { error: stockError } = await supabase
-      .from("fnb_items")
-      .update({ stock: Math.max(0, line.currentStock - line.quantity) } as never)
-      .eq("id", line.id);
-    if (stockError) throw stockError;
-  }
+  throw new Error(
+    "Standalone checkout is temporarily unavailable. Attach this order to an active session.",
+  );
 }
