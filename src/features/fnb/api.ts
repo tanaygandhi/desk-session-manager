@@ -44,6 +44,71 @@ export async function fetchFnbItems(): Promise<DbFnbItem[]> {
   return (data ?? []) as unknown as DbFnbItem[];
 }
 
+/** Menu management view — includes archived items so they can be edited or restored. */
+export async function fetchAllFnbItems(): Promise<DbFnbItem[]> {
+  const { data, error } = await supabase
+    .from("fnb_items")
+    .select("id, name, price, category, stock, active, sort_order")
+    .order("category", { ascending: true })
+    .order("sort_order", { ascending: true })
+    .order("name", { ascending: true });
+  if (error) throw error;
+  return (data ?? []) as unknown as DbFnbItem[];
+}
+
+export async function createFnbItem(item: {
+  name: string;
+  price: number;
+  category: string;
+  stock: number;
+}): Promise<DbFnbItem> {
+  const { tenantId } = await getCurrentUserContext();
+  const { data, error } = await supabase
+    .from("fnb_items")
+    .insert({
+      tenant_id: tenantId,
+      name: item.name,
+      price: item.price,
+      category: item.category,
+      stock: item.stock,
+    } as never)
+    .select("id, name, price, category, stock, active, sort_order")
+    .single();
+  if (error) throw error;
+  return data as unknown as DbFnbItem;
+}
+
+export async function updateFnbItem(
+  id: string,
+  patch: Partial<Pick<DbFnbItem, "name" | "price" | "category" | "stock" | "active">>,
+): Promise<void> {
+  const { error } = await supabase
+    .from("fnb_items")
+    .update(patch as never)
+    .eq("id", id);
+  if (error) throw error;
+}
+
+export type DeleteFnbItemResult = "deleted" | "archived";
+
+/**
+ * fnb_items is referenced by session_orders.item_id with ON DELETE NO ACTION, so an
+ * item that has ever been sold can't be hard-deleted -- the FK would just throw.
+ * Try a real delete first (clean for a mistaken add that was never sold); if that's
+ * blocked by order history, archive it instead so past line items stay intact.
+ */
+export async function deleteFnbItem(id: string): Promise<DeleteFnbItemResult> {
+  const { error } = await supabase.from("fnb_items").delete().eq("id", id);
+  if (!error) return "deleted";
+  if (error.code !== "23503") throw error;
+  const { error: archiveErr } = await supabase
+    .from("fnb_items")
+    .update({ active: false } as never)
+    .eq("id", id);
+  if (archiveErr) throw archiveErr;
+  return "archived";
+}
+
 export interface AddSessionOrderResult {
   order_id: string;
   item_name: string;

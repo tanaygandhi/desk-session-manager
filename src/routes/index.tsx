@@ -91,6 +91,7 @@ import {
   type CafeProfile,
   type SettingsStation,
 } from "@/components/settings-tabs";
+import { FnbSettingsTab } from "@/features/fnb/fnb-settings-tab";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -5141,7 +5142,7 @@ function SettingsPage({
       <div className="mb-6">
         <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Configure modules, rate cards, stations, staff, and your business profile.
+          Configure modules, rate cards, stations, menu items, staff, and your business profile.
         </p>
       </div>
 
@@ -5154,6 +5155,7 @@ function SettingsPage({
           <TabsTrigger value="modules">Modules</TabsTrigger>
           <TabsTrigger value="rates">Rate Cards</TabsTrigger>
           <TabsTrigger value="stations">Stations</TabsTrigger>
+          <TabsTrigger value="fnb">Menu Items</TabsTrigger>
           <TabsTrigger value="staff">Staff</TabsTrigger>
           <TabsTrigger value="business">Business Profile</TabsTrigger>
         </TabsList>
@@ -5300,6 +5302,9 @@ function SettingsPage({
         </TabsContent>
         <TabsContent value="stations" className="mt-0">
           <StationsSettingsTab stations={stations} setStations={setStations} />
+        </TabsContent>
+        <TabsContent value="fnb" className="mt-0">
+          <FnbSettingsTab />
         </TabsContent>
         <TabsContent value="staff" className="mt-0">
           <StaffTab staff={staff} setStaff={setStaff} />
