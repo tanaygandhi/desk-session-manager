@@ -377,7 +377,7 @@ export async function resetStaffPin(id: string, newPin: string): Promise<void> {
 
 export async function updateStaff(member: StaffMember): Promise<void> {
   const cols = await resolveStaffColumns();
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("staff_pins")
     .update({
       [cols.name]: member.name,
@@ -385,22 +385,36 @@ export async function updateStaff(member: StaffMember): Promise<void> {
       phone: member.phone || null,
       [cols.active]: member.active,
     })
-    .eq("id", member.id);
+    .eq("id", member.id)
+    .select("id");
   if (error) throw error;
+  // RLS (owner/manager only) matches zero rows instead of erroring for anyone
+  // else, so an empty result means the update was silently blocked.
+  if (!data || data.length === 0) {
+    throw new Error("You don't have permission to edit staff.");
+  }
 }
 
 export async function setStaffActive(id: string, active: boolean): Promise<void> {
   const cols = await resolveStaffColumns();
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("staff_pins")
     .update({ [cols.active]: active })
-    .eq("id", id);
+    .eq("id", id)
+    .select("id");
   if (error) throw error;
+  if (!data || data.length === 0) {
+    throw new Error("You don't have permission to change staff status.");
+  }
 }
 
 export async function deleteStaff(id: string): Promise<void> {
-  const { error } = await supabase.from("staff_pins").delete().eq("id", id);
+  const { data, error } = await supabase.from("staff_pins").delete().eq("id", id).select("id");
   if (error) throw error;
+  // staff_delete is owner-only; a manager's delete matches zero rows silently.
+  if (!data || data.length === 0) {
+    throw new Error("Only an owner can remove staff.");
+  }
 }
 
 

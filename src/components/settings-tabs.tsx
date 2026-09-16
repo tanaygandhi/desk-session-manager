@@ -1291,6 +1291,12 @@ export function StaffTab({
                       setStaff((prev) => prev.map((s) => (s.id === m.id ? { ...s, active: v } : s)));
                       api.setStaffActive(m.id, v).catch((err) => {
                         console.warn("[Supabase] Staff toggle failed:", (err as Error)?.message);
+                        setStaff((prev) =>
+                          prev.map((s) => (s.id === m.id ? { ...s, active: !v } : s)),
+                        );
+                        toast.error("Could not update staff status", {
+                          description: (err as Error)?.message || "Please try again.",
+                        });
                       });
                     }}
 
