@@ -5,7 +5,7 @@ import {
   ListSkeleton,
   RefreshingBadge,
 } from "@/components/settings-skeletons";
-import { Pencil, Trash2, Plus, KeyRound, Info } from "lucide-react";
+import { Pencil, Trash2, Plus, KeyRound, Info, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import * as api from "@/features/settings/api";
 import { track } from "@/lib/posthog";
@@ -59,6 +59,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 
 /** Label with a short tooltip explaining the practical effect of the field. */
@@ -120,8 +121,21 @@ export interface RateCard {
   multiplayerEnabled?: boolean;
   /** How many players this card allows billing for, including the primary player. */
   maxPlayers?: number;
-  /** Added to the base price per unit, per player beyond the first, up to maxPlayers. */
+  /**
+   * Added to the base price per unit, per player beyond the first, up to
+   * maxPlayers. Fallback used for any (day, player count) cell that isn't
+   * set in dayPlayerPricing below.
+   */
   extraPlayerPrice?: number;
+  /**
+   * Optional day-of-week x player-count price grid: { "0".."6" (Sun-Sat,
+   * same convention as happyHourDays) -> { "1"..maxPlayers: price } }.
+   * A missing or zero cell falls back to pricePerUnit + (players-1) *
+   * extraPlayerPrice -- never free.
+   */
+  dayPlayerPricing?: Record<string, Record<string, number>> | null;
+  /** Per-card override of the tenant's grace period. Null = use the tenant default. */
+  gracePeriodMinutes?: number | null;
 }
 
 export interface StaffMember {
@@ -233,16 +247,20 @@ const emptyRate = (): RateCard => ({
   multiplayerEnabled: false,
   maxPlayers: 4,
   extraPlayerPrice: 0,
+  dayPlayerPricing: null,
+  gracePeriodMinutes: null,
 });
 
 export function RateCardsTab({
   rateCards,
   setRateCards,
   currency,
+  tenantGraceMinutes = 3,
 }: {
   rateCards: RateCard[];
   setRateCards: (fn: (prev: RateCard[]) => RateCard[]) => void;
   currency: string;
+  tenantGraceMinutes?: number;
 }) {
   const [editing, setEditing] = useState<RateCard | null>(null);
   const [isNew, setIsNew] = useState(false);
@@ -251,7 +269,61 @@ export function RateCardsTab({
   const [deviceTypeNames, setDeviceTypeNames] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const discard = useDiscardConfirm<RateCard>();
+
+  const playerCols = Array.from(
+    { length: editing?.multiplayerEnabled ? Math.max(1, editing.maxPlayers ?? 4) : 1 },
+    (_, i) => i + 1,
+  );
+
+  const fallbackFor = (players: number) =>
+    (editing?.pricePerUnit ?? 0) +
+    (editing?.multiplayerEnabled ? (players - 1) * (editing.extraPlayerPrice ?? 0) : 0);
+
+  const getGridCell = (day: number, players: number) =>
+    editing?.dayPlayerPricing?.[String(day)]?.[String(players)] ?? 0;
+
+  const setGridCell = (day: number, players: number, value: number) => {
+    if (!editing) return;
+    setEditing({
+      ...editing,
+      dayPlayerPricing: {
+        ...(editing.dayPlayerPricing ?? {}),
+        [String(day)]: {
+          ...(editing.dayPlayerPricing?.[String(day)] ?? {}),
+          [String(players)]: value,
+        },
+      },
+    });
+  };
+
+  const copyDayToAllDays = (sourceDay: number) => {
+    if (!editing) return;
+    const sourceRow = editing.dayPlayerPricing?.[String(sourceDay)] ?? {};
+    const next: Record<string, Record<string, number>> = {};
+    DAY_VALUES.forEach((d) => {
+      next[String(d)] = { ...sourceRow };
+    });
+    setEditing({ ...editing, dayPlayerPricing: next });
+  };
+
+  const copyPlayerColumnToAll = (sourcePlayers: number) => {
+    if (!editing) return;
+    const next: Record<string, Record<string, number>> = {
+      ...(editing.dayPlayerPricing ?? {}),
+    };
+    DAY_VALUES.forEach((d) => {
+      const dayKey = String(d);
+      const sourceVal = next[dayKey]?.[String(sourcePlayers)] ?? 0;
+      const row = { ...(next[dayKey] ?? {}) };
+      playerCols.forEach((p) => {
+        row[String(p)] = sourceVal;
+      });
+      next[dayKey] = row;
+    });
+    setEditing({ ...editing, dayPlayerPricing: next });
+  };
 
   const refetch = async (initial = false) => {
     if (initial) setLoading(true);
@@ -283,6 +355,7 @@ export function RateCardsTab({
     discard.markSnapshot(draft);
     setIsNew(true);
     setError(null);
+    setAdvancedOpen(false);
   };
 
   const requestCloseEditor = () => {
@@ -396,6 +469,14 @@ export function RateCardsTab({
                         Up to {rc.maxPlayers ?? 4} guests
                       </Badge>
                     )}
+                    {rc.dayPlayerPricing &&
+                      Object.values(rc.dayPlayerPricing).some((row) =>
+                        Object.values(row ?? {}).some((v) => v > 0),
+                      ) && (
+                        <Badge variant="secondary" className="text-[10px]">
+                          Day pricing
+                        </Badge>
+                      )}
                   </div>
                   <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
                     {rc.description}
@@ -413,6 +494,7 @@ export function RateCardsTab({
                       discard.markSnapshot(draft);
                       setIsNew(false);
                       setError(null);
+                      setAdvancedOpen(false);
                     }}
                   >
                     <Pencil className="h-3.5 w-3.5" />
@@ -473,7 +555,7 @@ export function RateCardsTab({
       </div>
 
       <Dialog open={!!editing} onOpenChange={(o) => !o && requestCloseEditor()}>
-        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
           {editing && (
             <>
               <DialogHeader>
@@ -565,125 +647,291 @@ export function RateCardsTab({
 
                 </div>
 
-                <div className="flex items-center justify-between rounded-lg border border-border p-3">
-                  <div>
-                    <p className="text-sm font-medium">Happy Hour rate</p>
-                    <p className="text-xs text-muted-foreground">
-                      Only applies during selected days and hours.
-                    </p>
-                  </div>
-                  <Switch
-                    checked={!!editing.isHappyHour}
-                    onCheckedChange={(v) => setEditing({ ...editing, isHappyHour: v })}
-                    aria-label="Happy hour"
-                  />
-                </div>
+                <div className="rounded-lg border border-border">
+                  <button
+                    type="button"
+                    onClick={() => setAdvancedOpen((v) => !v)}
+                    className="flex w-full items-center justify-between px-3 py-2.5 text-left"
+                  >
+                    <div>
+                      <p className="text-sm font-medium">Advanced settings</p>
+                      <p className="text-xs text-muted-foreground">
+                        Day-of-week pricing, grace period, and happy hour.
+                      </p>
+                    </div>
+                    <ChevronDown
+                      className={cn(
+                        "h-4 w-4 text-muted-foreground transition-transform",
+                        advancedOpen && "rotate-180",
+                      )}
+                    />
+                  </button>
 
-                {editing.isHappyHour && (
-                  <div className="space-y-3 rounded-lg bg-muted/40 p-3">
-                    <div className="flex flex-wrap gap-3">
-                      {DAYS.map((d, i) => {
-                        const val = DAY_VALUES[i];
-                        const on = (editing.happyHourDays ?? []).includes(val);
-                        return (
-                          <label key={d} className="flex items-center gap-1.5 text-xs">
-                            <Checkbox
-                              checked={on}
+                  {advancedOpen && (
+                    <div className="border-t border-border p-3">
+                      <Tabs defaultValue="day-pricing">
+                        <TabsList className="mb-3">
+                          <TabsTrigger value="day-pricing">Day Pricing</TabsTrigger>
+                          <TabsTrigger value="grace">Grace Period</TabsTrigger>
+                          <TabsTrigger value="happy-hour">Happy Hours</TabsTrigger>
+                        </TabsList>
+
+                        <TabsContent value="day-pricing" className="space-y-4">
+                          <div className="flex items-center justify-between rounded-lg border border-border p-3">
+                            <div>
+                              <p className="text-sm font-medium">Multi-guest pricing</p>
+                              <p className="text-xs text-muted-foreground">
+                                Charge extra for additional guests sharing this station. Sets how
+                                many guest columns appear in the grid below.
+                              </p>
+                            </div>
+                            <Switch
+                              checked={!!editing.multiplayerEnabled}
                               onCheckedChange={(v) =>
                                 setEditing({
                                   ...editing,
-                                  happyHourDays: v
-                                    ? [...(editing.happyHourDays ?? []), val]
-                                    : (editing.happyHourDays ?? []).filter((x) => x !== val),
+                                  multiplayerEnabled: v,
+                                  maxPlayers: editing.maxPlayers ?? 4,
+                                  extraPlayerPrice: editing.extraPlayerPrice ?? 0,
                                 })
                               }
+                              aria-label="Multi-guest pricing"
                             />
-                            {d}
-                          </label>
-                        );
-                      })}
-                    </div>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <div className="space-y-1.5">
-                        <FieldLabel htmlFor="hh-start" tip={"Hour of day this happy-hour rate starts applying."}>Start hour</FieldLabel>
-                        <Input
-                          id="hh-start"
-                          type="number"
-                          min={0}
-                          max={23}
-                          value={editing.happyHourStart ?? 10}
-                          onChange={(e) =>
-                            setEditing({ ...editing, happyHourStart: Number(e.target.value) })
-                          }
-                        />
-                      </div>
-                      <div className="space-y-1.5">
-                        <FieldLabel htmlFor="hh-end" tip={"Hour of day this happy-hour rate stops applying."}>End hour</FieldLabel>
-                        <Input
-                          id="hh-end"
-                          type="number"
-                          min={0}
-                          max={23}
-                          value={editing.happyHourEnd ?? 13}
-                          onChange={(e) =>
-                            setEditing({ ...editing, happyHourEnd: Number(e.target.value) })
-                          }
-                        />
-                      </div>
-                    </div>
-                  </div>
-                )}
+                          </div>
 
-                <div className="flex items-center justify-between rounded-lg border border-border p-3">
-                  <div>
-                    <p className="text-sm font-medium">Multi-guest pricing</p>
-                    <p className="text-xs text-muted-foreground">
-                      Charge extra for additional guests sharing this station (e.g. a shared desk or a split-screen game).
-                    </p>
-                  </div>
-                  <Switch
-                    checked={!!editing.multiplayerEnabled}
-                    onCheckedChange={(v) =>
-                      setEditing({
-                        ...editing,
-                        multiplayerEnabled: v,
-                        maxPlayers: editing.maxPlayers ?? 4,
-                        extraPlayerPrice: editing.extraPlayerPrice ?? 0,
-                      })
-                    }
-                    aria-label="Multi-guest pricing"
-                  />
+                          {editing.multiplayerEnabled && (
+                            <div className="grid gap-4 rounded-lg bg-muted/40 p-3 sm:grid-cols-2">
+                              <div className="space-y-1.5">
+                                <FieldLabel
+                                  htmlFor="rc-max-players"
+                                  tip={
+                                    "Most guests this rate can bill for on one station, including the primary guest. Sets how many columns the day-pricing grid below has."
+                                  }
+                                >
+                                  Max guests
+                                </FieldLabel>
+                                <Input
+                                  id="rc-max-players"
+                                  type="number"
+                                  min={2}
+                                  max={8}
+                                  value={editing.maxPlayers ?? 4}
+                                  onChange={(e) =>
+                                    setEditing({ ...editing, maxPlayers: Number(e.target.value) })
+                                  }
+                                />
+                              </div>
+                              <div className="space-y-1.5">
+                                <FieldLabel
+                                  htmlFor="rc-extra-player-price"
+                                  tip={`Fallback used per extra guest for any day/guest-count cell left blank below, at the same "${editing.unit}" cadence.`}
+                                >
+                                  Fallback extra guest price ({currency})
+                                </FieldLabel>
+                                <Input
+                                  id="rc-extra-player-price"
+                                  type="number"
+                                  min={0}
+                                  value={editing.extraPlayerPrice ?? 0}
+                                  onChange={(e) =>
+                                    setEditing({
+                                      ...editing,
+                                      extraPlayerPrice: Number(e.target.value),
+                                    })
+                                  }
+                                />
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="space-y-2">
+                            <FieldLabel
+                              tip={
+                                "Override the price for a specific day and guest count. Leave a cell blank to fall back to the price and fallback guest pricing above -- never free."
+                              }
+                            >
+                              Day-of-week pricing
+                            </FieldLabel>
+                            <div className="flex flex-wrap gap-2">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => copyDayToAllDays(1)}
+                              >
+                                Copy Mon &rarr; all days
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => copyPlayerColumnToAll(1)}
+                              >
+                                Copy 1-guest price &rarr; all columns
+                              </Button>
+                            </div>
+                            <div className="overflow-x-auto rounded-lg border border-border">
+                              <Table>
+                                <TableHeader>
+                                  <TableRow>
+                                    <TableHead className="w-16">Day</TableHead>
+                                    {playerCols.map((p) => (
+                                      <TableHead key={p} className="text-right">
+                                        {p} guest{p > 1 ? "s" : ""}
+                                      </TableHead>
+                                    ))}
+                                  </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                  {DAYS.map((d, i) => {
+                                    const dayVal = DAY_VALUES[i];
+                                    return (
+                                      <TableRow key={d}>
+                                        <TableCell className="font-medium">{d}</TableCell>
+                                        {playerCols.map((p) => (
+                                          <TableCell key={p} className="text-right">
+                                            <Input
+                                              type="number"
+                                              min={0}
+                                              className="h-8 w-20 text-right"
+                                              value={getGridCell(dayVal, p) || ""}
+                                              placeholder={String(fallbackFor(p))}
+                                              onChange={(e) =>
+                                                setGridCell(dayVal, p, Number(e.target.value) || 0)
+                                              }
+                                            />
+                                          </TableCell>
+                                        ))}
+                                      </TableRow>
+                                    );
+                                  })}
+                                </TableBody>
+                              </Table>
+                            </div>
+                            <p className="text-xs text-muted-foreground">
+                              Blank cells use the price and fallback guest pricing above -- never
+                              free.
+                            </p>
+                          </div>
+                        </TabsContent>
+
+                        <TabsContent value="grace" className="space-y-1.5">
+                          <FieldLabel
+                            htmlFor="rc-grace"
+                            tip={
+                              "Extra minutes after a billing block ends before the customer is charged for the next block. Leave blank to use the business-wide default."
+                            }
+                          >
+                            Grace period override (min)
+                          </FieldLabel>
+                          <Input
+                            id="rc-grace"
+                            type="number"
+                            min={0}
+                            placeholder={`Business default: ${tenantGraceMinutes} min`}
+                            value={editing.gracePeriodMinutes ?? ""}
+                            onChange={(e) =>
+                              setEditing({
+                                ...editing,
+                                gracePeriodMinutes:
+                                  e.target.value === "" ? null : Number(e.target.value),
+                              })
+                            }
+                          />
+                        </TabsContent>
+
+                        <TabsContent value="happy-hour" className="space-y-3">
+                          <div className="flex items-center justify-between rounded-lg border border-border p-3">
+                            <div>
+                              <p className="text-sm font-medium">Happy Hour rate</p>
+                              <p className="text-xs text-muted-foreground">
+                                Only applies during selected days and hours.
+                              </p>
+                            </div>
+                            <Switch
+                              checked={!!editing.isHappyHour}
+                              onCheckedChange={(v) => setEditing({ ...editing, isHappyHour: v })}
+                              aria-label="Happy hour"
+                            />
+                          </div>
+
+                          {editing.isHappyHour && (
+                            <div className="space-y-3 rounded-lg bg-muted/40 p-3">
+                              <div className="flex flex-wrap gap-3">
+                                {DAYS.map((d, i) => {
+                                  const val = DAY_VALUES[i];
+                                  const on = (editing.happyHourDays ?? []).includes(val);
+                                  return (
+                                    <label key={d} className="flex items-center gap-1.5 text-xs">
+                                      <Checkbox
+                                        checked={on}
+                                        onCheckedChange={(v) =>
+                                          setEditing({
+                                            ...editing,
+                                            happyHourDays: v
+                                              ? [...(editing.happyHourDays ?? []), val]
+                                              : (editing.happyHourDays ?? []).filter(
+                                                  (x) => x !== val,
+                                                ),
+                                          })
+                                        }
+                                      />
+                                      {d}
+                                    </label>
+                                  );
+                                })}
+                              </div>
+                              <div className="grid gap-3 sm:grid-cols-2">
+                                <div className="space-y-1.5">
+                                  <FieldLabel
+                                    htmlFor="hh-start"
+                                    tip={"Hour of day this happy-hour rate starts applying."}
+                                  >
+                                    Start hour
+                                  </FieldLabel>
+                                  <Input
+                                    id="hh-start"
+                                    type="number"
+                                    min={0}
+                                    max={23}
+                                    value={editing.happyHourStart ?? 10}
+                                    onChange={(e) =>
+                                      setEditing({
+                                        ...editing,
+                                        happyHourStart: Number(e.target.value),
+                                      })
+                                    }
+                                  />
+                                </div>
+                                <div className="space-y-1.5">
+                                  <FieldLabel
+                                    htmlFor="hh-end"
+                                    tip={"Hour of day this happy-hour rate stops applying."}
+                                  >
+                                    End hour
+                                  </FieldLabel>
+                                  <Input
+                                    id="hh-end"
+                                    type="number"
+                                    min={0}
+                                    max={23}
+                                    value={editing.happyHourEnd ?? 13}
+                                    onChange={(e) =>
+                                      setEditing({
+                                        ...editing,
+                                        happyHourEnd: Number(e.target.value),
+                                      })
+                                    }
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                        </TabsContent>
+                      </Tabs>
+                    </div>
+                  )}
                 </div>
-
-                {editing.multiplayerEnabled && (
-                  <div className="grid gap-4 rounded-lg bg-muted/40 p-3 sm:grid-cols-2">
-                    <div className="space-y-1.5">
-                      <FieldLabel htmlFor="rc-max-players" tip={"Most guests this rate can bill for on one station, including the primary guest."}>Max guests</FieldLabel>
-                      <Input
-                        id="rc-max-players"
-                        type="number"
-                        min={2}
-                        max={8}
-                        value={editing.maxPlayers ?? 4}
-                        onChange={(e) =>
-                          setEditing({ ...editing, maxPlayers: Number(e.target.value) })
-                        }
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <FieldLabel htmlFor="rc-extra-player-price" tip={`Added to the price above per extra guest, at the same "${editing.unit}" cadence.`}>Extra guest price ({currency})</FieldLabel>
-                      <Input
-                        id="rc-extra-player-price"
-                        type="number"
-                        min={0}
-                        value={editing.extraPlayerPrice ?? 0}
-                        onChange={(e) =>
-                          setEditing({ ...editing, extraPlayerPrice: Number(e.target.value) })
-                        }
-                      />
-                    </div>
-                  </div>
-                )}
 
                 {error && <p className="text-xs text-destructive">{error}</p>}
               </div>

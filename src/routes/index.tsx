@@ -580,10 +580,22 @@ const RIG_SLOTS: { key: RigSlotKey; label: string }[] = [
   { key: "120", label: "2 hr" },
 ];
 
-function isHappyHourActive(d: Date = new Date()): boolean {
+/**
+ * Whether a rate card's own happy-hour window is active right now. Reads
+ * the card's real isHappyHour/happyHourDays/happyHourStart/happyHourEnd
+ * fields -- these were previously stored but never consulted; the "Active"
+ * badge used to come from regex-matching the word "happy" in the card's
+ * label against one hardcoded Mon-Fri 10-13 window for every tenant.
+ */
+function isCardHappyHourActive(card: RateCard, d: Date = new Date()): boolean {
+  if (!card.isHappyHour) return false;
   const day = d.getDay(); // 0 Sun - 6 Sat
   const hour = d.getHours();
-  return day >= 1 && day <= 5 && hour >= 10 && hour < 13;
+  const days = card.happyHourDays ?? [];
+  if (days.length > 0 && !days.includes(day)) return false;
+  const start = card.happyHourStart ?? 0;
+  const end = card.happyHourEnd ?? 24;
+  return hour >= start && hour < end;
 }
 
 export const Route = createFileRoute("/")({
@@ -839,15 +851,32 @@ function extraPlayerSurcharge(card: RateCard | null, playerCount: number): numbe
   return (billablePlayers - 1) * card.extraPlayerPrice;
 }
 
+/**
+ * Base price for a rate card on a given day-of-week (0 Sun - 6 Sat) and
+ * player count. Checks the card's day x player-count override grid first;
+ * a missing or zero cell falls back to the classic price + per-extra-player
+ * formula -- a blank grid cell is deliberately never free.
+ */
+function resolveCardPrice(card: RateCard, day: number, playerCount: number): number {
+  const maxPlayers = Math.max(1, card.maxPlayers ?? 1);
+  const billablePlayers = card.multiplayerEnabled
+    ? Math.min(Math.max(1, playerCount), maxPlayers)
+    : 1;
+  const cell = card.dayPlayerPricing?.[String(day)]?.[String(billablePlayers)];
+  if (typeof cell === "number" && cell > 0) return cell;
+  return card.pricePerUnit + extraPlayerSurcharge(card, playerCount);
+}
+
 function resolvePriceInfo(
   label: string | undefined,
   ratePrice: number | undefined,
   rateCards: RateCard[] = [],
   playerCount = 1,
+  day: number = new Date().getDay(),
 ): { price: number | null; source: "live" | "snapshot" | "none" } {
   const card = rateCardFor(label, rateCards);
   if (card && Number.isFinite(card.pricePerUnit) && card.pricePerUnit > 0) {
-    return { price: card.pricePerUnit + extraPlayerSurcharge(card, playerCount), source: "live" };
+    return { price: resolveCardPrice(card, day, playerCount), source: "live" };
   }
   if (typeof ratePrice === "number" && Number.isFinite(ratePrice) && ratePrice > 0) {
     return { price: ratePrice, source: "snapshot" };
@@ -860,8 +889,9 @@ function resolveUnitPrice(
   ratePrice: number | undefined,
   rateCards: RateCard[] = [],
   playerCount = 1,
+  day: number = new Date().getDay(),
 ): number | null {
-  return resolvePriceInfo(label, ratePrice, rateCards, playerCount).price;
+  return resolvePriceInfo(label, ratePrice, rateCards, playerCount, day).price;
 }
 
 /** True when the session row has no usable `rate_price` and pricing is derived live. */
@@ -902,16 +932,30 @@ function calcCharge(
     rateCards?: RateCard[];
     graceMinutes?: number;
     playerCount?: number;
+    /**
+     * The session's real start time, for day-of-week pricing only. Defaults
+     * to `startedAt` -- but `startedAt` itself is sometimes a pause-adjusted
+     * "effective" start (see stationTimeCharge), which can land on a
+     * different calendar day than when the session truly began after a
+     * long overnight pause. Pass the real `station.startedAt` here so day
+     * pricing reflects the day the customer actually walked in.
+     */
+    trueStartedAt?: number;
   } = {},
 ): number {
   if (!billing || !startedAt) return 0;
   const cards = opts.rateCards ?? [];
-  const price = resolveUnitPrice(billing, opts.ratePrice, cards, opts.playerCount ?? 1);
+  // Day-of-week is locked to when the session actually started, not "now"
+  // -- a session that runs past midnight bills at the day it began, same
+  // as block/grace math already anchors everything to startedAt.
+  const day = new Date(opts.trueStartedAt ?? startedAt).getDay();
+  const card = rateCardFor(billing, cards);
+  const price = resolveUnitPrice(billing, opts.ratePrice, cards, opts.playerCount ?? 1, day);
   if (price == null) return 0;
-  const block = blockMinutesFor(billing, rateCardFor(billing, cards)?.unit);
+  const block = blockMinutesFor(billing, card?.unit);
   if (block == null) return price; // flat slot price
   const mins = Math.max(0, (now - startedAt) / 60000);
-  const grace = normalizeGrace(opts.graceMinutes);
+  const grace = normalizeGrace(card?.gracePeriodMinutes ?? opts.graceMinutes);
   // Mirrors the stop-session Edge Function exactly.
   const blocks = Math.max(1, Math.ceil(Math.max(0, mins - grace) / block));
   return blocks * price;
@@ -931,6 +975,7 @@ function stationTimeCharge(
     rateCards,
     graceMinutes,
     playerCount,
+    trueStartedAt: station.startedAt,
   });
 }
 
@@ -946,12 +991,14 @@ function nextBlockInfo(
   playerCount = 1,
 ): { block: number; at: number; secondsLeft: number } | null {
   if (!station.billing || !station.startedAt) return null;
-  const price = resolveUnitPrice(station.billing, station.ratePrice, rateCards, playerCount);
+  const day = new Date(station.startedAt).getDay();
+  const card = rateCardFor(station.billing, rateCards);
+  const price = resolveUnitPrice(station.billing, station.ratePrice, rateCards, playerCount, day);
   if (price == null) return null;
-  const block = blockMinutesFor(station.billing, rateCardFor(station.billing, rateCards)?.unit);
+  const block = blockMinutesFor(station.billing, card?.unit);
   if (block == null) return null;
   const start = effectiveStart(station, now);
-  const graceMs = normalizeGrace(graceMinutes) * 60000;
+  const graceMs = normalizeGrace(card?.gracePeriodMinutes ?? graceMinutes) * 60000;
   const elapsedMs = Math.max(0, now - start);
   const blockMs = block * 60000;
   const blocksUsed = Math.max(1, Math.ceil(Math.max(0, elapsedMs - graceMs) / blockMs));
@@ -1448,7 +1495,12 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     const stationBillingMode = stationRow?.billingMode ?? "time";
     const isServiceMode = stationBillingMode === "service";
     const startRateCard = rateCards.find((r) => r.label === billingLabel);
-    const startRatePriceRaw = startRateCard?.pricePerUnit;
+    // A session always starts with exactly one player, so day-of-week
+    // pricing is resolved at today's day and player count 1 -- the actual
+    // charge-of-record is still recomputed fresh at checkout regardless.
+    const startRatePriceRaw = startRateCard
+      ? resolveCardPrice(startRateCard, new Date().getDay(), 1)
+      : undefined;
     const startRatePrice =
       !isServiceMode &&
       typeof startRatePriceRaw === "number" &&
@@ -5137,6 +5189,7 @@ function SettingsPage({
             rateCards={rateCards}
             setRateCards={setRateCards}
             currency={cafeProfile.currency}
+            tenantGraceMinutes={cafeProfile.gracePeriodMinutes}
           />
         </TabsContent>
         <TabsContent value="stations" className="mt-0">
@@ -5189,7 +5242,6 @@ function StartSessionForm({
     slot?: string;
     billing?: string;
   }>({});
-  const happyActive = useMemo(() => isHappyHourActive(), []);
   const [foundCustomer, setFoundCustomer] = useState<CustomerRecord | null>(null);
   const [lookupDone, setLookupDone] = useState(false);
   const [looking, setLooking] = useState(false);
@@ -5555,7 +5607,7 @@ function StartSessionForm({
                 className="gap-2"
               >
                 {applicableRates.map((rc) => {
-                  const isHappy = /happy/i.test(rc.label);
+                  const isHappy = isCardHappyHourActive(rc);
                   return (
                     <label
                       key={rc.id}
@@ -5567,7 +5619,7 @@ function StartSessionForm({
                       <span className="ml-auto text-xs font-medium tabular-nums text-muted-foreground">
                         {priceLabelFor(rc.label)}
                       </span>
-                      {isHappy && happyActive && (
+                      {isHappy && (
                         <Badge className="rounded-full border-transparent bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-900 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-300">
                           Active
                         </Badge>
@@ -5827,6 +5879,7 @@ function SessionDetails({
     rateCards,
     graceMinutes,
     playerCount: 1 + players.length,
+    trueStartedAt: station.startedAt,
   });
   const serviceCharge = servicesTotal(sessionServices);
   const sessionCharge = isServiceMode ? serviceCharge : timeCharge;
@@ -8644,6 +8697,7 @@ function buildLocalInvoice(
         ratePrice: station.ratePrice,
         rateCards,
         graceMinutes: profile.gracePeriodMinutes,
+        trueStartedAt: station.startedAt,
       })
     : 0;
   const lines: InvoiceLine[] = [];
