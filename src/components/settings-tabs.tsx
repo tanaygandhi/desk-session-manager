@@ -1722,13 +1722,13 @@ export function BusinessProfileTab({
           onClick={async () => {
             try {
               await api.saveTenantProfile(profile);
-
               toast.success("Settings saved", { description: profile.businessName });
-      track("settings_saved", { tab: "profile" });
+              track("settings_saved", { tab: "profile" });
             } catch (err) {
               console.warn("[Supabase] Settings save failed:", (err as Error)?.message);
-              toast.success("Settings saved locally", { description: profile.businessName });
-      track("settings_saved", { tab: "profile" });
+              toast.error("Could not save settings", {
+                description: (err as Error)?.message || "Please try again.",
+              });
             }
           }}
         >

@@ -53,7 +53,7 @@ export function tenantToProfile(t: Row, fallback: CafeProfile): CafeProfile {
 export async function saveTenantProfile(profile: CafeProfile): Promise<void> {
   const tenant = await fetchTenant();
   if (!tenant?.id) throw new Error("No tenant found");
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("tenants")
     .update({
       name: profile.businessName,
@@ -74,8 +74,14 @@ export async function saveTenantProfile(profile: CafeProfile): Promise<void> {
       grace_period_minutes: profile.gracePeriodMinutes,
       business_type: profile.businessType,
     })
-    .eq("id", tenant.id);
+    .eq("id", tenant.id)
+    .select("id");
   if (error) throw error;
+  // RLS restricts this update to owners; a non-owner's write matches zero rows
+  // instead of erroring, so an empty result here means the save silently no-op'd.
+  if (!data || data.length === 0) {
+    throw new Error("Only the account owner can change business settings.");
+  }
 }
 
 export async function saveLoyaltySettings(settings: {
