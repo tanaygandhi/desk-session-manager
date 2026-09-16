@@ -321,7 +321,8 @@ type NavKey =
   | "invoices"
   | "settings"
   | "staff"
-  | "rewards";
+  | "rewards"
+  | "customers";
 
 interface NavItem {
   key: NavKey;
@@ -329,7 +330,7 @@ interface NavItem {
   icon: ComponentType<{ className?: string }>;
 }
 
-type ModuleKey = Exclude<NavKey, "settings" | "rewards">;
+type ModuleKey = Exclude<NavKey, "settings" | "rewards" | "customers">;
 
 interface ModuleDef {
   key: ModuleKey;
@@ -409,7 +410,12 @@ const SETTINGS_NAV: NavItem = { key: "settings", label: "Settings", icon: Settin
 
 const REWARDS_NAV: NavItem = { key: "rewards", label: "Rewards", icon: Star };
 
-const PLACEHOLDER_TITLES: Record<Exclude<NavKey, "stations" | "settings" | "rewards">, string> = {
+const CUSTOMERS_NAV: NavItem = { key: "customers", label: "Search User", icon: Search };
+
+const PLACEHOLDER_TITLES: Record<
+  Exclude<NavKey, "stations" | "settings" | "rewards" | "customers">,
+  string
+> = {
   sessions: "Session History",
   bookings: "Bookings",
   fnb: "F&B Orders",
@@ -1048,6 +1054,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const [selected, setSelected] = useState<Station | null>(null);
   const [detailsInitialView, setDetailsInitialView] = useState<"details" | "bill">("details");
   const [activeNav, setActiveNav] = useState<NavKey>("stations");
+  const [stationsSubTab, setStationsSubTab] = useState<"live" | "history">("live");
   const [sessionLog, setSessionLog] = useState<SessionLogEntry[]>([]);
 
   // First-login welcome toast sequence (once per user).
@@ -1327,9 +1334,43 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       );
   }, []);
 
+  const handleAssignPlan = (customerId: string, planId: string | null) => {
+    const plan = plans.find((p) => p.id === planId) ?? null;
+    setCustomers((prev) =>
+      prev.map((c) =>
+        c.id === customerId
+          ? {
+              ...c,
+              active_membership_id: planId,
+              plan_name: plan?.name ?? null,
+            }
+          : c,
+      ),
+    );
+    if (planId) {
+      assignMembership(customerId, planId)
+        .then((result) => {
+          const inv = result?.invoice;
+          track("membership_assigned", {
+            plan_name: plan?.name,
+            invoice_number: inv?.invoice_number,
+          });
+          toast.success("Membership assigned", {
+            description: inv?.invoice_number
+              ? `Invoice ${inv.invoice_number} generated`
+              : `${plan?.name ?? "Plan"} activated`,
+          });
+        })
+        .catch((err) => console.warn("[Supabase] Membership assign failed:", err?.message));
+    }
+  };
+
   const navItems = useMemo<NavItem[]>(() => {
+    // "sessions" is no longer its own nav entry -- it's the History sub-tab
+    // inside Stations (see stationsSubTab below), so it's excluded here even
+    // though it stays a real, toggleable ModuleKey for persisted configs.
     return modules
-      .filter((m) => m.enabled)
+      .filter((m) => m.enabled && m.key !== "sessions")
       .map((m) => {
         const def = MODULE_DEFS[m.key];
         return { key: def.key, label: def.label, icon: def.icon };
@@ -2237,7 +2278,51 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
             <div className="mx-auto max-w-7xl">
               <AnimatePresence mode="wait">
                 {activeNav === "stations" ? (
-                  <MotionWrapper id="stations">{stationsView}</MotionWrapper>
+                  <MotionWrapper id="stations">
+                    <div className="mb-4 inline-flex gap-1 rounded-lg border border-border bg-muted/40 p-1">
+                      <button
+                        type="button"
+                        onClick={() => setStationsSubTab("live")}
+                        className={cn(
+                          "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+                          stationsSubTab === "live"
+                            ? "bg-background text-foreground shadow-sm"
+                            : "text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        Live Stations
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setStationsSubTab("history")}
+                        className={cn(
+                          "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+                          stationsSubTab === "history"
+                            ? "bg-background text-foreground shadow-sm"
+                            : "text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        Session History
+                      </button>
+                    </div>
+                    {stationsSubTab === "live" ? (
+                      stationsView
+                    ) : (
+                      <SessionHistoryView
+                        log={sessionLog}
+                        onOpenInvoice={showInvoice}
+                        onOpenInvoiceAsync={openInvoiceAsync}
+                      />
+                    )}
+                  </MotionWrapper>
+                ) : activeNav === "customers" ? (
+                  <MotionWrapper id="customers">
+                    <CustomerLookupView
+                      customers={customers}
+                      plans={plans}
+                      onAssignPlan={handleAssignPlan}
+                    />
+                  </MotionWrapper>
                 ) : activeNav === "settings" ? (
                   <MotionWrapper id="settings">
                     <SettingsPage
@@ -2271,14 +2356,6 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                       sessionIdFor={(id) => sessionIds.current[id] ?? id}
                     />
                   </MotionWrapper>
-                ) : activeNav === "sessions" ? (
-                  <MotionWrapper id="sessions">
-                    <SessionHistoryView
-                      log={sessionLog}
-                      onOpenInvoice={showInvoice}
-                      onOpenInvoiceAsync={openInvoiceAsync}
-                    />
-                  </MotionWrapper>
                 ) : activeNav === "invoices" ? (
                   <MotionWrapper id="invoices">
                     <InvoicesView onOpen={showInvoice} />
@@ -2290,7 +2367,6 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                 ) : activeNav === "rewards" ? (
                   <MotionWrapper id="rewards">
                     <RewardsView
-                      customers={customers}
                       plans={plans}
                       loyalty={loyalty}
                       onSaveLoyalty={(next) => {
@@ -2314,38 +2390,6 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
                       onDeletePlan={async (id) => {
                         await deleteMembershipPlan(id);
                         setPlans((prev) => prev.filter((p) => p.id !== id));
-                      }}
-                      onAssignPlan={(customerId, planId) => {
-                        const plan = plans.find((p) => p.id === planId) ?? null;
-                        setCustomers((prev) =>
-                          prev.map((c) =>
-                            c.id === customerId
-                              ? {
-                                  ...c,
-                                  active_membership_id: planId,
-                                  plan_name: plan?.name ?? null,
-                                }
-                              : c,
-                          ),
-                        );
-                        if (planId) {
-                          assignMembership(customerId, planId)
-                            .then((result) => {
-                              const inv = result?.invoice;
-                              track("membership_assigned", {
-                                plan_name: plan?.name,
-                                invoice_number: inv?.invoice_number,
-                              });
-                              toast.success("Membership assigned", {
-                                description: inv?.invoice_number
-                                  ? `Invoice ${inv.invoice_number} generated`
-                                  : `${plan?.name ?? "Plan"} activated`,
-                              });
-                            })
-                            .catch((err) =>
-                              console.warn("[Supabase] Membership assign failed:", err?.message),
-                            );
-                        }
                       }}
                     />
                   </MotionWrapper>
@@ -2591,16 +2635,22 @@ function SidebarNav({
             onClick={() => onSelect(item.key)}
           />
         ))}
+        <SidebarItem
+          item={REWARDS_NAV}
+          expanded={expanded}
+          active={active === REWARDS_NAV.key}
+          onClick={() => onSelect(REWARDS_NAV.key)}
+        />
       </div>
 
       <div className="my-2 mx-2 border-t border-border" />
 
       <div className="space-y-1 px-2">
         <SidebarItem
-          item={REWARDS_NAV}
+          item={CUSTOMERS_NAV}
           expanded={expanded}
-          active={active === REWARDS_NAV.key}
-          onClick={() => onSelect(REWARDS_NAV.key)}
+          active={active === CUSTOMERS_NAV.key}
+          onClick={() => onSelect(CUSTOMERS_NAV.key)}
         />
         <WhatsNewMenu expanded={expanded} />
         <SidebarItem
@@ -3032,78 +3082,25 @@ const REWARD_FEATURES = [
 ];
 
 function RewardsView({
-  customers,
   plans,
   loyalty,
   onSaveLoyalty,
   onCreatePlan,
   onUpdatePlan,
   onDeletePlan,
-  onAssignPlan,
 }: {
-  customers: CustomerRecord[];
   plans: MembershipPlan[];
   loyalty: LoyaltySettings;
   onSaveLoyalty: (next: LoyaltySettings) => void;
   onCreatePlan: (plan: Omit<MembershipPlan, "id">) => Promise<void>;
   onUpdatePlan: (plan: MembershipPlan) => Promise<void>;
   onDeletePlan: (id: string) => Promise<void>;
-  onAssignPlan: (customerId: string, planId: string | null) => void;
 }) {
-  const [tab, setTab] = useState("customers");
-  const [query, setQuery] = useState("");
-  const [selected, setSelected] = useState<CustomerRecord | null>(null);
+  const [tab, setTab] = useState("plans");
   const [editing, setEditing] = useState<MembershipPlan | null>(null);
   const [draft, setDraft] = useState<LoyaltySettings>(loyalty);
 
   useEffect(() => setDraft(loyalty), [loyalty]);
-
-  const filtered = customers.filter((c) => {
-    const q = query.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      c.customer_name_enc.toLowerCase().includes(q) ||
-      (c.customer_phone_enc ?? "").replace(/\D/g, "").includes(q.replace(/\D/g, "") || "\u0000")
-    );
-  });
-
-  /** CSV-escape a single field: wrap in quotes and double up any embedded quotes. */
-  const csvField = (value: unknown): string => `"${String(value ?? "").replace(/"/g, '""')}"`;
-
-  const downloadCustomersCsv = () => {
-    const rows = filtered.map((c) => {
-      const plan = planForCustomer(c, plans);
-      return [
-        c.customer_name_enc,
-        c.customer_phone_enc ?? "",
-        c.total_sessions ?? 0,
-        c.total_spent ?? 0,
-        c.loyalty_points ?? 0,
-        plan?.name ?? "",
-        c.last_visit ?? "",
-      ];
-    });
-    const header = [
-      "Name",
-      "Phone",
-      "Total Visits",
-      "Total Spent",
-      "Loyalty Points",
-      "Membership Plan",
-      "Last Visit",
-    ];
-    const csv = [header, ...rows].map((row) => row.map(csvField).join(",")).join("\r\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `customers-${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    track("customers_exported", { count: filtered.length });
-  };
 
   const blankPlan = (): MembershipPlan => ({
     id: `plan-${Date.now()}`,
@@ -3151,167 +3148,15 @@ function RewardsView({
           <h1 className="text-2xl font-semibold tracking-tight">Rewards</h1>
         </div>
         <p className="mt-2 text-sm text-muted-foreground">
-          Memberships, loyalty points, and customer management
+          Membership plans and loyalty point settings
         </p>
       </div>
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="w-full justify-start overflow-x-auto sm:w-auto">
-          <TabsTrigger value="customers">Customers</TabsTrigger>
           <TabsTrigger value="plans">Membership Plans</TabsTrigger>
           <TabsTrigger value="loyalty">Loyalty</TabsTrigger>
         </TabsList>
-
-        {/* ---- Customers ---- */}
-        <TabsContent value="customers" className="mt-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="relative max-w-sm flex-1">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search by name or phone"
-                className="pl-9"
-              />
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={filtered.length === 0}
-              onClick={downloadCustomersCsv}
-            >
-              <Download className="mr-2 h-4 w-4" />
-              Download CSV
-            </Button>
-          </div>
-
-          {filtered.length === 0 ? (
-            <Card className="border-dashed">
-              <CardContent className="p-8 text-center text-sm text-muted-foreground">
-                No customers found.
-              </CardContent>
-            </Card>
-          ) : (
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {filtered.map((c) => {
-                const plan = planForCustomer(c, plans);
-                return (
-                  <Card
-                    key={c.id}
-                    onClick={() => setSelected(c)}
-                    className="cursor-pointer transition-all hover:-translate-y-0.5 hover:shadow-md"
-                  >
-                    <CardContent className="space-y-2 p-4">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="truncate text-sm font-semibold">
-                            {c.customer_name_enc}
-                          </div>
-                          <div className="text-xs text-muted-foreground">
-                            {maskPhone(c.customer_phone_enc)}
-                          </div>
-                        </div>
-                        {plan && (
-                          <Badge
-                            className={cn(
-                              "rounded-full border-transparent px-2 py-0.5 text-[11px] font-medium",
-                              planBadgeClass(plan.name),
-                            )}
-                          >
-                            {plan.name}
-                          </Badge>
-                        )}
-                      </div>
-                      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                        <span>{c.total_sessions ?? 0} visits</span>
-                        <span>₹{c.total_spent ?? 0} spent</span>
-                        <span className="font-medium text-indigo-600 dark:text-indigo-300">
-                          {c.loyalty_points ?? 0} pts
-                        </span>
-                      </div>
-                    </CardContent>
-                  </Card>
-                );
-              })}
-            </div>
-          )}
-
-          <Dialog open={!!selected} onOpenChange={(o) => !o && setSelected(null)}>
-            <DialogContent className="sm:max-w-lg">
-              {selected && (
-                <>
-                  <DialogHeader>
-                    <DialogTitle>{selected.customer_name_enc}</DialogTitle>
-                  </DialogHeader>
-                  <div className="space-y-4 py-1">
-                    <div className="grid grid-cols-2 gap-3 text-sm">
-                      {[
-                        ["Phone", maskPhone(selected.customer_phone_enc)],
-                        ["Last visit", selected.last_visit ?? "—"],
-                        ["Total visits", String(selected.total_sessions ?? 0)],
-                        ["Total spent", `₹${selected.total_spent ?? 0}`],
-                        ["Loyalty points", `${selected.loyalty_points ?? 0} pts`],
-                        [
-                          "Points value",
-                          `₹${Math.round((selected.loyalty_points ?? 0) * loyalty.pointValue)}`,
-                        ],
-                      ].map(([k, v]) => (
-                        <div key={k} className="rounded-lg border border-border bg-muted/40 p-3">
-                          <div className="text-xs uppercase tracking-wider text-muted-foreground">
-                            {k}
-                          </div>
-                          <div className="mt-0.5 font-medium tabular-nums">{v}</div>
-                        </div>
-                      ))}
-                    </div>
-                    <div className="space-y-1.5">
-                      <Label>Membership plan</Label>
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          size="sm"
-                          variant={selected.active_membership_id ? "outline" : "default"}
-                          onClick={() => {
-                            onAssignPlan(selected.id, null);
-                            setSelected({
-                              ...selected,
-                              active_membership_id: null,
-                              plan_name: null,
-                            });
-                          }}
-                        >
-                          None
-                        </Button>
-                        {plans.map((p) => (
-                          <Button
-                            key={p.id}
-                            size="sm"
-                            variant={selected.plan_name === p.name ? "default" : "outline"}
-                            onClick={() => {
-                              onAssignPlan(selected.id, p.id);
-                              setSelected({
-                                ...selected,
-                                active_membership_id: p.id,
-                                plan_name: p.name,
-                              });
-                              toast.success(`${p.name} assigned to ${selected.customer_name_enc}`);
-                            }}
-                          >
-                            {p.name}
-                          </Button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                  <DialogFooter>
-                    <Button variant="outline" onClick={() => setSelected(null)}>
-                      Close
-                    </Button>
-                  </DialogFooter>
-                </>
-              )}
-            </DialogContent>
-          </Dialog>
-        </TabsContent>
 
         {/* ---- Membership plans ---- */}
         <TabsContent value="plans" className="mt-5 space-y-4">
@@ -5139,6 +4984,10 @@ function SettingsPage({
 }) {
   const [dragKey, setDragKey] = useState<ModuleKey | null>(null);
   const [overKey, setOverKey] = useState<ModuleKey | null>(null);
+  // "sessions" is no longer its own nav item (merged into the Stations
+  // History sub-tab), so it's hidden here even though it stays a real
+  // ModuleKey underneath for persisted configs.
+  const visibleModules = modules.filter((m) => m.key !== "sessions");
 
   return (
     <div>
@@ -5172,7 +5021,7 @@ function SettingsPage({
           </div>
 
           <div className="space-y-2">
-            {modules.map((m) => {
+            {visibleModules.map((m) => {
               const def = MODULE_DEFS[m.key];
               const Icon = def.icon;
               const isDragging = dragKey === m.key;
@@ -9401,5 +9250,223 @@ function SessionHistoryView({
         </TabsContent>
       </Tabs>
     </>
+  );
+}
+
+function CustomerLookupView({
+  customers,
+  plans,
+  onAssignPlan,
+}: {
+  customers: CustomerRecord[];
+  plans: MembershipPlan[];
+  onAssignPlan: (customerId: string, planId: string | null) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<CustomerRecord | null>(null);
+
+  const filtered = customers.filter((c) => {
+    const q = query.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      c.customer_name_enc.toLowerCase().includes(q) ||
+      (c.customer_phone_enc ?? "").replace(/\D/g, "").includes(q.replace(/\D/g, "") || " ")
+    );
+  });
+
+  /** CSV-escape a single field: wrap in quotes and double up any embedded quotes. */
+  const csvField = (value: unknown): string => `"${String(value ?? "").replace(/"/g, '""')}"`;
+
+  const downloadAllCustomersCsv = () => {
+    const rows = customers.map((c) => {
+      const plan = planForCustomer(c, plans);
+      return [
+        c.customer_name_enc,
+        c.customer_phone_enc ?? "",
+        c.total_sessions ?? 0,
+        c.total_spent ?? 0,
+        c.loyalty_points ?? 0,
+        plan?.name ?? "",
+        c.last_visit ?? "",
+      ];
+    });
+    const header = [
+      "Name",
+      "Phone",
+      "Total Visits",
+      "Total Spent",
+      "Loyalty Points",
+      "Membership Plan",
+      "Last Visit",
+    ];
+    const csv = [header, ...rows].map((row) => row.map(csvField).join(",")).join("\r\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `customers-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    track("customers_exported", { count: customers.length });
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-100 dark:bg-indigo-500/15">
+            <Search className="h-5 w-5 text-indigo-600 dark:text-indigo-300" />
+          </span>
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight">Search User</h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Look up any customer by name or mobile number
+            </p>
+          </div>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={customers.length === 0}
+          onClick={downloadAllCustomersCsv}
+        >
+          <Download className="mr-2 h-4 w-4" />
+          Download all customers
+        </Button>
+      </div>
+
+      <div className="relative max-w-sm">
+        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search by name or mobile number"
+          className="pl-9"
+        />
+      </div>
+
+      {filtered.length === 0 ? (
+        <Card className="border-dashed">
+          <CardContent className="p-8 text-center text-sm text-muted-foreground">
+            {customers.length === 0 ? "No customers yet." : "No matching customers found."}
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {filtered.map((c) => {
+            const plan = planForCustomer(c, plans);
+            return (
+              <Card
+                key={c.id}
+                onClick={() => setSelected(c)}
+                className="cursor-pointer transition-all hover:-translate-y-0.5 hover:shadow-md"
+              >
+                <CardContent className="space-y-2 p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-semibold">{c.customer_name_enc}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {maskPhone(c.customer_phone_enc)}
+                      </div>
+                    </div>
+                    {plan && (
+                      <Badge
+                        className={cn(
+                          "rounded-full border-transparent px-2 py-0.5 text-[11px] font-medium",
+                          planBadgeClass(plan.name),
+                        )}
+                      >
+                        {plan.name}
+                      </Badge>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                    <span>{c.total_sessions ?? 0} visits</span>
+                    <span>₹{c.total_spent ?? 0} spent</span>
+                    <span className="font-medium text-indigo-600 dark:text-indigo-300">
+                      {c.loyalty_points ?? 0} pts
+                    </span>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      <Dialog open={!!selected} onOpenChange={(o) => !o && setSelected(null)}>
+        <DialogContent className="sm:max-w-lg">
+          {selected && (
+            <>
+              <DialogHeader>
+                <DialogTitle>{selected.customer_name_enc}</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-4 py-1">
+                <div className="grid grid-cols-2 gap-3 text-sm">
+                  {[
+                    ["Phone", maskPhone(selected.customer_phone_enc)],
+                    ["Last visit", selected.last_visit ?? "—"],
+                    ["Total visits", String(selected.total_sessions ?? 0)],
+                    ["Total spent", `₹${selected.total_spent ?? 0}`],
+                    ["Loyalty points", `${selected.loyalty_points ?? 0} pts`],
+                  ].map(([k, v]) => (
+                    <div key={k} className="rounded-lg border border-border bg-muted/40 p-3">
+                      <div className="text-xs uppercase tracking-wider text-muted-foreground">
+                        {k}
+                      </div>
+                      <div className="mt-0.5 font-medium tabular-nums">{v}</div>
+                    </div>
+                  ))}
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Membership plan</Label>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      variant={selected.active_membership_id ? "outline" : "default"}
+                      onClick={() => {
+                        onAssignPlan(selected.id, null);
+                        setSelected({
+                          ...selected,
+                          active_membership_id: null,
+                          plan_name: null,
+                        });
+                      }}
+                    >
+                      None
+                    </Button>
+                    {plans.map((p) => (
+                      <Button
+                        key={p.id}
+                        size="sm"
+                        variant={selected.plan_name === p.name ? "default" : "outline"}
+                        onClick={() => {
+                          onAssignPlan(selected.id, p.id);
+                          setSelected({
+                            ...selected,
+                            active_membership_id: p.id,
+                            plan_name: p.name,
+                          });
+                          toast.success(`${p.name} assigned to ${selected.customer_name_enc}`);
+                        }}
+                      >
+                        {p.name}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setSelected(null)}>
+                  Close
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }
