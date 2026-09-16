@@ -124,38 +124,6 @@ export async function getSessionServiceTotal(sessionId: string): Promise<number>
   return Number(data ?? 0);
 }
 
-/** Marks the session completed and frees the station. */
-export async function completeSession(params: {
-  sessionId: string;
-  stationId: string;
-  durationMinutes: number;
-  subtotal: number;
-  discountAmount?: number;
-  discountReason?: string | null;
-  taxRate?: number;
-  taxAmount?: number;
-  totalCharged: number;
-  paymentMethod: string;
-}) {
-  const { error } = await supabase
-    .from("sessions")
-    .update({
-      status: "completed",
-      ended_at: new Date().toISOString(),
-      duration_minutes: params.durationMinutes,
-      subtotal: params.subtotal,
-      discount_amount: params.discountAmount ?? 0,
-      discount_reason: params.discountReason ?? null,
-      tax_rate: params.taxRate ?? 0,
-      tax_amount: params.taxAmount ?? 0,
-      total_charged: params.totalCharged,
-      payment_method: params.paymentMethod,
-    })
-    .eq("id", params.sessionId);
-  if (error) throw error;
-  await setStationStatus(params.stationId, "available");
-}
-
 export async function transferStationRpc(params: {
   sessionId: string;
   fromStationId: string;
