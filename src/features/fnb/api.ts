@@ -142,31 +142,19 @@ export async function fetchSessionOrders(sessionId: string): Promise<DbSessionOr
   return (data ?? []) as unknown as DbSessionOrder[];
 }
 
-/** Standalone sale (no session): insert order rows and decrement stock. */
+/**
+ * Standalone sale (no session): record order rows and decrement stock.
+ * Prices are looked up server-side from fnb_items by record_standalone_sale
+ * -- the client only sends item ids and quantities, never a price, so a
+ * modified request can't record a sale at an arbitrary (or zero) amount.
+ */
 export async function recordStandaloneSale(
   lines: StandaloneCartLine[],
   paymentMethod: "cash" | "upi" | "card",
 ): Promise<void> {
-  const { userId, tenantId } = await getCurrentUserContext();
-
-  for (const line of lines) {
-    const { error } = await supabase.from("session_orders").insert({
-      tenant_id: tenantId,
-      item_id: line.id,
-      item_name: line.name,
-      item_category: line.category,
-      quantity: line.quantity,
-      unit_price: line.price,
-      line_total: line.price * line.quantity,
-      payment_method: paymentMethod,
-      staff_id: userId,
-    } as never);
-    if (error) throw error;
-
-    const { error: stockError } = await supabase
-      .from("fnb_items")
-      .update({ stock: Math.max(0, line.currentStock - line.quantity) } as never)
-      .eq("id", line.id);
-    if (stockError) throw stockError;
-  }
+  const { error } = await supabase.rpc("record_standalone_sale", {
+    p_lines: lines.map((line) => ({ item_id: line.id, quantity: line.quantity })),
+    p_payment_method: paymentMethod,
+  });
+  if (error) throw error;
 }

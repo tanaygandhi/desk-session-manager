@@ -186,7 +186,7 @@ import { EmptyStationsState, StationSetupStep } from "@/features/onboarding/stat
 import { loginWithPin, PIN_MAX_ATTEMPTS, PIN_LOCKOUT_SECONDS } from "@/features/auth/pin-login";
 import {
   fetchStationsWithSessions,
-  completeSession,
+  voidSession,
   fetchDeviceTypes,
   setStationStatus,
   transferStationRpc,
@@ -1686,16 +1686,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     setSelected((prev) => (prev && prev.id === stationId ? { ...prev, fnb: next } : prev));
   };
 
-  const remoteStop = (
-    stationId: string,
-    method: "cash" | "upi" | "card" | "free" | "other",
-    amount = 0,
-  ) => {
+  const remoteStop = (stationId: string, method: "cash" | "upi" | "card" | "free" | "other") => {
     const sessionId = sessionIds.current[stationId] ?? stationId;
-    const station = stations.find((s) => s.id === stationId);
-    const endedAt = Date.now();
-    const startMs = station?.startedAt ? effectiveStart(station, endedAt) : endedAt;
-    const durationMinutes = Math.max(0, Math.round((endedAt - startMs) / 60000));
 
     stopSession({ session_id: sessionId, payment_method: method, discount_amount: 0 })
       .then(() => {
@@ -1703,26 +1695,21 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         void refetchStations();
       })
       .catch((err) => {
-        console.warn("[Supabase] Session stop failed, trying direct update:", err?.message);
-        // Fallback: complete the session row and free the station directly.
-        completeSession({
-          sessionId,
-          stationId,
-          durationMinutes,
-          subtotal: amount,
-          totalCharged: amount,
-          paymentMethod: method,
-        })
+        console.warn("[Supabase] Session stop failed, voiding instead:", err?.message);
+        // Fallback: close the session at ₹0 (void_session computes the
+        // duration server-side and zeroes every financial field -- there's
+        // no client-supplied amount here for a modified request to forge).
+        voidSession(sessionId, stationId)
           .then(() => {
             delete sessionIds.current[stationId];
             void refetchStations();
           })
-          .catch((e: any) =>
-            console.warn(
-              "[Supabase] Session complete failed, continuing with local state:",
-              e?.message,
-            ),
-          );
+          .catch((e: any) => {
+            console.warn("[Supabase] Session void failed:", e?.message);
+            toast.error("Couldn't close this session on the server", {
+              description: "It may still show as occupied after a refresh. Please retry.",
+            });
+          });
       });
   };
 

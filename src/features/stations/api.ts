@@ -124,36 +124,19 @@ export async function getSessionServiceTotal(sessionId: string): Promise<number>
   return Number(data ?? 0);
 }
 
-/** Marks the session completed and frees the station. */
-export async function completeSession(params: {
-  sessionId: string;
-  stationId: string;
-  durationMinutes: number;
-  subtotal: number;
-  discountAmount?: number;
-  discountReason?: string | null;
-  taxRate?: number;
-  taxAmount?: number;
-  totalCharged: number;
-  paymentMethod: string;
-}) {
-  const { error } = await supabase
-    .from("sessions")
-    .update({
-      status: "completed",
-      ended_at: new Date().toISOString(),
-      duration_minutes: params.durationMinutes,
-      subtotal: params.subtotal,
-      discount_amount: params.discountAmount ?? 0,
-      discount_reason: params.discountReason ?? null,
-      tax_rate: params.taxRate ?? 0,
-      tax_amount: params.taxAmount ?? 0,
-      total_charged: params.totalCharged,
-      payment_method: params.paymentMethod,
-    })
-    .eq("id", params.sessionId);
+/**
+ * "End without billing": closes a session at ₹0 and frees its station.
+ * The server (void_session) computes the duration and zeroes every
+ * financial field itself -- there's no client-supplied amount here to
+ * forge. This is the fallback for when the paid checkout path (the
+ * stop-session edge function, which computes and charges the real total)
+ * is unavailable; RLS no longer allows a plain client update to mark a
+ * session completed with an arbitrary total_charged.
+ */
+export async function voidSession(sessionId: string, stationId: string) {
+  const { error } = await supabase.rpc("void_session", { p_session_id: sessionId });
   if (error) throw error;
-  await setStationStatus(params.stationId, "available");
+  await setStationStatus(stationId, "available");
 }
 
 export async function transferStationRpc(params: {
