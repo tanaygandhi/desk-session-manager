@@ -40,6 +40,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
+import { useDiscardConfirm } from "@/hooks/use-discard-confirm";
 import * as fnbApi from "./api";
 import type { DbFnbItem } from "./api";
 import { loadFnbMenu } from "./menu-store";
@@ -69,6 +70,7 @@ export function FnbSettingsTab() {
   const [editing, setEditing] = useState<Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DbFnbItem | null>(null);
+  const discard = useDiscardConfirm<Draft>();
 
   const refetch = async (initial = false) => {
     if (initial) setLoading(true);
@@ -105,19 +107,36 @@ export function FnbSettingsTab() {
   }, [items, search, categoryFilter, showInactive]);
 
   const openNew = () => {
-    setEditing(blankDraft(categories[0] ?? "General"));
+    const draft = blankDraft(categories[0] ?? "General");
+    setEditing(draft);
+    discard.markSnapshot(draft);
     setError(null);
   };
 
   const openEdit = (item: DbFnbItem) => {
-    setEditing({
+    const draft: Draft = {
       id: item.id,
       name: item.name,
       price: String(item.price),
       category: item.category || "General",
       stock: String(item.stock ?? 0),
-    });
+    };
+    setEditing(draft);
+    discard.markSnapshot(draft);
     setError(null);
+  };
+
+  const requestCloseEditor = () => {
+    if (editing && discard.isDirty(editing)) {
+      discard.setConfirmOpen(true);
+    } else {
+      setEditing(null);
+    }
+  };
+
+  const discardEditorChanges = () => {
+    discard.setConfirmOpen(false);
+    setEditing(null);
   };
 
   const save = async () => {
@@ -354,7 +373,7 @@ export function FnbSettingsTab() {
         </div>
       )}
 
-      <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
+      <Dialog open={!!editing} onOpenChange={(o) => !o && requestCloseEditor()}>
         <DialogContent className="sm:max-w-md">
           {editing && (
             <>
@@ -432,7 +451,7 @@ export function FnbSettingsTab() {
                 {error && <p className="text-xs text-destructive">{error}</p>}
               </div>
               <DialogFooter>
-                <Button variant="outline" onClick={() => setEditing(null)}>
+                <Button variant="outline" onClick={requestCloseEditor}>
                   Cancel
                 </Button>
                 <Button onClick={save}>{editing.id ? "Save changes" : "Add item"}</Button>
@@ -441,6 +460,21 @@ export function FnbSettingsTab() {
           )}
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={discard.confirmOpen} onOpenChange={discard.setConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Discard unsaved changes?</AlertDialogTitle>
+            <AlertDialogDescription>
+              You have changes that haven't been saved. Closing now will lose them.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep editing</AlertDialogCancel>
+            <AlertDialogAction onClick={discardEditorChanges}>Discard</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
         <AlertDialogContent>

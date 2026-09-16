@@ -9,6 +9,7 @@ import { Pencil, Trash2, Plus, KeyRound, Info } from "lucide-react";
 import { toast } from "sonner";
 import * as api from "@/features/settings/api";
 import { track } from "@/lib/posthog";
+import { useDiscardConfirm } from "@/hooks/use-discard-confirm";
 
 
 import { Button } from "@/components/ui/button";
@@ -250,6 +251,7 @@ export function RateCardsTab({
   const [deviceTypeNames, setDeviceTypeNames] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const discard = useDiscardConfirm<RateCard>();
 
   const refetch = async (initial = false) => {
     if (initial) setLoading(true);
@@ -276,9 +278,24 @@ export function RateCardsTab({
 
 
   const openNew = () => {
-    setEditing(emptyRate());
+    const draft = emptyRate();
+    setEditing(draft);
+    discard.markSnapshot(draft);
     setIsNew(true);
     setError(null);
+  };
+
+  const requestCloseEditor = () => {
+    if (editing && discard.isDirty(editing)) {
+      discard.setConfirmOpen(true);
+    } else {
+      setEditing(null);
+    }
+  };
+
+  const discardEditorChanges = () => {
+    discard.setConfirmOpen(false);
+    setEditing(null);
   };
 
   const save = async () => {
@@ -346,7 +363,7 @@ export function RateCardsTab({
         </div>
         <Button size="sm" onClick={openNew}>
           <Plus className="mr-1.5 h-4 w-4" />
-          Add Rate Card
+          Set up price
         </Button>
       </div>
 
@@ -391,7 +408,9 @@ export function RateCardsTab({
                     className="h-8 w-8"
                     aria-label={`Edit ${rc.label}`}
                     onClick={() => {
-                      setEditing({ ...rc });
+                      const draft = { ...rc };
+                      setEditing(draft);
+                      discard.markSnapshot(draft);
                       setIsNew(false);
                       setError(null);
                     }}
@@ -453,17 +472,17 @@ export function RateCardsTab({
         ))}
       </div>
 
-      <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
+      <Dialog open={!!editing} onOpenChange={(o) => !o && requestCloseEditor()}>
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
           {editing && (
             <>
               <DialogHeader>
-                <DialogTitle>{isNew ? "Add Rate Card" : `Edit — ${editing.label}`}</DialogTitle>
+                <DialogTitle>{isNew ? "Set up price" : `Edit — ${editing.label}`}</DialogTitle>
               </DialogHeader>
 
               <div className="space-y-4 py-2">
                 <div className="space-y-1.5">
-                  <FieldLabel htmlFor="rc-label" tip={"Shown to staff when picking a rate at session start, and printed on the invoice line."}>Label</FieldLabel>
+                  <FieldLabel htmlFor="rc-label" tip={"Shown to staff when picking a rate at session start, and printed on the invoice line."}>Service Name</FieldLabel>
                   <Input
                     id="rc-label"
                     value={editing.label}
@@ -670,7 +689,7 @@ export function RateCardsTab({
               </div>
 
               <DialogFooter>
-                <Button variant="outline" onClick={() => setEditing(null)}>
+                <Button variant="outline" onClick={requestCloseEditor}>
                   Cancel
                 </Button>
                 <Button onClick={save}>Save</Button>
@@ -691,6 +710,21 @@ export function RateCardsTab({
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={confirmDelete}>Delete</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={discard.confirmOpen} onOpenChange={discard.setConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Discard unsaved changes?</AlertDialogTitle>
+            <AlertDialogDescription>
+              You have changes that haven't been saved. Closing now will lose them.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep editing</AlertDialogCancel>
+            <AlertDialogAction onClick={discardEditorChanges}>Discard</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -1121,6 +1155,7 @@ export function StaffTab({
   const [isNew, setIsNew] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const discard = useDiscardConfirm<StaffMember>();
 
   const owners = staff.filter((s) => s.role === "owner");
 
@@ -1184,6 +1219,19 @@ export function StaffTab({
     setEditing(null);
   };
 
+  const requestCloseEditor = () => {
+    if (editing && discard.isDirty(editing)) {
+      discard.setConfirmOpen(true);
+    } else {
+      setEditing(null);
+    }
+  };
+
+  const discardEditorChanges = () => {
+    discard.setConfirmOpen(false);
+    setEditing(null);
+  };
+
   const resetPin = async (m: StaffMember) => {
     const pin = randomPin();
     try {
@@ -1225,7 +1273,7 @@ export function StaffTab({
         <Button
           size="sm"
           onClick={() => {
-            setEditing({
+            const draft: StaffMember = {
               id: "",
               name: "",
               role: "staff",
@@ -1233,7 +1281,9 @@ export function StaffTab({
               phone: "",
               active: true,
               createdAt: Date.now(),
-            });
+            };
+            setEditing(draft);
+            discard.markSnapshot(draft);
             setIsNew(true);
             setError(null);
           }}
@@ -1316,7 +1366,9 @@ export function StaffTab({
                     className="h-8 w-8"
                     aria-label={`Edit ${m.name}`}
                     onClick={() => {
-                      setEditing({ ...m });
+                      const draft = { ...m };
+                      setEditing(draft);
+                      discard.markSnapshot(draft);
                       setIsNew(false);
                       setError(null);
                     }}
@@ -1340,7 +1392,7 @@ export function StaffTab({
         })}
       </div>
 
-      <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
+      <Dialog open={!!editing} onOpenChange={(o) => !o && requestCloseEditor()}>
         <DialogContent className="sm:max-w-md">
           {editing && (
             <>
@@ -1413,7 +1465,7 @@ export function StaffTab({
               </div>
 
               <DialogFooter>
-                <Button variant="outline" onClick={() => setEditing(null)}>
+                <Button variant="outline" onClick={requestCloseEditor}>
                   Cancel
                 </Button>
                 <Button onClick={save}>Save</Button>
@@ -1434,6 +1486,21 @@ export function StaffTab({
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={confirmDelete}>Remove</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={discard.confirmOpen} onOpenChange={discard.setConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Discard unsaved changes?</AlertDialogTitle>
+            <AlertDialogDescription>
+              You have changes that haven't been saved. Closing now will lose them.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep editing</AlertDialogCancel>
+            <AlertDialogAction onClick={discardEditorChanges}>Discard</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
