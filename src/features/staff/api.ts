@@ -108,23 +108,22 @@ export async function fetchStaffData(range: StaffRange): Promise<StaffData> {
     const startISO = rangeStart(range).toISOString();
     const nowISO = new Date().toISOString();
 
-    // ---- roster: profiles
-    const { data: profileRaw, error: profileErr } = await supabase
-      .from("profiles")
-      .select("id, display_name, role, avatar_url, created_at")
-      .eq("tenant_id", tenantId)
-      .order("created_at", { ascending: true });
-    if (profileErr) throw profileErr;
-    const profiles = (profileRaw ?? []) as Row[];
-
-    // ---- staff_pins (owner-only RLS: degrade gracefully). Never select pin_hash.
+    // ---- roster: staff_pins is the actual source of truth for who's staff.
+    // A staff member added from Settings only ever gets a staff_pins row --
+    // profiles is populated lazily, the first time they log in with their PIN
+    // (auth-pin creates it then). Building the roster from profiles made
+    // freshly-added staff invisible here until their first login, even though
+    // their PIN already worked. profiles is now supplementary (avatar only).
     let pinsUnavailable = false;
     const pinsById = new Map<string, Row>();
     {
       const { data, error } = await supabase
         .from("staff_pins")
-        .select("id, name, role, phone, active, failed_attempts, locked_until, last_login_at")
-        .eq("tenant_id", tenantId);
+        .select(
+          "id, name, role, phone, active, failed_attempts, locked_until, last_login_at, created_at",
+        )
+        .eq("tenant_id", tenantId)
+        .order("created_at", { ascending: true });
       if (error) {
         pinsUnavailable = true;
       } else {
@@ -132,19 +131,43 @@ export async function fetchStaffData(range: StaffRange): Promise<StaffData> {
       }
     }
 
-    const roster: RosterMember[] = profiles.map((p) => {
-      const pin = pinsById.get(String(p['id']));
-      return {
-        id: String(p['id']),
-        name: String(p['display_name'] ?? pin?.['name'] ?? "Unnamed"),
-        role: String(p['role'] ?? pin?.['role'] ?? "staff"),
-        avatarUrl: (p['avatar_url'] as string | null) ?? null,
-        createdAt: (p['created_at'] as string | null) ?? null,
-        phone: (pin?.['phone'] as string | null) ?? null,
-        pinStatus: pinStatusOf(pin),
-        active: pin ? pin['active'] !== false : null,
-      };
-    });
+    const { data: profileRaw, error: profileErr } = await supabase
+      .from("profiles")
+      .select("id, display_name, role, avatar_url, created_at")
+      .eq("tenant_id", tenantId)
+      .order("created_at", { ascending: true });
+    if (profileErr) throw profileErr;
+    const profiles = (profileRaw ?? []) as Row[];
+    const profilesById = new Map<string, Row>(profiles.map((p) => [String(p['id']), p]));
+
+    const roster: RosterMember[] = pinsUnavailable
+      ? // Degrade to whatever profiles exist if staff_pins is unreadable --
+        // shouldn't happen for an owner/manager given current RLS, but better
+        // than showing an empty roster.
+        profiles.map((p) => ({
+          id: String(p['id']),
+          name: String(p['display_name'] ?? "Unnamed"),
+          role: String(p['role'] ?? "staff"),
+          avatarUrl: (p['avatar_url'] as string | null) ?? null,
+          createdAt: (p['created_at'] as string | null) ?? null,
+          phone: null,
+          pinStatus: "unknown" as PinStatus,
+          active: null,
+        }))
+      : Array.from(pinsById.values()).map((pin) => {
+          const profile = profilesById.get(String(pin['id']));
+          return {
+            id: String(pin['id']),
+            name: String(pin['name'] ?? profile?.['display_name'] ?? "Unnamed"),
+            role: String(pin['role'] ?? profile?.['role'] ?? "staff"),
+            avatarUrl: (profile?.['avatar_url'] as string | null) ?? null,
+            createdAt:
+              (pin['created_at'] as string | null) ?? (profile?.['created_at'] as string | null) ?? null,
+            phone: (pin['phone'] as string | null) ?? null,
+            pinStatus: pinStatusOf(pin),
+            active: pin['active'] !== false,
+          };
+        });
 
     // ---- performance: completed sessions in range
     const { data: sessionRaw, error: sessionErr } = await supabase
