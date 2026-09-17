@@ -92,6 +92,12 @@ import {
   type SettingsStation,
 } from "@/components/settings-tabs";
 import { FnbSettingsTab } from "@/features/fnb/fnb-settings-tab";
+import {
+  extraPlayerSurcharge,
+  resolveCardPrice,
+  normalizeGrace,
+  blocksWithGrace,
+} from "@/lib/billing";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -876,31 +882,11 @@ function rateCardFor(label: string | undefined, rateCards: RateCard[] = []): Rat
  * edits made in Settings while a session is running immediately flow into live
  * totals and receipts; the session's snapshotted `rate_price` is only a fallback
  * for labels that no longer exist as a rate card. Never a hardcoded constant.
+ *
+ * extraPlayerSurcharge/resolveCardPrice themselves live in @/lib/billing now
+ * (pure math, unit-tested there against a shared fixture table with the
+ * edge function's copy) -- this file only does the RateCard[] lookup.
  */
-/** Surcharge for players beyond the first, capped at the card's max players. */
-function extraPlayerSurcharge(card: RateCard | null, playerCount: number): number {
-  if (!card?.multiplayerEnabled || !card.extraPlayerPrice) return 0;
-  const maxPlayers = Math.max(1, card.maxPlayers ?? 1);
-  const billablePlayers = Math.min(Math.max(1, playerCount), maxPlayers);
-  return (billablePlayers - 1) * card.extraPlayerPrice;
-}
-
-/**
- * Base price for a rate card on a given day-of-week (0 Sun - 6 Sat) and
- * player count. Checks the card's day x player-count override grid first;
- * a missing or zero cell falls back to the classic price + per-extra-player
- * formula -- a blank grid cell is deliberately never free.
- */
-function resolveCardPrice(card: RateCard, day: number, playerCount: number): number {
-  const maxPlayers = Math.max(1, card.maxPlayers ?? 1);
-  const billablePlayers = card.multiplayerEnabled
-    ? Math.min(Math.max(1, playerCount), maxPlayers)
-    : 1;
-  const cell = card.dayPlayerPricing?.[String(day)]?.[String(billablePlayers)];
-  if (typeof cell === "number" && cell > 0) return cell;
-  return card.pricePerUnit + extraPlayerSurcharge(card, playerCount);
-}
-
 function resolvePriceInfo(
   label: string | undefined,
   ratePrice: number | undefined,
@@ -950,13 +936,6 @@ function blockMinutesFor(label: string, unit?: string): number | null {
   return 60;
 }
 
-/** Clamp helper so grace never goes negative / silly-large. */
-function normalizeGrace(graceMinutes?: number): number {
-  const g = Number(graceMinutes);
-  if (!Number.isFinite(g) || g <= 0) return 0;
-  return Math.min(30, g);
-}
-
 function calcCharge(
   billing: string | undefined,
   startedAt: number | undefined,
@@ -990,8 +969,9 @@ function calcCharge(
   if (block == null) return price; // flat slot price
   const mins = Math.max(0, (now - startedAt) / 60000);
   const grace = normalizeGrace(card?.gracePeriodMinutes ?? opts.graceMinutes);
-  // Mirrors the stop-session Edge Function exactly.
-  const blocks = Math.max(1, Math.ceil(Math.max(0, mins - grace) / block));
+  // Same blocksWithGrace formula as supabase/functions/stop-session --
+  // cross-check-tested in src/lib/billing.cross-check.test.ts.
+  const blocks = blocksWithGrace(mins, block, grace);
   return blocks * price;
 }
 

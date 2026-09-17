@@ -1,0 +1,60 @@
+/**
+ * Pure billing math shared by the live client display and (conceptually)
+ * mirrored in supabase/functions/stop-session/billing.ts, the actual
+ * charge-of-record. The two can't literally share one file (different
+ * runtimes/module resolution -- Vite/browser here, Deno relative imports
+ * there), so this is the client's copy; the cross-check test suite
+ * (billing.cross-check.test.ts) is what actually keeps them in agreement
+ * instead of a comment promising it.
+ *
+ * Everything here is a pure function: given the same inputs, always the
+ * same output, no I/O, no React, no Supabase calls. That's what makes it
+ * unit-testable without a live database or browser.
+ */
+import type { RateCard } from "@/components/settings-tabs";
+
+/** Surcharge for players beyond the first, capped at the card's max players. */
+export function extraPlayerSurcharge(card: RateCard | null, playerCount: number): number {
+  if (!card?.multiplayerEnabled || !card.extraPlayerPrice) return 0;
+  const maxPlayers = Math.max(1, card.maxPlayers ?? 1);
+  const billablePlayers = Math.min(Math.max(1, playerCount), maxPlayers);
+  return (billablePlayers - 1) * card.extraPlayerPrice;
+}
+
+/**
+ * Base price for a rate card on a given day-of-week (0 Sun - 6 Sat) and
+ * player count. Checks the card's day x player-count override grid first;
+ * a missing or zero cell falls back to the classic price + per-extra-player
+ * formula -- a blank grid cell is deliberately never free.
+ */
+export function resolveCardPrice(card: RateCard, day: number, playerCount: number): number {
+  const maxPlayers = Math.max(1, card.maxPlayers ?? 1);
+  const billablePlayers = card.multiplayerEnabled
+    ? Math.min(Math.max(1, playerCount), maxPlayers)
+    : 1;
+  const cell = card.dayPlayerPricing?.[String(day)]?.[String(billablePlayers)];
+  if (typeof cell === "number" && cell > 0) return cell;
+  return card.pricePerUnit + extraPlayerSurcharge(card, playerCount);
+}
+
+/** Clamp helper so grace never goes negative / silly-large. */
+export function normalizeGrace(graceMinutes?: number): number {
+  const g = Number(graceMinutes);
+  if (!Number.isFinite(g) || g <= 0) return 0;
+  return Math.min(30, g);
+}
+
+/**
+ * Blocks to charge for a duration, given a block size and a grace period.
+ * The grace period applies after every block boundary, not just the first:
+ * e.g. block=60, grace=3 charges 1 block up to 63 min, 2 blocks up to 123 min, etc.
+ * Identical formula to supabase/functions/stop-session/billing.ts's
+ * blocksWithGrace -- that's the thing the cross-check suite verifies stays true.
+ */
+export function blocksWithGrace(
+  minutes: number,
+  blockMinutes: number,
+  graceMinutes: number,
+): number {
+  return Math.max(1, Math.ceil(Math.max(0, minutes - graceMinutes) / blockMinutes));
+}

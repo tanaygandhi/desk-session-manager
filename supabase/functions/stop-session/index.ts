@@ -1,0 +1,249 @@
+import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.7";
+import { blocksWithGrace, istDayOfWeek, resolveCardPrice, type RateCardRow } from "./billing.ts";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+interface StopRequest {
+  session_id: string;
+  payment_method: "cash" | "upi" | "card" | "free" | "other";
+  payment_reference?: string;
+  discount_amount?: number;
+  discount_reason?: string;
+  notes?: string;
+}
+
+serve(async (req) => {
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
+  }
+
+  try {
+    const authHeader = req.headers.get("Authorization")!;
+    const supabase = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+      { global: { headers: { Authorization: authHeader } } },
+    );
+
+    const userClient = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_ANON_KEY")!,
+      { global: { headers: { Authorization: authHeader } } },
+    );
+
+    const body: StopRequest = await req.json();
+    const {
+      session_id,
+      payment_method,
+      payment_reference,
+      discount_amount,
+      discount_reason,
+      notes,
+    } = body;
+
+    if (!session_id || !payment_method) {
+      return new Response(JSON.stringify({ error: "session_id and payment_method are required" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const { data: session, error: fetchErr } = await userClient
+      .from("sessions")
+      .select("*, station:stations(*, device_type:device_types(name))")
+      .eq("id", session_id)
+      .in("status", ["active", "paused"])
+      .single();
+
+    if (fetchErr || !session) {
+      return new Response(JSON.stringify({ error: "Session not found or not active" }), {
+        status: 404,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const { data: tenant } = await supabase
+      .from("tenants")
+      .select("tax_rate, tax_enabled, currency, grace_period_minutes")
+      .eq("id", session.tenant_id)
+      .single();
+
+    let rateCard: RateCardRow | null = null;
+    if (session.rate_card_id) {
+      const { data: cardRow } = await supabase
+        .from("rate_cards")
+        .select(
+          "price_per_unit, multiplayer_enabled, max_players, extra_player_price, day_player_pricing, grace_period_minutes",
+        )
+        .eq("id", session.rate_card_id)
+        .single();
+      rateCard = cardRow ?? null;
+    }
+    const playerCount = Math.max(1, session.player_count ?? 1);
+    // Day-of-week is locked to when the session actually started, not "now"
+    // -- a session that runs past midnight bills at the day it began.
+    const day = istDayOfWeek(session.started_at);
+
+    const now = new Date();
+    const startedAt = new Date(session.started_at);
+    const durationMs = now.getTime() - startedAt.getTime();
+
+    // Paused time never counts as billable time. total_paused_seconds only
+    // covers pause intervals that have already been closed by resume_session
+    // -- if this session is *currently* paused (billed directly instead of
+    // being resumed first, which the UI allows), there's an open interval
+    // in session_pauses that hasn't been folded in yet. Find and close it.
+    let pausedSeconds = Math.max(0, session.total_paused_seconds ?? 0);
+    let openPauseId: string | null = null;
+    let openPauseSeconds = 0;
+    if (session.status === "paused") {
+      const { data: openPause } = await supabase
+        .from("session_pauses")
+        .select("id, paused_at")
+        .eq("session_id", session_id)
+        .is("resumed_at", null)
+        .order("paused_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (openPause) {
+        openPauseId = openPause.id;
+        openPauseSeconds = Math.max(
+          0,
+          (now.getTime() - new Date(openPause.paused_at).getTime()) / 1000,
+        );
+        pausedSeconds += openPauseSeconds;
+      }
+    }
+
+    const billableMs = Math.max(0, durationMs - pausedSeconds * 1000);
+    const durationMinutes = billableMs / 60000;
+    // A per-card override wins over the tenant-wide default.
+    const graceMinutes = Math.max(
+      0,
+      rateCard?.grace_period_minutes ?? tenant?.grace_period_minutes ?? 3,
+    );
+
+    let subtotal = 0;
+
+    if (session.billing_mode === "time") {
+      const rateUnit = session.rate_label ?? "";
+      // The rate card's own live price wins (day/player-aware); a deleted
+      // card falls back to the session's snapshotted rate_price, same as
+      // before this change.
+      const unitPrice = rateCard
+        ? resolveCardPrice(rateCard, day, playerCount)
+        : (session.rate_price ?? 0);
+
+      if (rateUnit.startsWith("Rig ")) {
+        // Flat/fixed slot price — duration-independent, no grace period applies,
+        // but day/player pricing still does (a rig slot can be priced per day too).
+        subtotal = unitPrice;
+      } else {
+        if (session.rate_label?.includes("30")) {
+          subtotal = blocksWithGrace(durationMinutes, 30, graceMinutes) * unitPrice;
+        } else {
+          subtotal = blocksWithGrace(durationMinutes, 60, graceMinutes) * unitPrice;
+        }
+      }
+    } else if (session.billing_mode === "service") {
+      // FIX: Read from session_services (migration 012), not service_line_items.
+      // Filter out removed services (soft-deleted via removed_at).
+      const { data: lineItems } = await supabase
+        .from("session_services")
+        .select("line_total")
+        .eq("session_id", session_id)
+        .is("removed_at", null);
+
+      subtotal = (lineItems ?? []).reduce((sum, li) => sum + (li.line_total ?? 0), 0);
+    }
+
+    // Also add F&B orders to the subtotal for all billing modes
+    const { data: fnbOrders } = await supabase
+      .from("session_orders")
+      .select("line_total")
+      .eq("session_id", session_id);
+
+    const fnbTotal = (fnbOrders ?? []).reduce((sum, o) => sum + (o.line_total ?? 0), 0);
+    subtotal = subtotal + fnbTotal;
+
+    const discountAmt = Math.max(0, Math.min(discount_amount ?? 0, subtotal));
+    const taxableAmount = subtotal - discountAmt;
+    const taxRate = tenant?.tax_enabled === false ? 0 : (tenant?.tax_rate ?? 0);
+    const taxAmount = Math.round(taxableAmount * (taxRate / 100) * 100) / 100;
+    const totalCharged = taxableAmount + taxAmount;
+
+    const { data: updated, error: updateErr } = await supabase
+      .from("sessions")
+      .update({
+        status: "completed",
+        ended_at: now.toISOString(),
+        duration_minutes: Math.round(durationMinutes * 100) / 100,
+        total_paused_seconds: Math.round(pausedSeconds),
+        subtotal,
+        discount_amount: discountAmt,
+        discount_reason: discount_reason ?? null,
+        tax_rate: taxRate,
+        tax_amount: taxAmount,
+        total_charged: totalCharged,
+        payment_method,
+        payment_reference: payment_reference ?? null,
+        notes: notes ?? null,
+      })
+      .eq("id", session_id)
+      .select()
+      .single();
+
+    if (updateErr) {
+      return new Response(
+        JSON.stringify({ error: "Failed to update session: " + updateErr.message }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
+    // Close the still-open pause interval now that the session is done --
+    // otherwise it's left dangling forever on a session that can never be
+    // resumed again.
+    if (openPauseId) {
+      await supabase
+        .from("session_pauses")
+        .update({ resumed_at: now.toISOString(), duration_seconds: Math.round(openPauseSeconds) })
+        .eq("id", openPauseId);
+    }
+
+    await supabase.from("audit_log").insert({
+      tenant_id: session.tenant_id,
+      actor_type: "user",
+      action: "session.bill",
+      resource_type: "session",
+      resource_id: session_id,
+      metadata: {
+        station: session.station?.name,
+        duration_minutes: Math.round(durationMinutes),
+        paused_seconds: Math.round(pausedSeconds),
+        billed_while_paused: session.status === "paused",
+        player_count: playerCount,
+        day_of_week: day,
+        subtotal,
+        fnb_total: fnbTotal,
+        discount: discountAmt,
+        tax: taxAmount,
+        total: totalCharged,
+        payment_method,
+      },
+    });
+
+    return new Response(JSON.stringify({ session: updated }), {
+      status: 200,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  } catch (err) {
+    return new Response(JSON.stringify({ error: err.message }), {
+      status: 500,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+});
