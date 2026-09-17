@@ -621,9 +621,40 @@ export const Route = createFileRoute("/")({
   component: RouteRoot,
 });
 
+const THEME_KEY = "byob_theme";
+
 function RouteRoot() {
   const { user, loading: authLoading, signOut: ctxSignOut, isNewUser, profileLoading } = useAuth();
   const [demoAuthed, setDemoAuthed] = useState(false);
+  // Lives above the login/logout branch (and is read from localStorage, not
+  // reset to a default) specifically so a purposely-chosen theme survives a
+  // refresh and a log out/in -- it used to live inside Dashboard, which
+  // remounts fresh on every login and always started back at light.
+  const [dark, setDark] = useState(() => {
+    if (typeof window === "undefined") return false;
+    try {
+      return window.localStorage.getItem(THEME_KEY) === "dark";
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", dark);
+  }, [dark]);
+
+  const toggleDark = () => {
+    setDark((d) => {
+      const next = !d;
+      try {
+        window.localStorage.setItem(THEME_KEY, next ? "dark" : "light");
+      } catch {
+        // localStorage unavailable -- toggle still works, just won't persist
+      }
+      track("theme_toggled", { theme: next ? "dark" : "light" });
+      return next;
+    });
+  };
 
   const userId = user?.id;
 
@@ -689,6 +720,8 @@ function RouteRoot() {
 
   return (
     <Dashboard
+      dark={dark}
+      onToggleDark={toggleDark}
       onLogout={() => {
         void ctxSignOut();
         signOut().catch(() => {});
@@ -1091,12 +1124,19 @@ function typeAccent(type: DeviceType) {
   }
 }
 
-function Dashboard({ onLogout }: { onLogout: () => void }) {
+function Dashboard({
+  dark,
+  onToggleDark,
+  onLogout,
+}: {
+  dark: boolean;
+  onToggleDark: () => void;
+  onLogout: () => void;
+}) {
   const { user: authUser, profile: authProfile } = useAuth();
   const [stations, setStations] = useState<Station[]>([]);
   const [stationsError, setStationsError] = useState<string | null>(null);
   const [filter, setFilter] = useState<string>("All");
-  const [dark, setDark] = useState(false);
   const [booted, setBooted] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [selected, setSelected] = useState<Station | null>(null);
@@ -2072,12 +2112,6 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     return () => clearInterval(id);
   }, []);
 
-  useEffect(() => {
-    const root = document.documentElement;
-    if (dark) root.classList.add("dark");
-    else root.classList.remove("dark");
-  }, [dark]);
-
   const filtered = useMemo(() => {
     return stations.filter((s) => {
       if (filter === "All") return true;
@@ -2235,12 +2269,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
               <Button
                 variant="ghost"
                 size="icon"
-                onClick={() =>
-                  setDark((d) => {
-                    track("theme_toggled", { theme: !d ? "dark" : "light" });
-                    return !d;
-                  })
-                }
+                onClick={onToggleDark}
                 aria-label="Toggle dark mode"
               >
                 {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
