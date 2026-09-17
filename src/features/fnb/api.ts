@@ -5,10 +5,18 @@
 import { supabase } from "@/lib/supabase";
 import { getCurrentUserContext } from "@/lib/tenant-context";
 
+export interface DbFnbCategory {
+  id: string;
+  name: string;
+  sort_order: number;
+}
+
 export interface DbFnbItem {
   id: string;
   name: string;
   price: number;
+  category_id: string;
+  /** Resolved category name (joined from fnb_categories), for display/grouping. Read-only. */
   category: string;
   stock: number;
   active: boolean;
@@ -34,32 +42,99 @@ export interface StandaloneCartLine {
   currentStock: number;
 }
 
+const ITEM_SELECT = "id, name, price, category_id, stock, active, sort_order, fnb_categories(name)";
+
+interface FnbItemRow {
+  id: string;
+  name: string;
+  price: number;
+  category_id: string;
+  stock: number;
+  active: boolean;
+  sort_order: number | null;
+  // Supabase infers an embedded to-one relation as an array without an
+  // explicit FK hint in the select string -- it's always exactly one row.
+  fnb_categories: { name: string }[] | { name: string } | null;
+}
+
+/** Flattens the joined fnb_categories(name) row into a plain display string. */
+function mapItemRow(row: FnbItemRow): DbFnbItem {
+  const categoryRow = Array.isArray(row.fnb_categories)
+    ? row.fnb_categories[0]
+    : row.fnb_categories;
+  return {
+    id: row.id,
+    name: row.name,
+    price: row.price,
+    category_id: row.category_id,
+    category: categoryRow?.name ?? "Uncategorized",
+    stock: row.stock,
+    active: row.active,
+    sort_order: row.sort_order,
+  };
+}
+
 export async function fetchFnbItems(): Promise<DbFnbItem[]> {
   const { data, error } = await supabase
     .from("fnb_items")
-    .select("id, name, price, category, stock, active, sort_order")
+    .select(ITEM_SELECT)
     .eq("active", true)
     .order("sort_order", { ascending: true });
   if (error) throw error;
-  return (data ?? []) as unknown as DbFnbItem[];
+  return (data ?? []).map(mapItemRow);
 }
 
 /** Menu management view — includes archived items so they can be edited or restored. */
 export async function fetchAllFnbItems(): Promise<DbFnbItem[]> {
   const { data, error } = await supabase
     .from("fnb_items")
-    .select("id, name, price, category, stock, active, sort_order")
-    .order("category", { ascending: true })
+    .select(ITEM_SELECT)
     .order("sort_order", { ascending: true })
     .order("name", { ascending: true });
   if (error) throw error;
-  return (data ?? []) as unknown as DbFnbItem[];
+  const items = (data ?? []).map(mapItemRow);
+  // Sort_order/name above keep ties stable; group by resolved category name
+  // for display since that's no longer a directly sortable column.
+  return items.sort((a, b) => a.category.localeCompare(b.category));
+}
+
+export async function fetchFnbCategories(): Promise<DbFnbCategory[]> {
+  const { data, error } = await supabase
+    .from("fnb_categories")
+    .select("id, name, sort_order")
+    .order("sort_order", { ascending: true });
+  if (error) throw error;
+  return (data ?? []) as unknown as DbFnbCategory[];
+}
+
+export async function createFnbCategory(name: string, sortOrder: number): Promise<DbFnbCategory> {
+  const { tenantId } = await getCurrentUserContext();
+  const { data, error } = await supabase
+    .from("fnb_categories")
+    .insert({ tenant_id: tenantId, name, sort_order: sortOrder } as never)
+    .select("id, name, sort_order")
+    .single();
+  if (error) throw error;
+  return data as unknown as DbFnbCategory;
+}
+
+export async function updateFnbCategory(id: string, name: string): Promise<void> {
+  const { error } = await supabase
+    .from("fnb_categories")
+    .update({ name } as never)
+    .eq("id", id);
+  if (error) throw error;
+}
+
+export async function deleteFnbCategory(id: string): Promise<void> {
+  const { error } = await supabase.from("fnb_categories").delete().eq("id", id);
+  if (error) throw error;
 }
 
 export async function createFnbItem(item: {
   name: string;
   price: number;
-  category: string;
+  categoryId: string;
   stock: number;
 }): Promise<DbFnbItem> {
   const { tenantId } = await getCurrentUserContext();
@@ -69,22 +144,31 @@ export async function createFnbItem(item: {
       tenant_id: tenantId,
       name: item.name,
       price: item.price,
-      category: item.category,
+      category_id: item.categoryId,
       stock: item.stock,
     } as never)
-    .select("id, name, price, category, stock, active, sort_order")
+    .select(ITEM_SELECT)
     .single();
   if (error) throw error;
-  return data as unknown as DbFnbItem;
+  return mapItemRow(data);
 }
 
 export async function updateFnbItem(
   id: string,
-  patch: Partial<Pick<DbFnbItem, "name" | "price" | "category" | "stock" | "active">>,
+  patch: Partial<{
+    name: string;
+    price: number;
+    categoryId: string;
+    stock: number;
+    active: boolean;
+  }>,
 ): Promise<void> {
+  const { categoryId, ...rest } = patch;
+  const dbPatch: Record<string, unknown> = { ...rest };
+  if (categoryId !== undefined) dbPatch.category_id = categoryId;
   const { error } = await supabase
     .from("fnb_items")
-    .update(patch as never)
+    .update(dbPatch as never)
     .eq("id", id);
   if (error) throw error;
 }

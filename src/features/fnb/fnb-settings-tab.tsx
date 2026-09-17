@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ListSkeleton, RefreshingBadge } from "@/components/settings-skeletons";
-import { Minus, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { GripVertical, Minus, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -42,26 +42,27 @@ import {
 import { cn } from "@/lib/utils";
 import { useDiscardConfirm } from "@/hooks/use-discard-confirm";
 import * as fnbApi from "./api";
-import type { DbFnbItem } from "./api";
+import type { DbFnbCategory, DbFnbItem } from "./api";
 import { loadFnbMenu } from "./menu-store";
 
 interface Draft {
   id?: string;
   name: string;
   price: string;
-  category: string;
+  categoryId: string;
   stock: string;
 }
 
-const blankDraft = (category = "General"): Draft => ({
+const blankDraft = (categoryId = ""): Draft => ({
   name: "",
   price: "",
-  category,
+  categoryId,
   stock: "0",
 });
 
 export function FnbSettingsTab() {
   const [items, setItems] = useState<DbFnbItem[]>([]);
+  const [categories, setCategories] = useState<DbFnbCategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState("");
@@ -70,14 +71,29 @@ export function FnbSettingsTab() {
   const [editing, setEditing] = useState<Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DbFnbItem | null>(null);
+  const [newCategory, setNewCategory] = useState("");
+  const [editingCatId, setEditingCatId] = useState<string | null>(null);
+  const [catName, setCatName] = useState("");
+  const [dragCatId, setDragCatId] = useState<string | null>(null);
+  const [overCatId, setOverCatId] = useState<string | null>(null);
+  const [deleteCatTarget, setDeleteCatTarget] = useState<DbFnbCategory | null>(null);
   const discard = useDiscardConfirm<Draft>();
+
+  const sortedCategories = useMemo(
+    () => [...categories].sort((a, b) => a.sort_order - b.sort_order),
+    [categories],
+  );
 
   const refetch = async (initial = false) => {
     if (initial) setLoading(true);
     else setRefreshing(true);
     try {
-      const rows = await fnbApi.fetchAllFnbItems();
+      const [rows, cats] = await Promise.all([
+        fnbApi.fetchAllFnbItems(),
+        fnbApi.fetchFnbCategories(),
+      ]);
       setItems(rows);
+      setCategories(cats);
     } catch (err) {
       console.warn("[Supabase] fnb_items fetch failed:", (err as Error)?.message);
       toast.error("Could not load menu items");
@@ -91,23 +107,82 @@ export function FnbSettingsTab() {
     void refetch(true);
   }, []);
 
-  const categories = useMemo(
-    () => Array.from(new Set(items.map((i) => i.category || "General"))).sort(),
-    [items],
-  );
-
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return items.filter((i) => {
       if (!showInactive && !i.active) return false;
-      if (categoryFilter !== "all" && i.category !== categoryFilter) return false;
+      if (categoryFilter !== "all" && i.category_id !== categoryFilter) return false;
       if (q && !i.name.toLowerCase().includes(q)) return false;
       return true;
     });
   }, [items, search, categoryFilter, showInactive]);
 
+  const addCategory = async () => {
+    const name = newCategory.trim();
+    if (!name) return;
+    setNewCategory("");
+    try {
+      await fnbApi.createFnbCategory(name, categories.length);
+      toast.success(`Category "${name}" added`);
+      await refetch();
+    } catch (err) {
+      console.warn("[Supabase] Category insert failed:", (err as Error)?.message);
+      toast.error("Could not add category");
+    }
+  };
+
+  const saveCategoryName = async (id: string) => {
+    const name = catName.trim();
+    setEditingCatId(null);
+    if (!name) return;
+    setCategories((prev) => prev.map((c) => (c.id === id ? { ...c, name } : c)));
+    try {
+      await fnbApi.updateFnbCategory(id, name);
+      await refetch();
+    } catch (err) {
+      console.warn("[Supabase] Category rename failed:", (err as Error)?.message);
+      toast.error("Could not rename category");
+    }
+  };
+
+  const confirmDeleteCategory = async () => {
+    const cat = deleteCatTarget;
+    setDeleteCatTarget(null);
+    if (!cat) return;
+    const inside = items.filter((i) => i.category_id === cat.id);
+    try {
+      for (const item of inside) {
+        await fnbApi.deleteFnbItem(item.id);
+      }
+      await fnbApi.deleteFnbCategory(cat.id);
+      toast.success(`Category "${cat.name}" deleted`);
+      await refetch();
+      await loadFnbMenu();
+    } catch (err) {
+      console.warn("[Supabase] Category delete failed:", (err as Error)?.message);
+      toast.error("Could not delete category");
+    }
+  };
+
+  const reorderCategory = async (fromId: string, toId: string) => {
+    if (fromId === toId) return;
+    const list = [...sortedCategories];
+    const from = list.findIndex((c) => c.id === fromId);
+    const to = list.findIndex((c) => c.id === toId);
+    if (from < 0 || to < 0) return;
+    const [moved] = list.splice(from, 1);
+    list.splice(to, 0, moved);
+    const reordered = list.map((c, i) => ({ ...c, sort_order: i }));
+    setCategories(reordered);
+    try {
+      await Promise.all(reordered.map((c) => fnbApi.updateFnbCategory(c.id, c.name)));
+    } catch (err) {
+      console.warn("[Supabase] Category reorder failed:", (err as Error)?.message);
+    }
+  };
+
   const openNew = () => {
-    const draft = blankDraft(categories[0] ?? "General");
+    const draft = blankDraft(sortedCategories[0]?.id ?? "");
     setEditing(draft);
     discard.markSnapshot(draft);
     setError(null);
@@ -118,7 +193,7 @@ export function FnbSettingsTab() {
       id: item.id,
       name: item.name,
       price: String(item.price),
-      category: item.category || "General",
+      categoryId: item.category_id,
       stock: String(item.stock ?? 0),
     };
     setEditing(draft);
@@ -144,17 +219,18 @@ export function FnbSettingsTab() {
     const name = editing.name.trim();
     const price = Number(editing.price);
     const stock = Number(editing.stock);
-    const category = editing.category.trim() || "General";
+    const categoryId = editing.categoryId;
     if (!name) return setError("Item name is required");
     if (!Number.isFinite(price) || price < 0) return setError("Enter a valid price");
     if (!Number.isFinite(stock) || stock < 0) return setError("Enter a valid stock quantity");
+    if (!categoryId) return setError("Add a category first, then pick it here");
 
     try {
       if (editing.id) {
-        await fnbApi.updateFnbItem(editing.id, { name, price, category, stock });
+        await fnbApi.updateFnbItem(editing.id, { name, price, categoryId, stock });
         toast.success(`"${name}" updated`);
       } else {
-        await fnbApi.createFnbItem({ name, price, category, stock });
+        await fnbApi.createFnbItem({ name, price, categoryId, stock });
         toast.success(`"${name}" added to the menu`);
       }
       setEditing(null);
@@ -225,10 +301,100 @@ export function FnbSettingsTab() {
             <RefreshingBadge show={refreshing} />
           </div>
         </div>
-        <Button size="sm" onClick={openNew}>
+        <Button size="sm" onClick={openNew} disabled={sortedCategories.length === 0}>
           <Plus className="mr-1.5 h-4 w-4" />
           Add Item
         </Button>
+      </div>
+
+      <div className="rounded-xl border border-border bg-card p-4">
+        <div className="mb-3 text-sm font-medium">Categories</div>
+        {sortedCategories.length === 0 && !loading && (
+          <p className="mb-3 text-xs text-muted-foreground">
+            Add a category first, then items go inside it.
+          </p>
+        )}
+        <div className="space-y-2">
+          {sortedCategories.map((c) => (
+            <div
+              key={c.id}
+              draggable
+              onDragStart={() => setDragCatId(c.id)}
+              onDragOver={(e) => {
+                if (!dragCatId) return;
+                e.preventDefault();
+                setOverCatId(c.id);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (dragCatId) void reorderCategory(dragCatId, c.id);
+                setDragCatId(null);
+                setOverCatId(null);
+              }}
+              onDragEnd={() => {
+                setDragCatId(null);
+                setOverCatId(null);
+              }}
+              className={cn(
+                "flex items-center gap-3 rounded-lg border border-border px-3 py-2",
+                dragCatId === c.id && "opacity-50",
+                overCatId === c.id && dragCatId !== c.id && "border-primary ring-2 ring-primary/20",
+              )}
+            >
+              <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-muted-foreground active:cursor-grabbing" />
+              {editingCatId === c.id ? (
+                <Input
+                  autoFocus
+                  value={catName}
+                  onChange={(e) => setCatName(e.target.value)}
+                  onBlur={() => saveCategoryName(c.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") saveCategoryName(c.id);
+                    if (e.key === "Escape") setEditingCatId(null);
+                  }}
+                  className="h-8 max-w-56"
+                />
+              ) : (
+                <button
+                  type="button"
+                  className="flex-1 truncate text-left text-sm font-medium"
+                  onClick={() => {
+                    setEditingCatId(c.id);
+                    setCatName(c.name);
+                  }}
+                >
+                  {c.name}
+                </button>
+              )}
+              <Badge variant="secondary" className="rounded-full px-2 py-0 text-[10px]">
+                {items.filter((i) => i.category_id === c.id).length}
+              </Badge>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                aria-label={`Delete ${c.name}`}
+                onClick={() => setDeleteCatTarget(c)}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          ))}
+        </div>
+        <div className="mt-3 flex items-center gap-2">
+          <Input
+            value={newCategory}
+            onChange={(e) => setNewCategory(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && addCategory()}
+            placeholder="New category name"
+            className="h-9 max-w-64"
+          />
+          <Button type="button" size="sm" onClick={addCategory}>
+            <Plus className="mr-1 h-3.5 w-3.5" />
+            Add
+          </Button>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
@@ -244,9 +410,9 @@ export function FnbSettingsTab() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All categories</SelectItem>
-            {categories.map((c) => (
-              <SelectItem key={c} value={c}>
-                {c}
+            {sortedCategories.map((c) => (
+              <SelectItem key={c.id} value={c.id}>
+                {c.name}
               </SelectItem>
             ))}
           </SelectContent>
@@ -422,31 +588,21 @@ export function FnbSettingsTab() {
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="fnb-category">Category</Label>
-                  <Input
-                    id="fnb-category"
-                    value={editing.category}
-                    onChange={(e) => setEditing({ ...editing, category: e.target.value })}
-                    placeholder="e.g. Beverages"
-                  />
-                  {categories.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {categories.map((c) => (
-                        <button
-                          key={c}
-                          type="button"
-                          onClick={() => setEditing({ ...editing, category: c })}
-                          className={cn(
-                            "rounded-full px-2.5 py-1 text-xs font-medium transition-colors",
-                            editing.category === c
-                              ? "bg-foreground text-background"
-                              : "bg-muted text-muted-foreground hover:text-foreground",
-                          )}
-                        >
-                          {c}
-                        </button>
+                  <Select
+                    value={editing.categoryId}
+                    onValueChange={(v) => setEditing({ ...editing, categoryId: v })}
+                  >
+                    <SelectTrigger id="fnb-category">
+                      <SelectValue placeholder="Choose a category" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {sortedCategories.map((c) => (
+                        <SelectItem key={c.id} value={c.id}>
+                          {c.name}
+                        </SelectItem>
                       ))}
-                    </div>
-                  )}
+                    </SelectContent>
+                  </Select>
                 </div>
                 {error && <p className="text-xs text-destructive">{error}</p>}
               </div>
@@ -489,6 +645,23 @@ export function FnbSettingsTab() {
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={confirmDelete}>Remove</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={!!deleteCatTarget} onOpenChange={(o) => !o && setDeleteCatTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete "{deleteCatTarget?.name}"?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {items.filter((i) => i.category_id === deleteCatTarget?.id).length > 0
+                ? "Every item in this category will be removed too (archived instead of deleted if it has past orders)."
+                : "This category has no items in it."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmDeleteCategory}>Delete</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
