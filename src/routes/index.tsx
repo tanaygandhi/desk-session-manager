@@ -7272,10 +7272,10 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
   };
 
   const handleGoogle = async () => {
-    if (mode === "signup" && !termsAccepted) {
-      toast.error("Please accept the Terms & Conditions to continue");
-      return;
-    }
+    // No separate Terms checkbox gate here -- Google's own sign-up/consent
+    // screen already has the account holder accept Google's terms, and the
+    // checkbox below is part of the email/password form beneath this
+    // button, not something a Google sign-up flow ever shows.
     try {
       await signInWithGoogle();
       // Redirect flow; auth listener completes sign-in on return.
@@ -7626,6 +7626,15 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
                 <GoogleGlyph />
                 <span>{mode === "signin" ? "Sign in with Google" : "Sign up with Google"}</span>
               </button>
+              {mode === "signup" && (
+                <p className="mt-2 text-center text-[11px] text-muted-foreground">
+                  By continuing, you agree to our{" "}
+                  <a href="/terms" target="_blank" rel="noreferrer" className="hover:underline">
+                    Terms
+                  </a>{" "}
+                  and Privacy Policy
+                </p>
+              )}
 
               <div className="my-5 flex items-center gap-3">
                 <div className="h-px flex-1 bg-border" />
