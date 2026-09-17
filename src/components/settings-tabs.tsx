@@ -590,9 +590,9 @@ export function RateCardsTab({
                       id="rc-price"
                       type="number"
                       min={0}
-                      value={editing.pricePerUnit}
+                      value={editing.pricePerUnit || ""}
                       onChange={(e) =>
-                        setEditing({ ...editing, pricePerUnit: Number(e.target.value) })
+                        setEditing({ ...editing, pricePerUnit: Number(e.target.value) || 0 })
                       }
                     />
                   </div>
@@ -724,19 +724,19 @@ export function RateCardsTab({
                               <div className="space-y-1.5">
                                 <FieldLabel
                                   htmlFor="rc-extra-player-price"
-                                  tip={`Fallback used per extra guest for any day/guest-count cell left blank below, at the same "${editing.unit}" cadence.`}
+                                  tip="Used for any day/guest count you don't set in the grid below."
                                 >
-                                  Fallback extra guest price ({currency})
+                                  Default extra guest price ({currency})
                                 </FieldLabel>
                                 <Input
                                   id="rc-extra-player-price"
                                   type="number"
                                   min={0}
-                                  value={editing.extraPlayerPrice ?? 0}
+                                  value={editing.extraPlayerPrice || ""}
                                   onChange={(e) =>
                                     setEditing({
                                       ...editing,
-                                      extraPlayerPrice: Number(e.target.value),
+                                      extraPlayerPrice: Number(e.target.value) || 0,
                                     })
                                   }
                                 />
@@ -745,11 +745,7 @@ export function RateCardsTab({
                           )}
 
                           <div className="space-y-2">
-                            <FieldLabel
-                              tip={
-                                "Override the price for a specific day and guest count. Leave a cell blank to fall back to the price and fallback guest pricing above -- never free."
-                              }
-                            >
+                            <FieldLabel tip="Set a specific price for a day and guest count. Leave a cell blank to use the price and default extra guest price above instead — a blank cell is never free.">
                               Day-of-week pricing
                             </FieldLabel>
                             <div className="flex flex-wrap gap-2">
@@ -809,8 +805,7 @@ export function RateCardsTab({
                               </Table>
                             </div>
                             <p className="text-xs text-muted-foreground">
-                              Blank cells use the price and fallback guest pricing above -- never
-                              free.
+                              Blank = use the defaults above, never free.
                             </p>
                           </div>
                         </TabsContent>
