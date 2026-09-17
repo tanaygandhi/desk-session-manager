@@ -227,6 +227,7 @@ import {
   fetchSessionServices,
 } from "@/features/services/api";
 import { ServicePicker, SelectedServices } from "@/features/services/service-picker";
+import { ServicesTab } from "@/features/services/services-settings-tab";
 import { recordAddonSale } from "@/features/services/api";
 import {
   fetchSessionHistory,
@@ -5027,6 +5028,11 @@ function SettingsPage({
   // History sub-tab), so it's hidden here even though it stays a real
   // ModuleKey underneath for persisted configs.
   const visibleModules = modules.filter((m) => m.key !== "sessions");
+  // Owned here rather than lifted to Dashboard -- nothing outside Settings
+  // needs this particular copy (the live checkout flow already fetches its
+  // own service/category state where it's used).
+  const [serviceCategories, setServiceCategories] = useState<ServiceCategory[]>([]);
+  const [services, setServices] = useState<Service[]>([]);
 
   return (
     <div>
@@ -5045,6 +5051,7 @@ function SettingsPage({
         <TabsList className="mb-6 flex-wrap">
           <TabsTrigger value="modules">Modules</TabsTrigger>
           <TabsTrigger value="rates">Rate Cards</TabsTrigger>
+          <TabsTrigger value="services">Services</TabsTrigger>
           <TabsTrigger value="stations">Stations</TabsTrigger>
           <TabsTrigger value="fnb">Menu Items</TabsTrigger>
           <TabsTrigger value="staff">Staff</TabsTrigger>
@@ -5190,6 +5197,14 @@ function SettingsPage({
             setRateCards={setRateCards}
             currency={cafeProfile.currency}
             tenantGraceMinutes={cafeProfile.gracePeriodMinutes}
+          />
+        </TabsContent>
+        <TabsContent value="services" className="mt-0">
+          <ServicesTab
+            categories={serviceCategories}
+            setCategories={setServiceCategories}
+            services={services}
+            setServices={setServices}
           />
         </TabsContent>
         <TabsContent value="stations" className="mt-0">

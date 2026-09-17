@@ -12,8 +12,6 @@ import { cn } from "@/lib/utils";
 import * as api from "@/features/settings/api";
 import type { Service, ServiceCategory } from "./types";
 
-
-
 interface Draft {
   id?: string;
   name: string;
@@ -65,10 +63,7 @@ export function ServicesTab({
     if (initial) setLoading(true);
     else setRefreshing(true);
     try {
-      const [cats, svcs] = await Promise.all([
-        api.fetchServiceCategories(),
-        api.fetchServices(),
-      ]);
+      const [cats, svcs] = await Promise.all([api.fetchServiceCategories(), api.fetchServices()]);
       setCategories(() => cats);
       setServices(() => svcs);
     } catch (err) {
@@ -192,9 +187,7 @@ export function ServicesTab({
       price,
       description: draft.description.trim() || undefined,
       taxRate: draft.taxRate.trim() ? Number(draft.taxRate) : undefined,
-      estimatedMinutes: draft.estimatedMinutes.trim()
-        ? Number(draft.estimatedMinutes)
-        : undefined,
+      estimatedMinutes: draft.estimatedMinutes.trim() ? Number(draft.estimatedMinutes) : undefined,
       applicableDeviceTypes: draft.applicableDeviceTypes.length
         ? draft.applicableDeviceTypes
         : undefined,
@@ -259,301 +252,306 @@ export function ServicesTab({
     });
   };
 
-
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-lg font-semibold tracking-tight">Service Menu</h2>
+        <h2 className="text-lg font-semibold tracking-tight">Services</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           Manage categories and the services billed on service-based stations.
         </p>
-        <div className="mt-1"><RefreshingBadge show={refreshing} /></div>
+        <div className="mt-1">
+          <RefreshingBadge show={refreshing} />
+        </div>
       </div>
 
       {loading && <CardGridSkeleton count={3} />}
       {!loading && (
-      <>
-
-      {/* Categories */}
-      <div className="rounded-xl border border-border bg-card p-4">
-        <div className="mb-3 text-sm font-medium">Categories</div>
-        <div className="space-y-2">
-          {sortedCats.map((c) => (
-            <div
-              key={c.id}
-              draggable
-              onDragStart={() => setDragId(c.id)}
-              onDragOver={(e) => {
-                if (!dragId) return;
-                e.preventDefault();
-                setOverId(c.id);
-              }}
-              onDrop={(e) => {
-                e.preventDefault();
-                if (dragId) reorderCategory(dragId, c.id);
-                setDragId(null);
-                setOverId(null);
-              }}
-              onDragEnd={() => {
-                setDragId(null);
-                setOverId(null);
-              }}
-              className={cn(
-                "flex items-center gap-3 rounded-lg border border-border px-3 py-2",
-                dragId === c.id && "opacity-50",
-                overId === c.id && dragId !== c.id && "border-primary ring-2 ring-primary/20",
-              )}
-            >
-              <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-muted-foreground active:cursor-grabbing" />
-              {editingCat === c.id ? (
-                <Input
-                  autoFocus
-                  value={catName}
-                  onChange={(e) => setCatName(e.target.value)}
-                  onBlur={() => saveCategoryName(c.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") saveCategoryName(c.id);
-                    if (e.key === "Escape") setEditingCat(null);
-                  }}
-                  className="h-8 max-w-56"
-                />
-              ) : (
-                <button
-                  type="button"
-                  className="flex-1 truncate text-left text-sm font-medium"
-                  onClick={() => {
-                    setEditingCat(c.id);
-                    setCatName(c.name);
-                  }}
-                >
-                  {c.name}
-                </button>
-              )}
-              <Badge variant="secondary" className="rounded-full px-2 py-0 text-[10px]">
-                {services.filter((s) => s.categoryId === c.id).length}
-              </Badge>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                aria-label={`Delete ${c.name}`}
-                onClick={() => deleteCategory(c)}
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </Button>
-            </div>
-          ))}
-        </div>
-        <div className="mt-3 flex items-center gap-2">
-          <Input
-            value={newCategory}
-            onChange={(e) => setNewCategory(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && addCategory()}
-            placeholder="New category name"
-            className="h-9 max-w-64"
-          />
-          <Button type="button" size="sm" onClick={addCategory}>
-            <Plus className="mr-1 h-3.5 w-3.5" />
-            Add
-          </Button>
-        </div>
-      </div>
-
-      {/* Services grouped by category */}
-      {sortedCats.map((c) => {
-        const rows = services
-          .filter((s) => s.categoryId === c.id)
-          .sort((a, b) => a.sortOrder - b.sortOrder);
-        return (
-          <div key={c.id} className="rounded-xl border border-border bg-card p-4">
-            <div className="mb-3 flex items-center justify-between gap-2">
-              <div className="text-sm font-semibold">{c.name}</div>
-              <Button type="button" size="sm" variant="outline" onClick={() => openAdd(c.id)}>
-                <Plus className="mr-1 h-3.5 w-3.5" />
-                Add Service
-              </Button>
-            </div>
-
+        <>
+          {/* Categories */}
+          <div className="rounded-xl border border-border bg-card p-4">
+            <div className="mb-3 text-sm font-medium">Categories</div>
             <div className="space-y-2">
-              {rows.length === 0 && (
-                <div className="rounded-lg border border-dashed border-border py-5 text-center text-sm text-muted-foreground">
-                  No services in this category
-                </div>
-              )}
-              {rows.map((s) => (
+              {sortedCats.map((c) => (
                 <div
-                  key={s.id}
-                  className="flex flex-wrap items-center gap-3 rounded-lg border border-border px-3 py-2"
+                  key={c.id}
+                  draggable
+                  onDragStart={() => setDragId(c.id)}
+                  onDragOver={(e) => {
+                    if (!dragId) return;
+                    e.preventDefault();
+                    setOverId(c.id);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (dragId) reorderCategory(dragId, c.id);
+                    setDragId(null);
+                    setOverId(null);
+                  }}
+                  onDragEnd={() => {
+                    setDragId(null);
+                    setOverId(null);
+                  }}
+                  className={cn(
+                    "flex items-center gap-3 rounded-lg border border-border px-3 py-2",
+                    dragId === c.id && "opacity-50",
+                    overId === c.id && dragId !== c.id && "border-primary ring-2 ring-primary/20",
+                  )}
                 >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={cn(
-                          "truncate text-sm font-medium",
-                          !s.active && "text-muted-foreground line-through",
-                        )}
-                      >
-                        {s.name}
-                      </span>
-                      {!s.active && (
-                        <Badge variant="secondary" className="rounded-full px-2 py-0 text-[10px]">
-                          Inactive
-                        </Badge>
-                      )}
-                    </div>
-                    <div className="truncate text-xs text-muted-foreground">
-                      ₹{s.price}
-                      {s.estimatedMinutes ? ` · ${s.estimatedMinutes} min` : ""}
-                      {s.taxRate != null ? ` · ${s.taxRate}% tax` : ""}
-                      {s.description ? ` · ${s.description}` : ""}
-                    </div>
-                  </div>
-                  <Switch
-                    checked={s.active}
-                    onCheckedChange={(v) => toggleActive(s.id, v)}
-                    aria-label={`Toggle ${s.name}`}
-                  />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8"
-                    aria-label={`Edit ${s.name}`}
-                    onClick={() => openEdit(s)}
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                  </Button>
+                  <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-muted-foreground active:cursor-grabbing" />
+                  {editingCat === c.id ? (
+                    <Input
+                      autoFocus
+                      value={catName}
+                      onChange={(e) => setCatName(e.target.value)}
+                      onBlur={() => saveCategoryName(c.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") saveCategoryName(c.id);
+                        if (e.key === "Escape") setEditingCat(null);
+                      }}
+                      className="h-8 max-w-56"
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      className="flex-1 truncate text-left text-sm font-medium"
+                      onClick={() => {
+                        setEditingCat(c.id);
+                        setCatName(c.name);
+                      }}
+                    >
+                      {c.name}
+                    </button>
+                  )}
+                  <Badge variant="secondary" className="rounded-full px-2 py-0 text-[10px]">
+                    {services.filter((s) => s.categoryId === c.id).length}
+                  </Badge>
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon"
                     className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                    aria-label={`Delete ${s.name}`}
-                    onClick={() => softDelete(s)}
+                    aria-label={`Delete ${c.name}`}
+                    onClick={() => deleteCategory(c)}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </Button>
                 </div>
               ))}
             </div>
-
-            {formFor === c.id && (
-              <div className="mt-3 space-y-3 rounded-lg border border-border bg-muted/30 p-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium">
-                    {draft.id ? "Edit service" : "New service"}
-                  </span>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8"
-                    aria-label="Close service form"
-                    onClick={() => setFormFor(null)}
-                  >
-                    <X className="h-4 w-4" />
-                  </Button>
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label>
-                      Name <span className="text-destructive">*</span>
-                    </Label>
-                    <Input
-                      value={draft.name}
-                      onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
-                      placeholder="e.g. Haircut"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label>
-                      Price (₹) <span className="text-destructive">*</span>
-                    </Label>
-                    <Input
-                      type="number"
-                      min={0}
-                      inputMode="numeric"
-                      value={draft.price}
-                      onChange={(e) => setDraft((d) => ({ ...d, price: e.target.value }))}
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label>Tax rate % (optional)</Label>
-                    <Input
-                      type="number"
-                      min={0}
-                      inputMode="numeric"
-                      value={draft.taxRate}
-                      onChange={(e) => setDraft((d) => ({ ...d, taxRate: e.target.value }))}
-                      placeholder="Tenant default"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label>Estimated minutes (optional)</Label>
-                    <Input
-                      type="number"
-                      min={0}
-                      inputMode="numeric"
-                      value={draft.estimatedMinutes}
-                      onChange={(e) =>
-                        setDraft((d) => ({ ...d, estimatedMinutes: e.target.value }))
-                      }
-                    />
-                  </div>
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Description (optional)</Label>
-                  <Textarea
-                    rows={2}
-                    value={draft.description}
-                    onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Applicable device types (blank = all)</Label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {deviceTypeNames.map((t) => {
-                      const on = draft.applicableDeviceTypes.includes(t);
-                      return (
-                        <button
-                          key={t}
-                          type="button"
-                          onClick={() =>
-                            setDraft((d) => ({
-                              ...d,
-                              applicableDeviceTypes: on
-                                ? d.applicableDeviceTypes.filter((x) => x !== t)
-                                : [...d.applicableDeviceTypes, t],
-                            }))
-                          }
-                          className={cn(
-                            "min-h-8 rounded-full px-3 py-1.5 text-xs font-medium transition-colors",
-                            on
-                              ? "bg-foreground text-background"
-                              : "bg-muted text-muted-foreground hover:text-foreground",
-                          )}
-                        >
-                          {t}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-                <div className="flex justify-end gap-2">
-                  <Button type="button" variant="ghost" onClick={() => setFormFor(null)}>
-                    Cancel
-                  </Button>
-                  <Button type="button" onClick={() => saveDraft(c.id)}>
-                    {draft.id ? "Save changes" : "Add service"}
-                  </Button>
-                </div>
-              </div>
-            )}
+            <div className="mt-3 flex items-center gap-2">
+              <Input
+                value={newCategory}
+                onChange={(e) => setNewCategory(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && addCategory()}
+                placeholder="New category name"
+                className="h-9 max-w-64"
+              />
+              <Button type="button" size="sm" onClick={addCategory}>
+                <Plus className="mr-1 h-3.5 w-3.5" />
+                Add
+              </Button>
+            </div>
           </div>
-        );
-      })}
-      </>
+
+          {/* Services grouped by category */}
+          {sortedCats.map((c) => {
+            const rows = services
+              .filter((s) => s.categoryId === c.id)
+              .sort((a, b) => a.sortOrder - b.sortOrder);
+            return (
+              <div key={c.id} className="rounded-xl border border-border bg-card p-4">
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <div className="text-sm font-semibold">{c.name}</div>
+                  <Button type="button" size="sm" variant="outline" onClick={() => openAdd(c.id)}>
+                    <Plus className="mr-1 h-3.5 w-3.5" />
+                    Add Service
+                  </Button>
+                </div>
+
+                <div className="space-y-2">
+                  {rows.length === 0 && (
+                    <div className="rounded-lg border border-dashed border-border py-5 text-center text-sm text-muted-foreground">
+                      No services in this category
+                    </div>
+                  )}
+                  {rows.map((s) => (
+                    <div
+                      key={s.id}
+                      className="flex flex-wrap items-center gap-3 rounded-lg border border-border px-3 py-2"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={cn(
+                              "truncate text-sm font-medium",
+                              !s.active && "text-muted-foreground line-through",
+                            )}
+                          >
+                            {s.name}
+                          </span>
+                          {!s.active && (
+                            <Badge
+                              variant="secondary"
+                              className="rounded-full px-2 py-0 text-[10px]"
+                            >
+                              Inactive
+                            </Badge>
+                          )}
+                        </div>
+                        <div className="truncate text-xs text-muted-foreground">
+                          ₹{s.price}
+                          {s.estimatedMinutes ? ` · ${s.estimatedMinutes} min` : ""}
+                          {s.taxRate != null ? ` · ${s.taxRate}% tax` : ""}
+                          {s.description ? ` · ${s.description}` : ""}
+                        </div>
+                      </div>
+                      <Switch
+                        checked={s.active}
+                        onCheckedChange={(v) => toggleActive(s.id, v)}
+                        aria-label={`Toggle ${s.name}`}
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8"
+                        aria-label={`Edit ${s.name}`}
+                        onClick={() => openEdit(s)}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                        aria-label={`Delete ${s.name}`}
+                        onClick={() => softDelete(s)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+
+                {formFor === c.id && (
+                  <div className="mt-3 space-y-3 rounded-lg border border-border bg-muted/30 p-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-medium">
+                        {draft.id ? "Edit service" : "New service"}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8"
+                        aria-label="Close service form"
+                        onClick={() => setFormFor(null)}
+                      >
+                        <X className="h-4 w-4" />
+                      </Button>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="space-y-1.5">
+                        <Label>
+                          Name <span className="text-destructive">*</span>
+                        </Label>
+                        <Input
+                          value={draft.name}
+                          onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
+                          placeholder="e.g. Haircut"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label>
+                          Price (₹) <span className="text-destructive">*</span>
+                        </Label>
+                        <Input
+                          type="number"
+                          min={0}
+                          inputMode="numeric"
+                          value={draft.price}
+                          onChange={(e) => setDraft((d) => ({ ...d, price: e.target.value }))}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label>Tax rate % (optional)</Label>
+                        <Input
+                          type="number"
+                          min={0}
+                          inputMode="numeric"
+                          value={draft.taxRate}
+                          onChange={(e) => setDraft((d) => ({ ...d, taxRate: e.target.value }))}
+                          placeholder="Tenant default"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label>Estimated minutes (optional)</Label>
+                        <Input
+                          type="number"
+                          min={0}
+                          inputMode="numeric"
+                          value={draft.estimatedMinutes}
+                          onChange={(e) =>
+                            setDraft((d) => ({ ...d, estimatedMinutes: e.target.value }))
+                          }
+                        />
+                      </div>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label>Description (optional)</Label>
+                      <Textarea
+                        rows={2}
+                        value={draft.description}
+                        onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
+                      />
+                    </div>
+                    {deviceTypeNames.length > 1 && (
+                      <div className="space-y-1.5">
+                        <Label>Applicable device types (blank = all)</Label>
+                        <div className="flex flex-wrap gap-1.5">
+                          {deviceTypeNames.map((t) => {
+                            const on = draft.applicableDeviceTypes.includes(t);
+                            return (
+                              <button
+                                key={t}
+                                type="button"
+                                onClick={() =>
+                                  setDraft((d) => ({
+                                    ...d,
+                                    applicableDeviceTypes: on
+                                      ? d.applicableDeviceTypes.filter((x) => x !== t)
+                                      : [...d.applicableDeviceTypes, t],
+                                  }))
+                                }
+                                className={cn(
+                                  "min-h-8 rounded-full px-3 py-1.5 text-xs font-medium transition-colors",
+                                  on
+                                    ? "bg-foreground text-background"
+                                    : "bg-muted text-muted-foreground hover:text-foreground",
+                                )}
+                              >
+                                {t}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                    <div className="flex justify-end gap-2">
+                      <Button type="button" variant="ghost" onClick={() => setFormFor(null)}>
+                        Cancel
+                      </Button>
+                      <Button type="button" onClick={() => saveDraft(c.id)}>
+                        {draft.id ? "Save changes" : "Add service"}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </>
       )}
     </div>
   );
