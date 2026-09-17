@@ -9,14 +9,6 @@ export async function searchCustomerByPhone(phoneIdx: string) {
   return data;
 }
 
-export async function searchCustomerByName(nameIdx: string) {
-  const { data, error } = await supabase.rpc("lookup_customer_by_name", {
-    p_name_idx: nameIdx,
-  });
-  if (error) throw error;
-  return data;
-}
-
 export async function searchCustomers(query: string, limit = 10) {
   const { data, error } = await supabase.rpc("search_customers", {
     p_query: query,

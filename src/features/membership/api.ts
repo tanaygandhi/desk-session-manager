@@ -89,14 +89,3 @@ export async function redeemPoints(customerId: string, points: number) {
   if (error) throw error;
   return data;
 }
-
-export async function getPointsHistory(customerId: string, limit = 50) {
-  const { data, error } = await supabase
-    .from("points_ledger")
-    .select("*")
-    .eq("customer_id", customerId)
-    .order("created_at", { ascending: false })
-    .limit(limit);
-  if (error) throw error;
-  return data;
-}

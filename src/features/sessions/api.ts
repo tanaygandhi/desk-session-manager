@@ -1,16 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import { getCurrentUserContext } from "@/lib/tenant-context";
 
-export async function listActiveSessions() {
-  const { data, error } = await supabase
-    .from("sessions")
-    .select("*, station:stations(id, name, device_type:device_types(name))")
-    .eq("status", "active")
-    .order("started_at", { ascending: false });
-  if (error) throw error;
-  return data ?? [];
-}
-
 export async function startSession(params: {
   station_id: string;
   billing_mode: "time" | "service" | "custom";
@@ -69,17 +59,6 @@ export async function getTodayRevenue(): Promise<number> {
     (sum, row: any) => sum + Number(row.total_charged ?? 0),
     0,
   );
-}
-
-export async function listCompletedSessions(limit = 100) {
-  const { data, error } = await supabase
-    .from("sessions")
-    .select("*, station:stations(id, name, device_type:device_types(name))")
-    .eq("status", "completed")
-    .order("ended_at", { ascending: false })
-    .limit(limit);
-  if (error) throw error;
-  return data ?? [];
 }
 
 export interface DbSessionHistoryRow {

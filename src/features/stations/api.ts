@@ -72,35 +72,12 @@ export async function fetchDeviceTypes(): Promise<DbDeviceType[]> {
   return (data ?? []) as unknown as DbDeviceType[];
 }
 
-export async function fetchActiveServices() {
-  const { data, error } = await supabase
-    .from("services")
-    .select("id, name, price, estimated_minutes, category_id, service_categories(name)")
-    .eq("active", true)
-    .order("sort_order");
-  if (error) throw error;
-  return data ?? [];
-}
-
 export async function setStationStatus(
   stationId: string,
   status: "available" | "occupied" | "maintenance",
 ) {
   const { error } = await supabase.from("stations").update({ status }).eq("id", stationId);
   if (error) throw error;
-}
-
-export async function fetchSessionDetails(stationId: string) {
-  const { data, error } = await supabase
-    .from("sessions")
-    .select(
-      "*, station:stations(name, billing_mode), session_services(id, service_name, unit_price, quantity, line_total)",
-    )
-    .eq("station_id", stationId)
-    .in("status", ["active", "paused"])
-    .maybeSingle();
-  if (error) throw error;
-  return data;
 }
 
 export async function addSessionService(
@@ -114,14 +91,6 @@ export async function addSessionService(
     p_quantity: quantity,
   });
   if (error) throw error;
-}
-
-export async function getSessionServiceTotal(sessionId: string): Promise<number> {
-  const { data, error } = await supabase.rpc("get_session_service_total", {
-    p_session_id: sessionId,
-  });
-  if (error) throw error;
-  return Number(data ?? 0);
 }
 
 /**

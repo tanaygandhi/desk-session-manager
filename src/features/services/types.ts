@@ -33,31 +33,9 @@ export interface SessionService {
   addedAt: string;
 }
 
-export const MOCK_SERVICE_CATEGORIES: ServiceCategory[] = [
-  { id: "cat-hair", name: "Hair", sortOrder: 0 },
-  { id: "cat-beard", name: "Beard", sortOrder: 1 },
-  { id: "cat-spa", name: "Spa", sortOrder: 2 },
-];
-
-export const MOCK_SERVICES: Service[] = [
-  { id: "svc-1", categoryId: "cat-hair", name: "Haircut", price: 300, estimatedMinutes: 30, active: true, sortOrder: 0 },
-  { id: "svc-2", categoryId: "cat-hair", name: "Hair Color", price: 800, estimatedMinutes: 60, active: true, sortOrder: 1 },
-  { id: "svc-3", categoryId: "cat-hair", name: "Hair Wash", price: 100, estimatedMinutes: 10, active: true, sortOrder: 2 },
-  { id: "svc-4", categoryId: "cat-beard", name: "Beard Trim", price: 150, estimatedMinutes: 15, active: true, sortOrder: 0 },
-  { id: "svc-5", categoryId: "cat-beard", name: "Clean Shave", price: 200, estimatedMinutes: 20, active: true, sortOrder: 1 },
-  { id: "svc-6", categoryId: "cat-spa", name: "Face Massage", price: 250, estimatedMinutes: 20, active: true, sortOrder: 0 },
-  { id: "svc-7", categoryId: "cat-spa", name: "Head Massage", price: 200, estimatedMinutes: 15, active: true, sortOrder: 1 },
-  { id: "svc-8", categoryId: "cat-spa", name: "Full Facial", price: 500, estimatedMinutes: 45, active: true, sortOrder: 2 },
-];
-
 /** Sum of all line totals on a service-based session. */
 export function servicesTotal(services?: SessionService[]): number {
   return (services ?? []).reduce((sum, s) => sum + s.lineTotal, 0);
-}
-
-/** Number of service units (respecting quantity) on a session. */
-export function servicesCount(services?: SessionService[]): number {
-  return (services ?? []).reduce((sum, s) => sum + s.quantity, 0);
 }
 
 /** Adds a service to a session list, incrementing quantity when present. */

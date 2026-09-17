@@ -33,7 +33,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { cn } from "@/lib/utils";
+import { cn, formatClockTime } from "@/lib/utils";
 import { toast } from "sonner";
 import {
   cancelBooking,
@@ -136,19 +136,11 @@ const STATUS_LABEL: Record<BookingStatus, string> = {
   no_show: "No show",
 };
 
-function fmtClock(ts: number): string {
-  return new Date(ts).toLocaleTimeString("en-IN", {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  });
-}
-
 function fmtHHMM(hhmm: string): string {
   const [h, m] = hhmm.split(":").map(Number);
   const d = new Date();
   d.setHours(h || 0, m || 0, 0, 0);
-  return d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true });
+  return formatClockTime(d.getTime());
 }
 
 function addMinutes(hhmm: string, mins: number): string {
@@ -548,7 +540,7 @@ function ShiftTab({
               Shift summary
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
-              {fmtClock(summary.startedAt)} – {fmtClock(summary.endedAt)} ·{" "}
+              {formatClockTime(summary.startedAt)} – {formatClockTime(summary.endedAt)} ·{" "}
               {fmtMins(Math.max(0, Math.round((summary.endedAt - summary.startedAt) / 60000)))}
             </p>
             <div className="mt-3 grid grid-cols-2 gap-2">
@@ -623,7 +615,7 @@ function ShiftTab({
           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
           <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
         </span>
-        <p className="text-sm font-medium">Shift started at {fmtClock(shift.startedAt)}</p>
+        <p className="text-sm font-medium">Shift started at {formatClockTime(shift.startedAt)}</p>
       </div>
       <p className="-mt-2 text-xs text-muted-foreground">On duty: {shift.staffName}</p>
 

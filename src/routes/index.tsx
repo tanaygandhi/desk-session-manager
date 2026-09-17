@@ -140,7 +140,7 @@ import {
 } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
-import { cn, isPasswordStrong } from "@/lib/utils";
+import { cn, isPasswordStrong, formatClockTime } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { motion, AnimatePresence } from "framer-motion";
 import { ShiftSidebar, newShift, type ShiftState, type Booking } from "@/components/shift-sidebar";
@@ -1048,10 +1048,6 @@ function formatCountdown(totalSeconds: number): string {
 
 function fnbTotal(items?: FnbItem[]): number {
   return (items ?? []).reduce((sum, i) => sum + i.price, 0);
-}
-
-function formatTime(ts: number): string {
-  return new Date(ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
 function minutesAgo(mins: number): number {
@@ -6042,7 +6038,7 @@ function SessionDetails({
             <InfoField label="Customer" value={station.customer ?? "—"} />
             <InfoField
               label="Started"
-              value={station.startedAt ? formatTime(station.startedAt) : "—"}
+              value={station.startedAt ? formatClockTime(station.startedAt) : "—"}
             />
             <InfoField
               label="Duration"
@@ -6087,7 +6083,7 @@ function SessionDetails({
               <div className="mb-4 flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground tabular-nums">
                 <Timer className="h-3.5 w-3.5" />
                 <span>
-                  Next {nb.block}-min block starts at {formatTime(nb.at)} · in{" "}
+                  Next {nb.block}-min block starts at {formatClockTime(nb.at)} · in{" "}
                   {formatCountdown(nb.secondsLeft)}
                 </span>
               </div>
@@ -7130,7 +7126,7 @@ function StationCard({
             <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums">
               <Timer className="h-3.5 w-3.5" />
               <span>
-                Next {nextBlock.block}-min block at {formatTime(nextBlock.at)} · in{" "}
+                Next {nextBlock.block}-min block at {formatClockTime(nextBlock.at)} · in{" "}
                 {formatCountdown(nextBlock.secondsLeft)}
               </span>
             </div>
@@ -9325,7 +9321,7 @@ function SessionHistoryView({
                           <span>{e.deviceType}</span>
                           <span>{e.billing}</span>
                           <span>
-                            {formatTime(e.startedAt)} – {formatTime(e.endedAt)}
+                            {formatClockTime(e.startedAt)} – {formatClockTime(e.endedAt)}
                           </span>
                           <span>Session {money(e.sessionCharge)}</span>
                           {e.fnbCharge > 0 && <span>F&B {money(e.fnbCharge)}</span>}
