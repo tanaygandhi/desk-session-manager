@@ -30,7 +30,7 @@ caught it first, or the next entry looks the same as this one.
 | **Severity** | High — active revenue blocked for a live tenant |
 | **Tenant(s) affected** | WAGMI Gaming Lounge |
 | **Reported by** | Tenant, via WhatsApp screenshot forwarded by the founder |
-| **Status** | Fixed and deployed (`stop-session` v10). Tenant needs to re-click "Generate Bill" on the affected sessions — no data was lost, nothing needed manual correction. |
+| **Status** | Fixed, deployed, and backlog cleared. `stop-session` v10 confirmed live and correct on 2026-09-18. The 4 sessions stuck paused by this bug were never re-billed by staff, so they were closed out via direct admin SQL (same formula `stop-session` uses — bills only up to the moment each was paused, excludes the stuck-paused time) for ₹590 each, ₹2,360 total. See "Backlog cleared" below for details. |
 
 ### Symptom
 
@@ -117,6 +117,49 @@ see "why didn't this get caught earlier" below).
   once reported (had to reconstruct the live behavior from scratch) and
   impossible to have caught via any kind of review beforehand.
 
+### Backlog cleared (2026-09-18)
+
+A day after the fix shipped, a routine health check found the 4 sessions from
+this incident (`PS5-2`, `PS5-4`, `PS5-6`, `PS5-3`) still sitting `paused` —
+staff never came back to re-click "Generate Bill" on them, even though the
+fix would have worked. Also found, unrelated to this incident: a 5th session
+on a *different* tenant record also named "WAGMI Gaming" (created 2026-08-21,
+8 lifetime sessions, last activity 2026-08-31) still marked `active` after 18
+days — an orphaned session on what looks like an abandoned earlier signup,
+not the tenant WAGMI has actually been using (that one has 54 sessions, most
+recent 2026-09-17).
+
+Confirmed via `get_edge_function` that live `stop-session` is v10, matching
+the tracked fix exactly, before touching anything. Closed all 5 manually via
+direct SQL rather than the edge function itself (it needs a staff auth token
+this session doesn't have), replicating its exact billing formula:
+
+- The 4 real sessions were billed for time elapsed **up to the moment each
+  was paused**, not up to now — the same grace/block math `stop-session`
+  already uses naturally excludes the stuck-paused duration, so no "phantom"
+  revenue was generated from sitting paused overnight. ₹590 each (2 blocks ×
+  ₹250 + 18% tax), ₹2,360 total. `payment_method` was set to `"other"` since
+  the actual payment method wasn't known from here — flagged in each
+  session's notes for staff to confirm.
+- The 18-day orphaned session was closed at ₹0 (`payment_method: "free"`),
+  not billed, since 18 days of "active" time is clearly not a real customer
+  and computing a real charge for it would have produced a nonsense number.
+- Both tenant owners (Tanay, via chat) confirmed the approach before any
+  writes happened — billing method for the 4 real sessions, cancel-not-bill
+  for the stale one, and that freeing the stations was the only additional
+  effect wanted.
+
+**Also found, not yet fixed:** `stop-session`'s own audit-log insert
+(`action: "session.bill"`, `actor_type: "user"`) has apparently never
+succeeded in production — the only `actor_type` value that has ever actually
+landed in `audit_log` is `"staff"`, and `"session.bill"` doesn't appear in
+`audit_log` at all despite the function running 50+ times on WAGMI's real
+tenant. The insert isn't awaited-and-checked in the function (fire-and-forget
+insert), so it's been failing silently. Worth a follow-up: find out why (RLS?
+schema mismatch?) and fix it — right now there's no real audit trail for
+completed sessions, which undercuts point 1 in "Why didn't this get caught
+earlier" above even further than already written.
+
 ### Follow-up (not yet done)
 
 - Add a test suite for the session status state machine specifically (which
@@ -126,3 +169,9 @@ see "why didn't this get caught earlier" below).
   session (e.g. a small "picking up from pause" note) even though it's no
   longer a hard requirement to resume first — purely so staff aren't
   confused about what they're about to charge for.
+- Fix the silently-failing `audit_log` insert in `stop-session` (see above)
+  — completed sessions currently leave no audit trail at all.
+- WAGMI has two tenant records both named "WAGMI Gaming" (`aa2fbdfc…`,
+  created 2026-09-06, actively used; `b4c6f06a…`, created 2026-08-21,
+  dormant since 2026-08-31). Worth asking the founder whether the older one
+  should be deleted/merged, or left alone.
