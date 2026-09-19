@@ -23,10 +23,15 @@ serve(async (req) => {
 
   try {
     const authHeader = req.headers.get("Authorization")!;
+    // Must run as the service role, NOT as the caller: sessions_update's WITH
+    // CHECK forbids any user-JWT write that sets status = 'completed' (the
+    // lock that stops clients forging their own bills). Forwarding the
+    // caller's Authorization header here would make PostgREST evaluate every
+    // write as that user, so the completing update is rejected by RLS. The
+    // caller is still authenticated and tenant-scoped via userClient below.
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-      { global: { headers: { Authorization: authHeader } } },
     );
 
     const userClient = createClient(
