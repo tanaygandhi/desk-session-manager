@@ -175,3 +175,110 @@ earlier" above even further than already written.
   created 2026-09-06, actively used; `b4c6f06a…`, created 2026-08-21,
   dormant since 2026-08-31). Worth asking the founder whether the older one
   should be deleted/merged, or left alone.
+
+---
+
+## Incident #2 — Every checkout silently failed and voided at ₹0 (all tenants)
+
+| | |
+|---|---|
+| **Date** | 2026-09-19 (found); broken since the v10 deploy on 2026-09-17 |
+| **Severity** | Critical — no payment could be collected on any tenant, and the failures were hidden as ₹0 sessions |
+| **Tenant(s) affected** | All. Confirmed on Bold Base Co-Work (reported) and WAGMI GAMING (2 sessions voided on 2026-09-18) |
+| **Reported by** | Atharva (Bold Base Co-Work owner), via WhatsApp: "when I click collect payment when ending a session it does not let me end it" |
+| **Status** | Fixed and verified live. `stop-session` v11 deployed 2026-09-19; Atharva's real UPI checkout completed at ₹118 and wrote its audit row. WAGMI's two voided sessions still need re-billing (see Follow-up). |
+
+### Symptom
+
+Clicking "Confirm Payment" showed "Could not stop session. Please try again."
+and the session stayed open. If staff instead used "End", or a retry fell into
+the app's fallback, the session closed as `payment_method = free`, ₹0, with
+`discount_reason = "Ended without billing"` — no error, no revenue.
+
+### Timeline
+
+- 2026-09-15: last confirmed successful `stop-session` checkout (Bold Base,
+  ₹112.10 UPI).
+- 2026-09-17: `stop-session` v10 deployed as the Incident #1 fix. From this
+  point no real checkout completed through the function. The exact moment
+  the failure began is not pinned down (see "Why didn't this get caught").
+- 2026-09-18 15:40 and 16:43 UTC: two WAGMI sessions (308 min, 62 min) closed
+  as free / "Ended without billing".
+- 2026-09-19 11:11 IST: Bold Base's first session closed the same way; the
+  owner retried, hit the error toast, and reported it at 11:18.
+- 2026-09-19: root cause found, fixed, deployed as v11, verified with a real
+  checkout the same day.
+
+### Root cause
+
+`stop-session` built its "service role" client like this:
+
+```ts
+createClient(URL, SERVICE_ROLE_KEY, { global: { headers: { Authorization: authHeader } } })
+```
+
+Forwarding the caller's `Authorization` header makes PostgREST run every query
+as that staff user, not as the service role, so RLS applied to the function's
+own writes. The `sessions_update` policy has
+`WITH CHECK (... AND status IS DISTINCT FROM 'completed')` — deliberately, so
+a client can never mark its own session completed and forge a bill (added
+after an earlier client-forgeable-billing incident). The function's final
+`UPDATE ... SET status = 'completed'` was therefore rejected by RLS on every
+call, returned a 500, and the client threw.
+
+The client then hid it: `remoteStop` catches the failure and calls
+`void_session`, which closes the session at ₹0 as `free`. A billing outage
+became a stream of plausible-looking free sessions.
+
+Same header also explains a separate long-standing gap: `audit_log` has no
+INSERT policy, so the function's `session.bill` audit insert was denied
+(silently — the result is never checked) on every call. No billing audit
+trail had ever been written.
+
+### Fix
+
+`supabase/functions/stop-session/index.ts`: the write client no longer
+forwards the caller's header (service role only). The caller is still
+authenticated and tenant-scoped through the separate `userClient`, which does
+the session lookup under RLS, so a user can only bill their own tenant's
+sessions. Deployed as v11 (commit `06061d7`). Verified: Bold Base session
+`64823dea…` completed at ₹118 = ₹100 + ₹18 tax, UPI, with one `session.bill`
+audit row.
+
+### Why didn't this get caught earlier
+
+1. **No test touches RLS or the deployed function.** The 59 tests cover
+   billing math only. The failure lives in the interaction between the edge
+   function's client and a Postgres policy — neither side is in a unit test.
+2. **The schema lives outside git.** Policies, RLS and 51 SQL functions were
+   changed directly in Supabase with no migrations, so "the `sessions_update`
+   policy got stricter" left no diff, no date and no review — which is also
+   why the onset can't be pinned to a specific change.
+3. **The failure fallback destroys the evidence.** `remoteStop` voids at ₹0
+   instead of surfacing the error, so the outage looked like customers being
+   comped. Nothing alerted on a jump in `free` sessions.
+4. **I verified the wrong thing on Incident #1.** After the v10 fix I checked
+   that the deployed source matched the tracked source and called it live and
+   correct. That proved the source was identical, not that checkout worked.
+   Only a real end-to-end payment proves that.
+5. **The audit trail that would have shown this was itself broken** (same
+   root cause), so there was no `session.bill` history to compare against.
+
+### Follow-up (not yet done)
+
+- **Re-bill WAGMI's two voided sessions** (PS5-3, 308 min on 2026-09-18 16:02
+  IST and 62 min from 21:10 IST). Needs the real amount/payment method from
+  the tenant; do not guess.
+- Remove the silent `void_session` fallback in `remoteStop`; show a real error
+  instead. Never auto-close a session at ₹0 on a failure.
+- Add a smoke test that runs a real checkout through `stop-session` as a
+  non-admin user against a staging project, so an RLS/function mismatch fails
+  a check instead of production.
+- Alert on `free` payment share per tenant per day (a spike is a symptom).
+- Export the full schema, policies and SQL functions into `supabase/migrations`
+  so policy changes are versioned and reviewable.
+- Lock billing columns on `sessions` (`started_at`, `total_paused_seconds`,
+  `rate_card_id`, `rate_price`) against direct client updates, and gate
+  free/discount/void behind owner or manager. See the 2026-09-19 audit.
+- Default owner PIN `1234` is still active on 10 of 11 tenants (audit finding,
+  separate from this incident).
