@@ -9,7 +9,9 @@ import {
   formatTime12,
   isValidName,
   isValidPhone,
+  groupTimes,
   parseBookingCode,
+  relativeDayLabel,
   slotOptions,
 } from "./slots";
 
@@ -104,5 +106,22 @@ describe("input rules (mirror the server)", () => {
       expect(bookingErrorMessage(c)).not.toMatch(/went wrong/);
     }
     expect(bookingErrorMessage("???")).toMatch(/went wrong/);
+  });
+});
+
+describe("day and time grouping", () => {
+  it("labels today and tomorrow", () => {
+    expect(relativeDayLabel("2026-09-20", "2026-09-20")).toBe("Today");
+    expect(relativeDayLabel("2026-09-21", "2026-09-20")).toBe("Tomorrow");
+    expect(relativeDayLabel("2026-09-22", "2026-09-20")).toMatch(/Tue/);
+    expect(relativeDayLabel("2026-10-01", "2026-09-30")).toBe("Tomorrow");
+  });
+  it("groups start times by part of day, in order", () => {
+    expect(groupTimes(["10:00", "11:45", "12:00", "16:45", "17:00", "22:00"])).toEqual([
+      { label: "Morning", times: ["10:00", "11:45"] },
+      { label: "Afternoon", times: ["12:00", "16:45"] },
+      { label: "Evening", times: ["17:00", "22:00"] },
+    ]);
+    expect(groupTimes([])).toEqual([]);
   });
 });

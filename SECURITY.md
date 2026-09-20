@@ -6,7 +6,7 @@
 (`public_booking_info`, `public_booking_availability`, `public_create_booking`).
 **Method:** black-box, using only the public anon key (what any stranger has),
 via `security/booking-pentest.sh`, against a throwaway tenant. **Result on the
-final clean run: 65/65 checks passed.** Test data was deleted afterwards.
+final clean run: 65/65 checks passed, plus 18/18 captcha checks (see below).** Test data was deleted afterwards.
 
 This was run by us, not by an independent firm. It is a strong first pass, not
 a substitute for a third-party penetration test before wide public promotion.
@@ -22,6 +22,19 @@ a substitute for a third-party penetration test before wide public promotion.
 | Abuse limits | honeypot; max 3 open requests per phone; 5 bookings per IP per hour; 50 pending per venue |
 | Data exposure | availability returns only station id/name/type/free-or-booked; the confirmation returns no internal ids (an 8-character reference only) |
 
+### Captcha (proof-of-work) -- added 2026-09-21
+`public_create_booking_v2` requires a challenge from `public_booking_challenge()`: the browser must find `n` with
+`sha256(salt + n) = challenge` (0..60,000; solved silently while the visitor answers the form). The challenge is
+HMAC-signed with a server-only key (`app_secrets`), expires after 15 minutes, and is accepted **once** (spent even if
+the booking is then refused, so one solve cannot probe many slots). Issuing is limited to 120 per IP per 10 minutes.
+
+Tested (`security/booking-pentest.sh 4`): no/empty/wrong-type captcha, wrong number, forged signature, signature swapped
+from another challenge, rewritten expiry, out-of-range and SQL-injection numbers, replay of a solved challenge, spent-on-refusal,
+challenge-endpoint rate limit -- all refused; a correctly solved challenge books. **Open item:** the old
+captcha-less `public_create_booking` stays callable until the new page is published; then run
+`REVOKE EXECUTE ON FUNCTION public.public_create_booking(text, text, uuid, date, time, int, text, text, int, text, text) FROM PUBLIC, anon, authenticated;`
+(verified in a rolled-back test: the new function keeps working, the old one is denied).
+
 ### Design decisions that matter
 - **Anon can only execute the three `public_*` functions.** No table policies for anon; RLS stays on everywhere.
 - **The link is slug + 4-character code** (36^4 ~ 1.7M combinations), each unique per venue. It is a capability, not a password: knowing it lets you *see free/busy and request* a slot, nothing else.
@@ -30,7 +43,7 @@ a substitute for a third-party penetration test before wide public promotion.
 - Client IP comes from `cf-connecting-ip` (set by the edge); `X-Forwarded-For` is only used as a fallback, last hop, because its first hop can be forged.
 
 ### Known limitations / recommended follow-ups
-1. **No CAPTCHA / bot challenge** (kept out to avoid friction). A distributed attacker could still churn 5-per-IP requests or fill the 50-pending cap. Add Cloudflare Turnstile if abuse appears.
+1. **The bot challenge is proof-of-work, not a human test.** It makes automated mass booking costly (about a second of CPU per booking) and stops replay, but a determined attacker with compute can still solve it, and it cannot tell a person from a script. If abuse appears, add Cloudflare Turnstile on top (needs a Cloudflare site key + secret; verification would move server-side).
 2. **Phone numbers are not verified** (no OTP). Anyone can book with someone else's number; staff should call to confirm.
 3. **Customers get no SMS/email** yet; the confirmation is on screen only.
 4. **Pre-existing, outside this feature:** 50+ functions in `public` are executable by `anon` (e.g. `get_todays_bookings`, which safely returns `[]` with no tenant). Audit each and revoke where not needed.

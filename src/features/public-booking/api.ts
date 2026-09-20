@@ -7,6 +7,8 @@ import { createClient } from "@supabase/supabase-js";
 
 import { supabaseAnonKey, supabaseUrl } from "@/lib/supabase";
 
+import type { CaptchaPayload, Challenge } from "./challenge";
+
 const publicClient = createClient(supabaseUrl, supabaseAnonKey, {
   auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
 });
@@ -85,10 +87,11 @@ export interface NewBooking {
   partySize: number;
   notes: string;
   honeypot: string;
+  captcha: CaptchaPayload;
 }
 
 export const createBooking = (slug: string, code: string, b: NewBooking) =>
-  call<BookingReceipt>("public_create_booking", {
+  call<BookingReceipt>("public_create_booking_v2", {
     p_slug: slug,
     p_code: code,
     p_station_id: b.stationId,
@@ -100,4 +103,15 @@ export const createBooking = (slug: string, code: string, b: NewBooking) =>
     p_party_size: b.partySize,
     p_notes: b.notes || null,
     p_hp: b.honeypot || null,
+    p_captcha: b.captcha,
   });
+
+/** A fresh proof-of-work challenge (see challenge.ts). Not wrapped in {ok}: it is plain data. */
+export async function fetchChallenge(): Promise<Challenge> {
+  const { data, error } = await publicClient.rpc("public_booking_challenge");
+  if (error || !data)
+    throw new PublicBookingError(
+      /rate_limited/.test(error?.message ?? "") ? "rate_limited" : "unknown",
+    );
+  return data as Challenge;
+}

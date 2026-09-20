@@ -118,9 +118,32 @@ export function bookingErrorMessage(code: string | undefined): string {
       return "Too many attempts. Please try again in a little while.";
     case "busy":
       return "The venue has a lot of pending requests right now. Please call them to book.";
+    case "captcha":
+      return "We couldn't verify this request. Please try again.";
     case "not_found":
       return "This booking link isn't valid.";
     default:
       return "Something went wrong. Please try again.";
   }
+}
+
+/** "Today" / "Tomorrow" / "Wed, 24 Sept" -- for the day picker. */
+export function relativeDayLabel(iso: string, todayIso: string): string {
+  if (iso === todayIso) return "Today";
+  if (iso === advanceLocal(`${todayIso}T00:00`, 86_400_000).slice(0, 10)) return "Tomorrow";
+  return formatDateLabel(iso);
+}
+
+/** Group HH:MM start times into Morning / Afternoon / Evening for the time picker. */
+export function groupTimes(times: string[]): { label: string; times: string[] }[] {
+  const bucket = (t: string) =>
+    Number(t.slice(0, 2)) < 12 ? "Morning" : Number(t.slice(0, 2)) < 17 ? "Afternoon" : "Evening";
+  const out: { label: string; times: string[] }[] = [];
+  for (const t of times) {
+    const label = bucket(t);
+    const last = out[out.length - 1];
+    if (last && last.label === label) last.times.push(t);
+    else out.push({ label, times: [t] });
+  }
+  return out;
 }

@@ -14,6 +14,18 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-21 — Booking: captcha and a one-question-at-a-time mobile flow
+
+Migrations `20260921_booking_captcha.sql`, `20260921_booking_captcha_limit.sql` (applied to byob-prod, additive):
+`app_secrets` (server-only HMAC key), `booking_challenges_used`, `public_booking_challenge()`, `_pb_check_challenge()`,
+`public_create_booking_v2()` (captcha check, then the existing booking logic). The old `public_create_booking` is
+left callable until the new page is published, then revoked (see SECURITY.md).
+
+Client (`src/features/public-booking/`): `challenge.ts` (solver, tested), `use-captcha.ts` (solves in the background,
+renews before expiry, one use each), `flow.ts` (step machine, tested), `steps.tsx`, and a rewritten `booking-page.tsx`:
+one question per screen, auto-advance on choices, sticky action bar above the keyboard, 16px+ inputs, back button,
+progress bar, a review screen with "Change" links. Pentest script gained phase 4 (captcha) and now books through v2.
+
 ## 2026-09-21 — Checkout settles at the server's total
 
 `handleBill` (`src/routes/index.tsx`) now uses the server's `total_charged` (via

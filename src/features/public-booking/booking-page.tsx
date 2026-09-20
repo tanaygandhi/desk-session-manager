@@ -1,15 +1,15 @@
 /**
- * Public, no-login booking page for one venue: /<slug>/book<CODE>.
- * Flow: pick a day, length and start time -> see every station for THAT slot
- * (booked ones greyed out) -> pick one -> leave name + number -> done.
- * Nothing here is trusted by the server; it re-validates every field.
+ * Public, no-login booking form for one venue: /<slug>/book<CODE>.
+ * One question per screen (Typeform style), built for a phone held in one
+ * hand: big tap targets, auto-advance on choices, an action bar that sits above
+ * the keyboard, and 16px+ inputs. The server re-validates every answer; a
+ * background proof-of-work challenge (use-captcha) guards the final submit.
  */
-import { CheckCircle2, Loader2, MapPin } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { AnimatePresence } from "framer-motion";
+import { CheckCircle2, Loader2, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
 import {
@@ -22,6 +22,19 @@ import {
   type VenueInfo,
 } from "./api";
 import {
+  emptyAnswers,
+  firstIncomplete,
+  isComplete,
+  nextStep,
+  prevStep,
+  progress,
+  STEPS,
+  stepIndex,
+  withChange,
+  type Answers,
+  type StepId,
+} from "./flow";
+import {
   advanceLocal,
   bookingErrorMessage,
   cleanPhone,
@@ -29,41 +42,39 @@ import {
   DURATIONS,
   formatDateLabel,
   formatTime12,
-  isValidName,
-  isValidPhone,
+  groupTimes,
+  relativeDayLabel,
   slotOptions,
 } from "./slots";
+import { ActionBar, BigInput, ChoiceButton, Question, Stepper, TimeChip, TopBar } from "./steps";
+import { useCaptcha } from "./use-captcha";
 
-const chip = (active: boolean, disabled = false) =>
-  `rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${
-    disabled
-      ? "cursor-not-allowed border-border bg-muted/40 text-muted-foreground/60"
-      : active
-        ? "border-foreground bg-foreground text-background"
-        : "border-border bg-background hover:bg-muted"
-  }`;
+const ADVANCE_DELAY_MS = 160;
+const durationLabel = (d: number) =>
+  d < 60 ? `${d} minutes` : d === 60 ? "1 hour" : `${d / 60} hours`;
 
 export function BookingPage({ slug, code }: { slug: string; code: string }) {
   const [venue, setVenue] = useState<VenueInfo | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const fetchedAt = useRef(Date.now());
 
-  const [date, setDate] = useState<string | null>(null);
-  const [duration, setDuration] = useState<number>(60);
-  const [start, setStart] = useState<string | null>(null);
+  const [answers, setAnswers] = useState<Answers>(emptyAnswers());
+  const [step, setStep] = useState<StepId>("day");
+  const [backToReview, setBackToReview] = useState(false);
+  const [showErrors, setShowErrors] = useState(false);
+
   const [stations, setStations] = useState<StationSlot[] | null>(null);
   const [stationsLoading, setStationsLoading] = useState(false);
   const [stationsError, setStationsError] = useState<string | null>(null);
-  const [stationId, setStationId] = useState<string | null>(null);
 
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [party, setParty] = useState(1);
-  const [notes, setNotes] = useState("");
   const [honeypot, setHoneypot] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<BookingReceipt | null>(null);
+
+  const captcha = useCaptcha(!!venue);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -72,7 +83,7 @@ export function BookingPage({ slug, code }: { slug: string; code: string }) {
         if (cancelled) return;
         fetchedAt.current = Date.now();
         setVenue(v);
-        setDate(v.now_local.slice(0, 10));
+        setAnswers(emptyAnswers());
       })
       .catch((e: PublicBookingError) => !cancelled && setLoadError(bookingErrorMessage(e.code)));
     return () => {
@@ -80,296 +91,419 @@ export function BookingPage({ slug, code }: { slug: string; code: string }) {
     };
   }, [slug, code]);
 
+  const today = venue?.now_local.slice(0, 10) ?? "";
   // Venue-local "now", advanced by however long this page has been open.
   const nowLocal = useCallback(
     () => (venue ? advanceLocal(venue.now_local, Date.now() - fetchedAt.current) : ""),
     [venue],
   );
-
   const dates = useMemo(
     () => (venue ? dateOptions(venue.now_local, venue.max_days_ahead) : []),
     [venue],
   );
   const times = useMemo(
     () =>
-      venue && date
-        ? slotOptions(date, venue.open_time, venue.close_time, duration, nowLocal())
+      venue && answers.date && answers.duration
+        ? slotOptions(answers.date, venue.open_time, venue.close_time, answers.duration, nowLocal())
         : [],
-    [venue, date, duration, nowLocal],
+    // step is included so the list is recomputed (against the current clock) each time it is shown
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [venue, answers.date, answers.duration, nowLocal, step],
   );
 
-  // A previously chosen time may stop being valid when the day/length changes.
-  useEffect(() => {
-    if (start && !times.includes(start)) setStart(null);
-  }, [times, start]);
-
   const loadStations = useCallback(async () => {
-    if (!date || !start) return;
+    if (!answers.date || !answers.start || !answers.duration) return;
     setStationsLoading(true);
     setStationsError(null);
     try {
-      setStations(await fetchAvailability(slug, code, date, start, duration));
+      setStations(
+        await fetchAvailability(slug, code, answers.date, answers.start, answers.duration),
+      );
     } catch (e) {
       setStations(null);
       setStationsError(bookingErrorMessage((e as PublicBookingError).code));
     } finally {
       setStationsLoading(false);
     }
-  }, [slug, code, date, start, duration]);
+  }, [slug, code, answers.date, answers.start, answers.duration]);
 
   useEffect(() => {
-    setStationId(null);
-    setStations(null);
-    if (date && start) void loadStations();
-  }, [date, start, duration, loadStations]);
+    if (step === "station") void loadStations();
+  }, [step, loadStations]);
 
-  const groups = useMemo(() => {
-    const m = new Map<string, StationSlot[]>();
-    for (const s of stations ?? []) m.set(s.type, [...(m.get(s.type) ?? []), s]);
-    return [...m.entries()];
-  }, [stations]);
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  /** Move on after answering `from`; if the visitor came here from the review, return there. */
+  const goAfter = (a: Answers, from: StepId) => {
+    setShowErrors(false);
     setFormError(null);
-    if (!date || !start || !stationId) return setFormError("Please choose a time and a station.");
-    if (!isValidName(name)) return setFormError(bookingErrorMessage("bad_name"));
-    if (!isValidPhone(phone)) return setFormError(bookingErrorMessage("bad_phone"));
+    if (backToReview) {
+      const missing = firstIncomplete(a);
+      setStep(missing ?? "review");
+      if (!missing) setBackToReview(false);
+    } else setStep(nextStep(from));
+  };
+
+  const choose = (patch: Partial<Answers>, from: StepId) => {
+    const next = withChange(answers, patch);
+    setAnswers(next);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => goAfter(next, from), ADVANCE_DELAY_MS);
+  };
+
+  const tryNext = (from: StepId) => {
+    if (!isComplete(from, answers)) return setShowErrors(true);
+    goAfter(answers, from);
+  };
+
+  const goBack = () => {
+    setShowErrors(false);
+    setBackToReview(false);
+    setStep(prevStep(step));
+  };
+  const jumpTo = (s: StepId) => {
+    setBackToReview(true);
+    setStep(s);
+  };
+
+  const submit = async () => {
+    setFormError(null);
+    const missing = firstIncomplete(answers);
+    if (missing) return jumpTo(missing);
+    const cap = captcha.take();
+    if (!cap) return setFormError("Still verifying your browser. One moment, then try again.");
     setSubmitting(true);
     try {
-      const r = await createBooking(slug, code, {
-        stationId,
-        date,
-        start,
-        duration,
-        name,
-        phone: cleanPhone(phone),
-        partySize: party,
-        notes,
-        honeypot,
-      });
-      setReceipt(r);
+      setReceipt(
+        await createBooking(slug, code, {
+          stationId: answers.stationId!,
+          date: answers.date!,
+          start: answers.start!,
+          duration: answers.duration!,
+          name: answers.name,
+          phone: cleanPhone(answers.phone),
+          partySize: answers.party,
+          notes: answers.notes,
+          honeypot,
+          captcha: cap,
+        }),
+      );
     } catch (err) {
       const c = (err as PublicBookingError).code;
       setFormError(bookingErrorMessage(c));
-      if (c === "slot_taken" || c === "too_soon") {
-        setStationId(null);
-        void loadStations();
+      if (c === "slot_taken") {
+        setAnswers((a) => withChange(a, { stationId: null }));
+        setBackToReview(true);
+        setStep("station");
+      } else if (c === "too_soon") {
+        setAnswers((a) => withChange(a, { start: null }));
+        setBackToReview(true);
+        setStep("time");
       }
     } finally {
       setSubmitting(false);
     }
   };
 
+  const restart = () => {
+    setReceipt(null);
+    setAnswers(emptyAnswers());
+    setStep("day");
+    setBackToReview(false);
+    setFormError(null);
+  };
+
   if (loadError)
     return (
-      <Shell>
-        <div className="py-16 text-center">
+      <Screen>
+        <div className="py-24 text-center">
           <h1 className="text-xl font-semibold">Booking unavailable</h1>
           <p className="mt-2 text-sm text-muted-foreground">{loadError}</p>
         </div>
-      </Shell>
+      </Screen>
     );
 
-  if (!venue || !date)
+  if (!venue)
     return (
-      <Shell>
-        <div className="flex justify-center py-24 text-muted-foreground">
-          <Loader2 className="h-5 w-5 animate-spin" />
+      <Screen>
+        <div className="flex justify-center py-32 text-muted-foreground">
+          <Loader2 className="h-6 w-6 animate-spin" />
         </div>
-      </Shell>
+      </Screen>
     );
 
   if (receipt)
     return (
-      <Shell>
-        <div className="rounded-2xl border border-border p-6 text-center">
-          <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-500" />
-          <h1 className="mt-3 text-xl font-semibold">Request received</h1>
+      <Screen>
+        <div className="mt-10 text-center">
+          <CheckCircle2 className="mx-auto h-14 w-14 text-emerald-500" />
+          <h1 className="mt-4 text-2xl font-semibold">Request received</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {receipt.business} will confirm your booking shortly.
           </p>
-          <dl className="mx-auto mt-5 max-w-xs space-y-2 text-left text-sm">
+          <dl className="mx-auto mt-8 max-w-xs space-y-3 text-left text-base">
             <Row k="Reference" v={receipt.ref} />
             <Row k="Station" v={receipt.station} />
             <Row k="Date" v={formatDateLabel(receipt.date)} />
             <Row k="Time" v={`${formatTime12(receipt.start)} · ${receipt.duration} min`} />
           </dl>
-          <p className="mt-5 text-xs text-muted-foreground">
+          <p className="mt-8 text-xs text-muted-foreground">
             Please arrive on time. If you can't make it, call the venue so the slot can be released.
           </p>
-          <Button
-            variant="outline"
-            className="mt-5"
-            onClick={() => {
-              setReceipt(null);
-              setStart(null);
-              setStationId(null);
-              setName("");
-              setPhone("");
-              setNotes("");
-            }}
-          >
+          <Button variant="outline" className="mt-6 h-12 px-6" onClick={restart}>
             Book another
           </Button>
         </div>
-      </Shell>
+      </Screen>
     );
 
+  const isText = step === "name" || step === "phone" || step === "party" || step === "notes";
+  const err = (msg: string) =>
+    showErrors && !isComplete(step, answers) ? (
+      <p className="mt-3 text-sm text-destructive">{msg}</p>
+    ) : null;
+
   return (
-    <Shell>
-      <header className="mb-6">
-        <h1 className="text-2xl font-bold tracking-tight">{venue.name}</h1>
-        {venue.city && (
-          <p className="mt-1 flex items-center gap-1 text-sm text-muted-foreground">
-            <MapPin className="h-3.5 w-3.5" /> {venue.city}
-          </p>
-        )}
-        <p className="mt-3 text-sm text-muted-foreground">
-          Book a session. Open {formatTime12(venue.open_time)} to {formatTime12(venue.close_time)}.
-          Bookings need at least {venue.min_lead_minutes} minutes' notice.
-        </p>
-      </header>
-
-      <form onSubmit={submit} className="space-y-7">
-        <Section title="1. Day">
-          <div className="flex gap-2 overflow-x-auto pb-1">
-            {dates.map((d) => (
-              <button
-                type="button"
-                key={d}
-                className={`${chip(d === date)} shrink-0`}
-                onClick={() => setDate(d)}
-              >
-                {formatDateLabel(d)}
-              </button>
-            ))}
-          </div>
-        </Section>
-
-        <Section title="2. How long">
-          <div className="flex flex-wrap gap-2">
-            {DURATIONS.map((d) => (
-              <button
-                type="button"
-                key={d}
-                className={chip(d === duration)}
-                onClick={() => setDuration(d)}
-              >
-                {d < 60
-                  ? `${d} min`
-                  : `${d / 60 === Math.floor(d / 60) ? d / 60 : (d / 60).toFixed(1)} hr`}
-              </button>
-            ))}
-          </div>
-        </Section>
-
-        <Section title="3. Start time">
-          {times.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No start times left for this day. Try another day.
-            </p>
-          ) : (
-            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-              {times.map((t) => (
-                <button
-                  type="button"
-                  key={t}
-                  className={chip(t === start)}
-                  onClick={() => setStart(t)}
-                >
-                  {formatTime12(t)}
-                </button>
-              ))}
-            </div>
+    <div className="flex min-h-[100dvh] flex-col bg-background text-foreground">
+      <TopBar
+        venue={venue.name}
+        progress={progress(step)}
+        onBack={goBack}
+        canGoBack={stepIndex(step) > 0}
+        label={`${Math.min(stepIndex(step) + 1, STEPS.length - 1)} / ${STEPS.length - 1}`}
+      />
+      <main className="mx-auto flex w-full max-w-lg flex-1 flex-col px-5 pb-8 pt-8">
+        <AnimatePresence mode="wait" initial={false}>
+          {step === "day" && (
+            <Question
+              key="day"
+              title="Which day?"
+              hint={`Open ${formatTime12(venue.open_time)} to ${formatTime12(venue.close_time)}.`}
+            >
+              <div className="space-y-2.5">
+                {dates.map((d) => (
+                  <ChoiceButton
+                    key={d}
+                    selected={d === answers.date}
+                    onClick={() => choose({ date: d }, "day")}
+                    sub={d === today || d === dates[1] ? formatDateLabel(d) : undefined}
+                  >
+                    {relativeDayLabel(d, today)}
+                  </ChoiceButton>
+                ))}
+              </div>
+            </Question>
           )}
-        </Section>
 
-        {start && (
-          <Section title="4. Station">
-            {stationsLoading && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
-            {stationsError && <p className="text-sm text-destructive">{stationsError}</p>}
-            {!stationsLoading &&
-              groups.map(([type, list]) => (
-                <div key={type} className="mb-4">
-                  <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    {type}
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                    {list.map((s) => (
-                      <button
-                        type="button"
-                        key={s.id}
-                        disabled={!s.available}
-                        aria-disabled={!s.available}
-                        className={`${chip(s.id === stationId, !s.available)} text-left`}
-                        onClick={() => setStationId(s.id)}
-                      >
-                        <span className={`block ${s.available ? "" : "line-through"}`}>
-                          {s.name}
-                        </span>
-                        <span className="block text-[11px] font-normal no-underline">
-                          {s.available ? "Available" : "Booked"}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
+          {step === "duration" && (
+            <Question key="duration" title="How long?">
+              <div className="space-y-2.5">
+                {DURATIONS.map((d) => (
+                  <ChoiceButton
+                    key={d}
+                    selected={d === answers.duration}
+                    onClick={() => choose({ duration: d }, "duration")}
+                  >
+                    {durationLabel(d)}
+                  </ChoiceButton>
+                ))}
+              </div>
+            </Question>
+          )}
+
+          {step === "time" && (
+            <Question
+              key="time"
+              title="What time do you want to start?"
+              hint={`Bookings need at least ${venue.min_lead_minutes} minutes' notice.`}
+            >
+              {times.length === 0 ? (
+                <div>
+                  <p className="text-sm text-muted-foreground">
+                    No start times left for this day and length.
+                  </p>
+                  <Button variant="outline" className="mt-4 h-12" onClick={() => setStep("day")}>
+                    Pick another day
+                  </Button>
                 </div>
-              ))}
-            {stations && stations.every((s) => !s.available) && (
-              <p className="text-sm text-muted-foreground">
-                Everything is booked at this time. Try another time.
-              </p>
-            )}
-          </Section>
-        )}
+              ) : (
+                groupTimes(times).map((g) => (
+                  <div key={g.label} className="mb-5">
+                    <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      {g.label}
+                    </div>
+                    <div className="grid grid-cols-3 gap-2.5">
+                      {g.times.map((t) => (
+                        <TimeChip
+                          key={t}
+                          selected={t === answers.start}
+                          onClick={() => choose({ start: t }, "time")}
+                        >
+                          {formatTime12(t)}
+                        </TimeChip>
+                      ))}
+                    </div>
+                  </div>
+                ))
+              )}
+            </Question>
+          )}
 
-        {stationId && (
-          <Section title="5. Your details">
-            <div className="space-y-3">
-              <div>
-                <Label htmlFor="pb-name">Name</Label>
-                <Input
-                  id="pb-name"
-                  value={name}
-                  maxLength={60}
-                  autoComplete="name"
-                  onChange={(e) => setName(e.target.value)}
+          {step === "station" && (
+            <Question
+              key="station"
+              title="Pick your station"
+              hint={
+                answers.start
+                  ? `${relativeDayLabel(answers.date!, today)}, ${formatTime12(answers.start)} for ${durationLabel(answers.duration!)}. Greyed-out stations are already booked.`
+                  : undefined
+              }
+            >
+              {formError && (
+                <p className="mb-4 rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                  {formError}
+                </p>
+              )}
+              {stationsLoading && (
+                <div className="space-y-2.5" aria-busy="true">
+                  {[0, 1, 2, 3].map((i) => (
+                    <div key={i} className="h-14 animate-pulse rounded-xl bg-muted" />
+                  ))}
+                </div>
+              )}
+              {stationsError && (
+                <div>
+                  <p className="text-sm text-destructive">{stationsError}</p>
+                  <Button
+                    variant="outline"
+                    className="mt-3 h-11 gap-2"
+                    onClick={() => void loadStations()}
+                  >
+                    <RefreshCw className="h-4 w-4" /> Try again
+                  </Button>
+                </div>
+              )}
+              {!stationsLoading &&
+                stations &&
+                groupByType(stations).map(([type, list]) => (
+                  <div key={type} className="mb-5">
+                    <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      {type}
+                    </div>
+                    <div className="space-y-2.5">
+                      {list.map((s) => (
+                        <ChoiceButton
+                          key={s.id}
+                          selected={s.id === answers.stationId}
+                          disabled={!s.available}
+                          sub={s.available ? "Available" : "Booked"}
+                          onClick={() => choose({ stationId: s.id }, "station")}
+                        >
+                          {s.name}
+                        </ChoiceButton>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              {!stationsLoading && stations && stations.every((s) => !s.available) && (
+                <div>
+                  <p className="text-sm text-muted-foreground">
+                    Everything is booked at this time.
+                  </p>
+                  <Button variant="outline" className="mt-3 h-12" onClick={() => setStep("time")}>
+                    Pick another time
+                  </Button>
+                </div>
+              )}
+            </Question>
+          )}
+
+          {step === "name" && (
+            <Question key="name" title="What's your name?">
+              <BigInput
+                autoFocus
+                value={answers.name}
+                maxLength={60}
+                autoComplete="name"
+                enterKeyHint="next"
+                placeholder="Type your name"
+                invalid={showErrors && !isComplete("name", answers)}
+                onChange={(e) => setAnswers(withChange(answers, { name: e.target.value }))}
+                onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), tryNext("name"))}
+              />
+              {err("Please enter your name.")}
+            </Question>
+          )}
+
+          {step === "phone" && (
+            <Question
+              key="phone"
+              title="Your mobile number?"
+              hint="So the venue can reach you about this booking."
+            >
+              <BigInput
+                autoFocus
+                type="tel"
+                inputMode="tel"
+                value={answers.phone}
+                maxLength={20}
+                autoComplete="tel"
+                enterKeyHint="next"
+                placeholder="98765 43210"
+                invalid={showErrors && !isComplete("phone", answers)}
+                onChange={(e) => setAnswers(withChange(answers, { phone: e.target.value }))}
+                onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), tryNext("phone"))}
+              />
+              {err("Please enter a valid mobile number (10-13 digits).")}
+            </Question>
+          )}
+
+          {step === "party" && (
+            <Question key="party" title="How many people?" hint="Including you.">
+              <Stepper
+                value={answers.party}
+                min={1}
+                max={10}
+                onChange={(n) => setAnswers(withChange(answers, { party: n }))}
+              />
+            </Question>
+          )}
+
+          {step === "notes" && (
+            <Question
+              key="notes"
+              title="Anything we should know?"
+              hint="Optional. For example a game you'd like, or a celebration."
+            >
+              <Textarea
+                autoFocus
+                value={answers.notes}
+                maxLength={200}
+                rows={4}
+                className="text-base"
+                onChange={(e) => setAnswers(withChange(answers, { notes: e.target.value }))}
+              />
+            </Question>
+          )}
+
+          {step === "review" && (
+            <Question key="review" title="Check and confirm">
+              <dl className="divide-y divide-border rounded-xl border border-border">
+                <ReviewRow
+                  k="When"
+                  v={`${relativeDayLabel(answers.date!, today)}, ${formatTime12(answers.start!)} · ${durationLabel(answers.duration!)}`}
+                  onEdit={() => jumpTo("day")}
                 />
-              </div>
-              <div>
-                <Label htmlFor="pb-phone">Mobile number</Label>
-                <Input
-                  id="pb-phone"
-                  type="tel"
-                  inputMode="tel"
-                  value={phone}
-                  maxLength={20}
-                  autoComplete="tel"
-                  onChange={(e) => setPhone(e.target.value)}
+                <ReviewRow
+                  k="Station"
+                  v={stations?.find((s) => s.id === answers.stationId)?.name ?? "Selected"}
+                  onEdit={() => jumpTo("time")}
                 />
-              </div>
-              <div>
-                <Label htmlFor="pb-party">How many people</Label>
-                <Input
-                  id="pb-party"
-                  type="number"
-                  min={1}
-                  max={10}
-                  value={party}
-                  onChange={(e) => setParty(Math.max(1, Math.min(10, Number(e.target.value) || 1)))}
-                />
-              </div>
-              <div>
-                <Label htmlFor="pb-notes">Anything we should know? (optional)</Label>
-                <Textarea
-                  id="pb-notes"
-                  value={notes}
-                  maxLength={200}
-                  rows={2}
-                  onChange={(e) => setNotes(e.target.value)}
-                />
-              </div>
+                <ReviewRow k="Name" v={answers.name} onEdit={() => jumpTo("name")} />
+                <ReviewRow k="Mobile" v={answers.phone} onEdit={() => jumpTo("phone")} />
+                <ReviewRow k="People" v={String(answers.party)} onEdit={() => jumpTo("party")} />
+                {answers.notes.trim() && (
+                  <ReviewRow k="Notes" v={answers.notes} onEdit={() => jumpTo("notes")} />
+                )}
+              </dl>
               {/* Honeypot: invisible to people, tempting to bots. Filled = silently ignored. */}
               <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
                 <label>
@@ -382,41 +516,101 @@ export function BookingPage({ slug, code }: { slug: string; code: string }) {
                   />
                 </label>
               </div>
-              {formError && <p className="text-sm text-destructive">{formError}</p>}
-              <Button type="submit" className="w-full" disabled={submitting}>
-                {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : "Request booking"}
-              </Button>
-              <p className="text-center text-xs text-muted-foreground">
+              {formError && <p className="mt-4 text-sm text-destructive">{formError}</p>}
+              {captcha.status === "error" && (
+                <p className="mt-4 text-sm text-destructive">
+                  We couldn't verify your browser.{" "}
+                  <button type="button" className="underline" onClick={() => void captcha.retry()}>
+                    Try again
+                  </button>
+                </p>
+              )}
+              <p className="mt-4 text-xs text-muted-foreground">
                 We only use your details to manage this booking.
               </p>
-            </div>
-          </Section>
-        )}
-      </form>
-    </Shell>
-  );
-}
+            </Question>
+          )}
+        </AnimatePresence>
+      </main>
 
-function Shell({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="min-h-screen bg-background text-foreground">
-      <main className="relative mx-auto max-w-xl px-4 py-8 sm:px-6">{children}</main>
+      {isText && (
+        <ActionBar>
+          {step === "notes" && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-12 px-4"
+              onClick={() => {
+                const cleared = withChange(answers, { notes: "" });
+                setAnswers(cleared);
+                goAfter(cleared, "notes");
+              }}
+            >
+              Skip
+            </Button>
+          )}
+          <Button type="button" className="h-12 flex-1 text-base" onClick={() => tryNext(step)}>
+            OK
+          </Button>
+        </ActionBar>
+      )}
+      {step === "review" && (
+        <ActionBar>
+          <Button
+            type="button"
+            className="h-12 flex-1 text-base"
+            disabled={submitting || captcha.status === "solving" || captcha.status === "error"}
+            onClick={() => void submit()}
+          >
+            {submitting ? (
+              <Loader2 className="h-5 w-5 animate-spin" />
+            ) : captcha.status === "solving" ? (
+              "Securing your booking…"
+            ) : (
+              "Confirm booking"
+            )}
+          </Button>
+        </ActionBar>
+      )}
     </div>
   );
 }
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+
+function groupByType(list: StationSlot[]): [string, StationSlot[]][] {
+  const m = new Map<string, StationSlot[]>();
+  for (const s of list) m.set(s.type, [...(m.get(s.type) ?? []), s]);
+  return [...m.entries()];
+}
+
+function Screen({ children }: { children: React.ReactNode }) {
   return (
-    <section>
-      <h2 className="mb-2 text-sm font-semibold">{title}</h2>
-      {children}
-    </section>
+    <div className="min-h-[100dvh] bg-background text-foreground">
+      <main className="relative mx-auto max-w-lg px-5 py-8">{children}</main>
+    </div>
   );
 }
 function Row({ k, v }: { k: string; v: string }) {
   return (
     <div className="flex justify-between gap-4">
       <dt className="text-muted-foreground">{k}</dt>
-      <dd className="font-medium">{v}</dd>
+      <dd className="text-right font-medium">{v}</dd>
+    </div>
+  );
+}
+function ReviewRow({ k, v, onEdit }: { k: string; v: string; onEdit: () => void }) {
+  return (
+    <div className="flex items-start justify-between gap-3 px-4 py-3">
+      <div className="min-w-0">
+        <dt className="text-xs text-muted-foreground">{k}</dt>
+        <dd className="break-words text-base font-medium">{v}</dd>
+      </div>
+      <button
+        type="button"
+        onClick={onEdit}
+        className="shrink-0 py-1 text-sm text-muted-foreground underline"
+      >
+        Change
+      </button>
     </div>
   );
 }
