@@ -4041,16 +4041,48 @@ function hourLabel(h: number) {
 
 const EMPTY_HEATMAP: number[][] = HEAT_DAYS.map(() => HEAT_HOURS.map(() => 0));
 
-function heatColor(pct: number) {
-  // gray-100 -> blue-300 -> indigo-600
-  const lerp = (a: number[], b: number[], t: number) =>
-    a.map((v, i) => Math.round(v + (b[i] - v) * t));
-  const gray = [243, 244, 246];
-  const blue = [147, 197, 253];
-  const indigo = [79, 70, 229];
-  const t = Math.max(0, Math.min(100, pct)) / 100;
-  const c = t <= 0.5 ? lerp(gray, blue, t / 0.5) : lerp(blue, indigo, (t - 0.5) / 0.5);
+// Sequential "heat" ramp with rising luminance, so more usage always reads as
+// hotter: cold -> blue -> violet -> orange -> yellow (dark theme) / red (light
+// theme). The old ramp started at near-white gray, which on the dark theme
+// made every low-utilization cell look blank.
+const HEAT_STOPS_DARK = [
+  [30, 41, 59], // slate-800 (empty)
+  [37, 99, 235], // blue-600
+  [168, 85, 247], // purple-500
+  [249, 115, 22], // orange-500
+  [253, 224, 71], // yellow-300
+];
+const HEAT_STOPS_LIGHT = [
+  [238, 242, 247], // near-white (empty)
+  [147, 197, 253], // blue-300
+  [192, 132, 252], // purple-400
+  [249, 115, 22], // orange-500
+  [220, 38, 38], // red-600
+];
+
+function heatColor(pct: number, dark = false, scaleMax = 100) {
+  const stops = dark ? HEAT_STOPS_DARK : HEAT_STOPS_LIGHT;
+  const t = Math.max(0, Math.min(1, pct / Math.max(1, scaleMax)));
+  if (pct <= 0) return `rgb(${stops[0].join(", ")})`;
+  const x = t * (stops.length - 1);
+  const i = Math.min(stops.length - 2, Math.floor(x));
+  const f = x - i;
+  const c = stops[i].map((v, k) => Math.round(v + (stops[i + 1][k] - v) * f));
   return `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
+}
+
+/** True while the app is in dark theme (tracks the class on <html>). */
+function useIsDark() {
+  const [dark, setDark] = useState(false);
+  useEffect(() => {
+    const el = document.documentElement;
+    const read = () => setDark(el.classList.contains("dark"));
+    read();
+    const mo = new MutationObserver(read);
+    mo.observe(el, { attributes: true, attributeFilter: ["class"] });
+    return () => mo.disconnect();
+  }, []);
+  return dark;
 }
 
 /* ---------- Top customers ---------- */
@@ -4716,6 +4748,12 @@ function StaffView() {
 }
 
 function UtilizationHeatmap({ data }: { data: number[][] }) {
+  const dark = useIsDark();
+  // Scale the ramp to the busiest slot (floor of 10%) instead of a fixed 0-100%,
+  // so a shop running at 5-20% utilization still shows clear contrast. The
+  // tooltip and legend keep the real percentages.
+  const peak = Math.max(0, ...data.flat());
+  const scaleMax = Math.max(10, peak);
   return (
     <Card>
       <CardContent className="p-6">
@@ -4729,10 +4767,12 @@ function UtilizationHeatmap({ data }: { data: number[][] }) {
             <div
               className="h-2 w-28 rounded-full"
               style={{
-                background: `linear-gradient(to right, ${heatColor(0)}, ${heatColor(50)}, ${heatColor(100)})`,
+                background: `linear-gradient(to right, ${[0, 25, 50, 75, 100]
+                  .map((p) => heatColor(Math.max(p, 1) * (scaleMax / 100), dark, scaleMax))
+                  .join(", ")})`,
               }}
             />
-            <span>100%</span>
+            <span>{scaleMax}%</span>
           </div>
         </div>
 
@@ -4759,7 +4799,7 @@ function UtilizationHeatmap({ data }: { data: number[][] }) {
                       <TooltipTrigger asChild>
                         <div
                           className="h-7 rounded-[4px] transition-transform hover:scale-105"
-                          style={{ backgroundColor: heatColor(pct) }}
+                          style={{ backgroundColor: heatColor(pct, dark, scaleMax) }}
                           aria-label={`${DAY_FULL[day]} ${hourLabel(h)} — ${pct}% utilized`}
                         />
                       </TooltipTrigger>
