@@ -11,6 +11,18 @@ export interface WhatsNewEntry {
  */
 export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
   {
+    id: "2026-09-20-guests-fnb-heatmap",
+    date: "2026-09-20",
+    title: "Guests, F&B and the heatmap",
+    body: "You can now remove a guest from a session: open the station and tap the X on their name. Guests are limited to the number of players your rate allows (a rate with multi-player off is for one person). Sold-out F&B items now move to the end of the list, and the utilization heatmap uses clearer colors so busy hours actually stand out.",
+  },
+  {
+    id: "2026-09-20-pricing-print-time",
+    date: "2026-09-20",
+    title: "Fixed live pricing, GST, receipts and times",
+    body: "The running total now follows the number of players, and a station uses the rate meant for its device (for example the PS5 and PC versions of a rate that share a name). Turning off Charge tax on bills now saves the moment you switch it. Receipts print on one page instead of a page followed by blank ones, and times on invoices and receipts, and today's totals, now follow India time whatever the computer's clock says.",
+  },
+  {
     id: "2026-09-20-search-user-table",
     date: "2026-09-20",
     title: "Search User is now a table",

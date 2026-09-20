@@ -21,8 +21,4 @@ describe("What's new entries", () => {
       expect(e.body.trim()).not.toBe("");
     }
   });
-
-  it("puts the Search User table entry first", () => {
-    expect(WHATS_NEW_ENTRIES[0].id).toBe("2026-09-20-search-user-table");
-  });
 });
