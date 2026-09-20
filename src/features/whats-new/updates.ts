@@ -11,6 +11,12 @@ export interface WhatsNewEntry {
  */
 export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
   {
+    id: "2026-09-21-online-booking",
+    date: "2026-09-21",
+    title: "Customers can book online",
+    body: "Share your booking link and customers can pick a day, time and station themselves, with no login. Stations already booked for that time are greyed out, and bookings need at least 15 minutes' notice. New requests show up under the bell at the top with a pulsing dot. Open it to confirm or decline each one, or to copy your link. In Concurrent logins, tap a row to see what that login did.",
+  },
+  {
     id: "2026-09-21-concurrent-logins",
     date: "2026-09-21",
     title: "See who is logged in",

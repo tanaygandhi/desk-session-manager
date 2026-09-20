@@ -1,3 +1,4 @@
+import { BookingBell } from "@/features/booking-notifications/booking-bell";
 import { ConcurrentLogins } from "@/features/logins/concurrent-logins";
 import { loginEnd, loginKeyFor } from "@/features/logins/api";
 import { createFileRoute } from "@tanstack/react-router";
@@ -2237,6 +2238,7 @@ function Dashboard({
               </div>
             </div>
             <div className="flex items-center gap-2">
+              <BookingBell userId={authUser?.id} />
               <ConcurrentLogins userId={authUser?.id} />
               <Button
                 variant="ghost"

@@ -50,3 +50,29 @@ export async function fetchRecentLogins(): Promise<LoginRow[]> {
     online: Boolean(r.is_online),
   }));
 }
+
+export interface LoginAction {
+  id: string;
+  action: string;
+  createdAt: string;
+  /** How many devices this person was signed in on when it happened (1 = certain). */
+  candidates: number;
+}
+
+export async function fetchLoginActivity(loginId: string): Promise<LoginAction[]> {
+  const { data, error } = await supabase.rpc("list_login_activity", { p_login: loginId });
+  if (error) throw error;
+  return ((data ?? []) as Record<string, unknown>[]).map((r) => ({
+    id: String(r.id),
+    action: String(r.action),
+    createdAt: String(r.created_at),
+    candidates: Number(r.login_candidates ?? 1),
+  }));
+}
+
+const ACTION_LABELS: Record<string, string> = {
+  "auth.pin_success": "Signed in",
+  "auth.pin_failed": "Failed sign-in",
+  "session.bill": "Billed a session",
+};
+export const actionLabel = (a: string): string => ACTION_LABELS[a] ?? a;

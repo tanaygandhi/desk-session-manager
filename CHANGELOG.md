@@ -14,6 +14,24 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-21 — Public online booking, header bell, audit entries linked to logins
+
+**Public booking** (`/<slug>/book<CODE>`, e.g. `/wagmigaminglounge/book233A`; no login).
+Applied to byob-prod, recorded in `supabase/migrations/20260921_public_booking.sql`. Additive only:
+- `tenants.booking_enabled / booking_slug / booking_code` (unique, format-checked); WAGMI GAMING enabled with `wagmigaminglounge` / `233A`.
+- `bookings.seen_at`; new `public_booking_log` (rate limits; RLS on, no policies).
+- Anonymous functions `public_booking_info`, `public_booking_availability`, `public_create_booking`; internal `_pb_*` helpers (not callable by API roles).
+- Staff functions `get_booking_link`, `manage_booking_link`, `list_online_bookings`, `mark_online_bookings_seen`.
+- Online bookings are `pending`, `source='online'`, and appear in the normal Bookings view.
+- Client: `src/features/public-booking/` (page, api, pure slot logic + tests), route `src/routes/$slug.$code.tsx`, bell in `src/features/booking-notifications/`. `index.tsx` gained one import + one `<BookingBell />` line only.
+- Security assessment and limits: see `SECURITY.md`; test script `security/booking-pentest.sh`.
+
+**Audit entries linked to logins** (`20260921_audit_login_link.sql`): `audit_log.login_session_id` /
+`login_candidates`, filled by a BEFORE INSERT trigger from the actor's online login (never blocks an audit
+write); `login_heartbeat` back-fills the sign-in entry; `list_login_activity(login)` (owner/manager) powers the
+expandable row in the Concurrent logins dialog. Only `session.bill` and sign-ins are audited today; other
+sensitive actions (price edits, voids, discounts) are not yet written to `audit_log`.
+
 ## 2026-09-21 — Concurrent logins (header)
 
 New table `login_sessions` (RLS: tenant members may SELECT; all writes via RPCs)

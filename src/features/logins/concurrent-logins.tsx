@@ -5,7 +5,7 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { Users } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,7 +26,13 @@ import {
 } from "@/components/ui/table";
 import { formatDateTime } from "@/lib/time";
 
-import { fetchRecentLogins, loginHeartbeat, loginKeyFor } from "./api";
+import {
+  actionLabel,
+  fetchLoginActivity,
+  fetchRecentLogins,
+  loginHeartbeat,
+  loginKeyFor,
+} from "./api";
 import { describeDevice, relativeAge } from "./device";
 
 const HEARTBEAT_MS = 60_000;
@@ -143,6 +149,7 @@ function LoginTable({
   now: number;
   empty?: string;
 }) {
+  const [openId, setOpenId] = useState<string | null>(null);
   return (
     <div>
       <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -164,28 +171,84 @@ function LoginTable({
           </TableHeader>
           <TableBody>
             {rows.map((r) => (
-              <TableRow key={r.id}>
-                <TableCell className="font-medium">{r.name}</TableCell>
-                <TableCell className="capitalize">{r.role || "—"}</TableCell>
-                <TableCell>{r.device}</TableCell>
-                <TableCell className="whitespace-nowrap">{formatDateTime(r.startedAt)}</TableCell>
-                <TableCell className="whitespace-nowrap">
-                  {relativeAge(new Date(r.lastSeenAt).getTime(), now)}
-                </TableCell>
-                <TableCell>
-                  {r.online ? (
-                    <Badge>Online</Badge>
-                  ) : r.endedAt ? (
-                    <Badge variant="secondary">Signed out</Badge>
-                  ) : (
-                    <Badge variant="outline">Idle</Badge>
-                  )}
-                </TableCell>
-              </TableRow>
+              <Fragment key={r.id}>
+                <TableRow
+                  className="cursor-pointer"
+                  tabIndex={0}
+                  aria-expanded={openId === r.id}
+                  onClick={() => setOpenId(openId === r.id ? null : r.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setOpenId(openId === r.id ? null : r.id);
+                    }
+                  }}
+                >
+                  <TableCell className="font-medium">{r.name}</TableCell>
+                  <TableCell className="capitalize">{r.role || "—"}</TableCell>
+                  <TableCell>{r.device}</TableCell>
+                  <TableCell className="whitespace-nowrap">{formatDateTime(r.startedAt)}</TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    {relativeAge(new Date(r.lastSeenAt).getTime(), now)}
+                  </TableCell>
+                  <TableCell>
+                    {r.online ? (
+                      <Badge>Online</Badge>
+                    ) : r.endedAt ? (
+                      <Badge variant="secondary">Signed out</Badge>
+                    ) : (
+                      <Badge variant="outline">Idle</Badge>
+                    )}
+                  </TableCell>
+                </TableRow>
+                {openId === r.id && (
+                  <TableRow>
+                    <TableCell colSpan={6} className="bg-muted/30">
+                      <LoginActivity loginId={r.id} />
+                    </TableCell>
+                  </TableRow>
+                )}
+              </Fragment>
             ))}
           </TableBody>
         </Table>
       )}
     </div>
+  );
+}
+
+/** Audit entries recorded on one login (owners/managers; others see none). */
+function LoginActivity({ loginId }: { loginId: string }) {
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ["login-activity", loginId],
+    queryFn: () => fetchLoginActivity(loginId),
+  });
+  if (isLoading) return <div className="text-xs text-muted-foreground">Loading activity…</div>;
+  if (isError) return <div className="text-xs text-destructive">Couldn't load activity.</div>;
+  if (!data || data.length === 0)
+    return (
+      <div className="text-xs text-muted-foreground">
+        No recorded actions on this login (only owners and managers can see them).
+      </div>
+    );
+  return (
+    <ul className="space-y-1 text-xs">
+      {data.map((a) => (
+        <li key={a.id} className="flex justify-between gap-4">
+          <span>
+            {actionLabel(a.action)}
+            {a.candidates > 1 && (
+              <span className="text-muted-foreground">
+                {" "}
+                (signed in on {a.candidates} devices at the time)
+              </span>
+            )}
+          </span>
+          <span className="whitespace-nowrap text-muted-foreground">
+            {formatDateTime(a.createdAt)}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
