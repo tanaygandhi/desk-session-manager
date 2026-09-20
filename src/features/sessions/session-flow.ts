@@ -1,0 +1,102 @@
+/**
+ * Pure helpers for the session lifecycle that used to be inlined in the
+ * dashboard: which server session a station points at, how a checkout's
+ * figures are compared with the server's, and pause accounting. No React, no
+ * network -- so each rule can be tested on its own.
+ */
+
+/** station id -> id of its live session row. */
+export type SessionRegistry = Record<string, string>;
+
+/**
+ * The session id a station is on. Falls back to the station id itself when we
+ * have no session recorded -- kept deliberately identical to the old inline
+ * `ids[stationId] ?? stationId` (the server then just answers "not found").
+ */
+export function sessionIdFor(registry: SessionRegistry, stationId: string): string {
+  return registry[stationId] ?? stationId;
+}
+
+/** Point `toId` at the session `fromId` had (a transfer), and forget `fromId`. */
+export function moveSessionId(registry: SessionRegistry, fromId: string, toId: string): void {
+  registry[toId] = sessionIdFor(registry, fromId);
+  delete registry[fromId];
+}
+
+export type PaymentMethod = "cash" | "upi" | "card" | "free" | "other";
+
+/**
+ * UI payment method -> the DB enum. The enum has no "split", so a split (and
+ * anything unknown) is stored as "other"; the payment reference carries the
+ * per-method breakdown instead.
+ */
+export function toPaymentMethod(method: string): PaymentMethod {
+  const m = method.toLowerCase();
+  return m === "cash" || m === "upi" || m === "card" || m === "free" ? m : "other";
+}
+
+export interface ClientBill {
+  subtotal?: number;
+  discount?: number;
+  tax?: number;
+  total: number;
+}
+
+export interface ServerBill {
+  subtotal?: number;
+  discount_amount?: number;
+  tax_amount?: number;
+  total_charged?: number;
+}
+
+export interface BillMismatch {
+  subtotal: boolean;
+  discount: boolean;
+  tax: boolean;
+  total: boolean;
+}
+
+/**
+ * Compare what the checkout screen showed with what the server actually
+ * charged, component by component, so a divergence points straight at which
+ * figure (rate, discount or tax) disagrees.
+ *
+ * A flag is true only when BOTH sides are known numbers and differ by more
+ * than 50 paise -- a missing client value (an older caller, a flat-rate flow
+ * that never computed it) is never a "mismatch"; there's nothing to compare.
+ *
+ * The server clamps a discount to [0, subtotal] before storing it, so the
+ * client's discount is clamped the same way before comparing; otherwise a
+ * legitimately over-large discount (a big points redemption on a short
+ * session, a comped visit) would read as a false mismatch.
+ */
+export function billMismatch(client: ClientBill, server: ServerBill | null): BillMismatch {
+  const diverges = (a: unknown, b: unknown) =>
+    typeof a === "number" && typeof b === "number" && Math.abs(a - b) > 0.5;
+  const expectedDiscount = Math.max(
+    0,
+    Math.min(client.discount ?? 0, client.subtotal ?? Number.POSITIVE_INFINITY),
+  );
+  return {
+    subtotal: diverges(client.subtotal, server?.subtotal),
+    discount: diverges(expectedDiscount, server?.discount_amount ?? 0),
+    tax: diverges(client.tax, server?.tax_amount),
+    total: diverges(client.total, server?.total_charged),
+  };
+}
+
+export const hasMismatch = (m: BillMismatch): boolean =>
+  m.subtotal || m.discount || m.tax || m.total;
+
+/**
+ * Total paused seconds after a resume: what was already banked plus the pause
+ * that is ending now (never negative, even if the clock moved backwards).
+ */
+export function pausedSecondsAfterResume(
+  totalPausedSeconds: number | undefined,
+  pausedAt: Date | null | undefined,
+  nowMs: number,
+): number {
+  const pausedFor = pausedAt ? (nowMs - pausedAt.getTime()) / 1000 : 0;
+  return (totalPausedSeconds ?? 0) + Math.max(0, pausedFor);
+}

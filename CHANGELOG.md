@@ -14,6 +14,21 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-20 — Guests and session logic split out of the 9.5k-line dashboard file
+
+No behaviour change; first step of breaking `src/routes/index.tsx` up.
+New `src/features/sessions/`:
+- `guests.ts` -- pure rules: `canAddGuest`, `guestCapMessage`, `hydrateGuests`
+  (rebuild guest lists from the database, pad to the server's head count, keep
+  an optimistic local add).
+- `use-session-guests.ts` -- the guest state + add/remove/clear/move/hydrate;
+  removal is server-first.
+- `session-flow.ts` -- `sessionIdFor` / `moveSessionId`, `toPaymentMethod`,
+  `billMismatch` / `hasMismatch`, `pausedSecondsAfterResume`.
+22 new tests (97 total). `index.tsx` is ~95 lines shorter and now only calls
+these. Remaining inline in the dashboard: session start/pause/end/transfer
+handlers, `sessionIds` writes.
+
 ## 2026-09-20 — All display and "today/day/hour" logic now runs in IST
 
 Invoices (and every other on-screen time) called `toLocaleString()` /

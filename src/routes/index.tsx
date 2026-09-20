@@ -253,6 +253,16 @@ import {
   stopSession,
   getTodayRevenue,
 } from "@/features/sessions/api";
+import { useSessionGuests } from "@/features/sessions/use-session-guests";
+import type { Player } from "@/features/sessions/guests";
+import {
+  billMismatch,
+  hasMismatch,
+  moveSessionId,
+  pausedSecondsAfterResume,
+  sessionIdFor,
+  toPaymentMethod,
+} from "@/features/sessions/session-flow";
 import {
   addServiceLine,
   applicableServices,
@@ -848,13 +858,6 @@ interface Station {
   ratePrice?: number;
 }
 
-interface Player {
-  name: string;
-  phone?: string;
-  isPrimary: boolean;
-  /** DB id from session_players, once the add has round-tripped to Supabase. */
-  id?: string;
-}
 
 function menuStock(name: string): number {
   return FNB_MENU.find((m) => m.name === name)?.stock ?? Infinity;
@@ -1186,7 +1189,15 @@ function Dashboard({
   const [staff, setStaff] = useState<StaffMember[]>(DEFAULT_STAFF);
   const [cafeProfile, setCafeProfile] = useState<CafeProfile>(DEFAULT_CAFE_PROFILE);
   const sessionIds = useRef<Record<string, string>>({});
-  const [sessionPlayers, setSessionPlayers] = useState<Record<string, Player[]>>({});
+  const guests = useSessionGuests({
+    sessionIdFor: (stationId) => sessionIdFor(sessionIds.current, stationId),
+    // Everyone on the session, primary included, that this station's rate allows.
+    capFor: (stationId) => {
+      const st = stations.find((x) => x.id === stationId);
+      return maxPlayersForCard(rateCardFor(st?.billing, rateCards, st?.type));
+    },
+  });
+  const { sessionPlayers } = guests;
   const [addItemsFor, setAddItemsFor] = useState<string | null>(null);
   const [playersFor, setPlayersFor] = useState<string | null>(null);
   const [activeInvoice, setActiveInvoice] = useState<InvoiceRecord | null>(null);
@@ -1282,31 +1293,7 @@ function Dashboard({
         };
       });
       setStations(mapped);
-      // Hydrate the guest list from the database. It used to live only in this
-      // component's memory, so a reload/republish/second device forgot every
-      // guest and priced the session as 1 player (the running total fell back
-      // to the base rate) even though the server -- which bills by
-      // sessions.player_count -- still had them all.
-      setSessionPlayers((prev) => {
-        const next: Record<string, Player[]> = {};
-        for (const [stationId, active] of byStation) {
-          const fromDb: Player[] = (active.session_players ?? []).map((p) => ({
-            id: String(p.id),
-            name: p.player_name,
-            phone: p.player_phone ?? undefined,
-            isPrimary: false,
-          }));
-          // player_count includes the primary; pad if rows lag the count.
-          const want = Math.max(0, Number(active.player_count ?? 1) - 1);
-          while (fromDb.length < want) {
-            fromDb.push({ name: `Guest ${fromDb.length + 2}`, isPrimary: false });
-          }
-          const local = prev[stationId] ?? [];
-          // Keep an optimistic local add that hasn't round-tripped yet.
-          next[stationId] = fromDb.length >= local.length ? fromDb : local;
-        }
-        return next;
-      });
+      guests.hydrate(byStation);
       setStationsError(null);
     } catch (err: any) {
       console.warn("[Supabase] Station fetch failed:", err?.message);
@@ -1696,7 +1683,7 @@ function Dashboard({
   };
 
   const handlePause = (stationId: string) => {
-    const sessionId = sessionIds.current[stationId] ?? stationId;
+    const sessionId = sessionIdFor(sessionIds.current, stationId);
     try {
       supabase
         .rpc("pause_session", { p_session_id: sessionId })
@@ -1716,7 +1703,7 @@ function Dashboard({
   };
 
   const handleResume = (stationId: string) => {
-    const sessionId = sessionIds.current[stationId] ?? stationId;
+    const sessionId = sessionIdFor(sessionIds.current, stationId);
     try {
       supabase
         .rpc("resume_session", { p_session_id: sessionId })
@@ -1727,12 +1714,11 @@ function Dashboard({
       console.warn("[Supabase] resume_session failed, using local state:", err);
     }
     const resume = (s: Station): Station => {
-      const pausedFor = s.pausedAt ? (Date.now() - s.pausedAt.getTime()) / 1000 : 0;
       return {
         ...s,
         isPaused: false,
         pausedAt: null,
-        totalPausedSeconds: (s.totalPausedSeconds ?? 0) + Math.max(0, pausedFor),
+        totalPausedSeconds: pausedSecondsAfterResume(s.totalPausedSeconds, s.pausedAt, Date.now()),
       };
     };
     setStations((prev) => prev.map((s) => (s.id === stationId ? resume(s) : s)));
@@ -1741,83 +1727,12 @@ function Dashboard({
   };
 
   const handleAddPlayer = (stationId: string, player: Player) => {
-    // Cap at the rate card's max players (1 when multi-player is off) -- billing
-    // never charges beyond it, so extra people would otherwise ride free.
-    const st = stations.find((s) => s.id === stationId);
-    const cap = maxPlayersForCard(rateCardFor(st?.billing, rateCards, st?.type));
-    if (1 + (sessionPlayers[stationId]?.length ?? 0) >= cap) {
-      toast.error(
-        cap <= 1
-          ? "This rate is for one person"
-          : `Maximum ${cap} players on this rate`,
-        {
-          description:
-            cap <= 1
-              ? "Turn on multi-player for this rate card in Settings to add guests."
-              : "Raise the card's max players in Settings to add more.",
-        },
-      );
-      return;
-    }
-    const sessionId = sessionIds.current[stationId] ?? stationId;
-    setSessionPlayers((prev) => ({ ...prev, [stationId]: [...(prev[stationId] ?? []), player] }));
-    try {
-      supabase
-        .rpc("add_session_player", {
-          p_session_id: sessionId,
-          p_name: player.name,
-          p_phone: player.phone ?? null,
-        })
-        .then(({ data, error }: { data: { player_id?: string } | null; error: unknown }) => {
-          if (error) {
-            console.warn("[Supabase] add_session_player failed, using local state:", error);
-            return;
-          }
-          // Billing (extra-player surcharge) reads sessions.player_count server-side, which this
-          // RPC increments — the DB id below is only needed so a later remove can undo it there too.
-          if (data?.player_id) {
-            setSessionPlayers((prev) => ({
-              ...prev,
-              [stationId]: (prev[stationId] ?? []).map((p) =>
-                p === player ? { ...p, id: data.player_id } : p,
-              ),
-            }));
-          }
-        });
-    } catch (err) {
-      console.warn("[Supabase] add_session_player failed, using local state:", err);
-    }
+    guests.addGuest(stationId, player);
   };
 
   const handleRemovePlayer = async (stationId: string, index: number) => {
-    const sessionId = sessionIds.current[stationId] ?? stationId;
-    const player = sessionPlayers[stationId]?.[index];
-    if (!player) return;
-    // The server bills by sessions.player_count, so a guest is only really gone
-    // once remove_session_player succeeds. Removing them on screen first (the old
-    // behaviour) left the bill still counting them if the call failed, or if the
-    // guest had no database row yet.
-    if (!player.id) {
-      toast.error("Can't remove this guest yet", {
-        description: "It's still saving. Try again in a moment.",
-      });
-      void refetchStations();
-      return;
-    }
-    const { error } = await supabase.rpc("remove_session_player", {
-      p_session_id: sessionId,
-      p_player_id: player.id,
-    });
-    if (error) {
-      console.warn("[Supabase] remove_session_player failed:", error);
-      toast.error("Couldn't remove the guest", { description: "Nothing was changed. Try again." });
-      return;
-    }
-    setSessionPlayers((prev) => ({
-      ...prev,
-      [stationId]: (prev[stationId] ?? []).filter((p) => p.id !== player.id),
-    }));
-    toast.success(`${player.name} removed`);
+    const result = await guests.removeGuest(stationId, index);
+    if (result === "not-saved") void refetchStations();
   };
 
   const handleUpdateFnb = (stationId: string, items: FnbItem[]) => {
@@ -1827,7 +1742,7 @@ function Dashboard({
   };
 
   const remoteStop = (stationId: string, method: "cash" | "upi" | "card" | "free" | "other") => {
-    const sessionId = sessionIds.current[stationId] ?? stationId;
+    const sessionId = sessionIdFor(sessionIds.current, stationId);
 
     stopSession({ session_id: sessionId, payment_method: method, discount_amount: 0 })
       .then(() => {
@@ -1888,7 +1803,7 @@ function Dashboard({
       0,
       "Unbilled",
     );
-    setSessionPlayers((prev) => ({ ...prev, [stationId]: [] }));
+    guests.clearGuests(stationId);
     clearStation(stationId);
     toast.success("Session ended", { description: `${stationName} is now available.` });
   };
@@ -1908,9 +1823,8 @@ function Dashboard({
       paymentReference?: string;
     },
   ) => {
-    const m = method.toLowerCase();
     const billed = stations.find((s) => s.id === stationId);
-    const sessionId = sessionIds.current[stationId] ?? stationId;
+    const sessionId = sessionIdFor(sessionIds.current, stationId);
 
     // AWAIT the session stop -- must complete before invoice generation,
     // since generate_invoice_from_session requires status = 'completed'.
@@ -1923,8 +1837,7 @@ function Dashboard({
     try {
       stoppedSession = await stopSession({
         session_id: sessionId,
-        payment_method:
-          m === "cash" || m === "upi" || m === "card" || m === "free" ? (m as any) : "other",
+        payment_method: toPaymentMethod(method),
         // The DB payment_method enum has no "split" value, so a split payment is
         // stored as "other" -- payment_reference is what carries the actual
         // per-method breakdown through to the invoice instead of losing it.
@@ -1950,25 +1863,17 @@ function Dashboard({
     // True only when BOTH sides are known numbers and they actually differ --
     // a missing client value (an older caller, a flat-rate flow that never
     // computed it) must never read as a "mismatch"; there's nothing to compare.
-    const diverges = (a: unknown, b: unknown) =>
-      typeof a === "number" && typeof b === "number" && Math.abs(a - b) > 0.5;
     const serverTotal = stoppedSession?.total_charged;
-    // stop-session clamps discount_amount to [0, subtotal] before storing it
-    // (a session can never be discounted below ₹0) -- mirror that clamp here,
-    // or a discount that legitimately exceeds the subtotal (a big points
-    // redemption on a short session, a comped visit) reads as a false
-    // mismatch even though the server did exactly the right thing.
-    const expectedDiscount = Math.max(
-      0,
-      Math.min(meta?.discountAmount ?? 0, meta?.clientSubtotal ?? Number.POSITIVE_INFINITY),
+    const mismatch = billMismatch(
+      {
+        subtotal: meta?.clientSubtotal,
+        discount: meta?.discountAmount,
+        tax: meta?.clientTaxAmount,
+        total: amount,
+      },
+      stoppedSession,
     );
-    const mismatch = {
-      subtotal: diverges(meta?.clientSubtotal, stoppedSession?.subtotal),
-      discount: diverges(expectedDiscount, stoppedSession?.discount_amount ?? 0),
-      tax: diverges(meta?.clientTaxAmount, stoppedSession?.tax_amount),
-      total: diverges(amount, serverTotal),
-    };
-    const amountMismatch = mismatch.subtotal || mismatch.discount || mismatch.tax || mismatch.total;
+    const amountMismatch = hasMismatch(mismatch);
     if (amountMismatch) {
       console.warn(`[BillingMismatch] station ${stationId}:`, {
         client: {
@@ -2053,7 +1958,7 @@ function Dashboard({
       });
     }
 
-    setSessionPlayers((prev) => ({ ...prev, [stationId]: [] }));
+    guests.clearGuests(stationId);
     clearStation(stationId);
     toast.success(`Session ended. ₹${amount} collected via ${method}`, {
       description:
@@ -2092,7 +1997,7 @@ function Dashboard({
     const dest = stations.find((s) => s.id === toId);
     if (!src || !dest) return;
     transferStationRpc({
-      sessionId: sessionIds.current[fromId] ?? fromId,
+      sessionId: sessionIdFor(sessionIds.current, fromId),
       fromStationId: fromId,
       toStationId: toId,
       reason,
@@ -2126,9 +2031,8 @@ function Dashboard({
         return s;
       }),
     );
-    sessionIds.current[toId] = sessionIds.current[fromId] ?? fromId;
-    delete sessionIds.current[fromId];
-    setSessionPlayers((prev) => ({ ...prev, [toId]: prev[fromId] ?? [], [fromId]: [] }));
+    moveSessionId(sessionIds.current, fromId, toId);
+    guests.moveGuests(fromId, toId);
     setSessionCustomers((prev) => {
       const next = { ...prev };
       if (next[fromId]) next[toId] = next[fromId];
@@ -2469,7 +2373,7 @@ function Dashboard({
                     <FnbQuickSalePanel
                       stations={stations}
                       onUpdateFnb={handleUpdateFnb}
-                      sessionIdFor={(id) => sessionIds.current[id] ?? id}
+                      sessionIdFor={(id) => sessionIdFor(sessionIds.current, id)}
                     />
                   </MotionWrapper>
                 ) : activeNav === "invoices" ? (
@@ -2552,7 +2456,7 @@ function Dashboard({
                 graceMinutes={cafeProfile.gracePeriodMinutes}
                 taxRate={cafeProfile.taxEnabled ? Number(cafeProfile.taxRate) || 0 : 0}
                 taxLabel={cafeProfile.taxLabel}
-                sessionId={sessionIds.current[selected.id] ?? selected.id}
+                sessionId={sessionIdFor(sessionIds.current, selected.id)}
                 now={now}
                 players={sessionPlayers[selected.id] ?? []}
                 onRemovePlayer={(i) => void handleRemovePlayer(selected.id, i)}
@@ -2587,7 +2491,7 @@ function Dashboard({
                   fnbUsed={usedStock(stations)}
                   onUpdateFnb={(items) => handleUpdateFnb(st.id, items)}
                   onDone={() => setAddItemsFor(null)}
-                  sessionId={sessionIds.current[st.id] ?? st.id}
+                  sessionId={sessionIdFor(sessionIds.current, st.id)}
                 />
               );
             })()}
