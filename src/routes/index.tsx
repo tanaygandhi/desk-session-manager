@@ -1408,6 +1408,10 @@ function Dashboard({
       .fetchTenant()
       .then((t) => {
         if (!t) return;
+        // The bill reads tax/grace/currency from cafeProfile. It used to keep the
+        // built-in default (tax ON, 18%) until Settings was opened, so a venue with
+        // GST switched off still saw 18% on every bill after a page load.
+        setCafeProfile((prev) => settingsApi.tenantToProfile(t, prev));
         setLoyalty({
           enabled: t.loyalty_enabled ?? DEFAULT_LOYALTY.enabled,
           pointsPerRupee: Number(t.points_per_rupee ?? DEFAULT_LOYALTY.pointsPerRupee),

@@ -328,3 +328,57 @@ browsers without `:has()`.
   WAGMI prints on a roll.
 - Add the headless-Chrome page-count check as a scripted test so the next
   print change is verified automatically.
+
+---
+
+## Incident #4 — Bill showed GST even though GST was switched off (WAGMI)
+
+**Severity:** Medium-high. No wrong money was taken by the server, but the
+on-screen bill, the invoice/receipt and the "collected" toast showed a total
+with 18% added, while the database recorded the no-GST amount. Customers could
+be asked to pay GST the venue had turned off, and receipts disagreed with the
+books.
+
+### Timeline
+
+- 2026-09-20: reported that toggling "Charge tax on bills" off did not stop
+  GST appearing. A first fix made the switch save immediately (it had only
+  saved with the "Save Changes" button). That was a real bug but not this one.
+- 2026-09-21: reported again — GST still on every bill, even after hard
+  refreshes. The database already had `tax_enabled = false`.
+
+### Root cause
+
+The dashboard keeps its business settings in `cafeProfile`, initialised to a
+built-in default with **tax ON at 18%**. It fetched the tenant row on load but
+only used it for loyalty settings; the profile was filled from the database
+only when someone opened **Settings → Business profile**. Until then (and after
+every page load) every bill was computed with the default 18%.
+
+- The server (`stop-session`) reads `tenants.tax_enabled` itself, so what it
+  charged and stored was correct (no GST).
+- The checkout screen, invoice and toast use the client's figure, so they
+  showed GST. The existing mismatch check only logs a console warning.
+
+### Fix
+
+The dashboard now loads the tenant's tax, grace and currency settings into
+`cafeProfile` on start (`settingsApi.tenantToProfile`). Regression tests pin
+that a database value of `tax_enabled = false` wins over the default of ON.
+
+### Why didn't this get caught earlier
+
+- **It only appears when GST is OFF.** Every tenant with the default (ON) looked
+  fine, so it never showed up in ordinary use.
+- **Visiting Settings hid it**, which is exactly what an owner does right after
+  changing the switch — so testing the toggle itself made it look fixed.
+- **The mismatch warning was silent.** Client vs server tax disagreements were
+  only logged to the console, never shown to staff.
+
+### Follow-up (not yet done)
+
+- Show the server's charged total on the invoice/toast instead of the client's,
+  or surface a visible warning when they differ.
+- The default profile is still "tax ON" until the tenant fetch returns (a
+  fraction of a second); a bill opened in that window, or after a failed fetch,
+  would use it.
