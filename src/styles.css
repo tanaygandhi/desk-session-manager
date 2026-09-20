@@ -198,8 +198,15 @@
 }
 
 
-/* Invoice receipt printing: show only the receipt, always on white paper. */
+/* Invoice receipt printing: print only the receipt, on white paper.
+ *
+ * The old version hid the app with `visibility: hidden`. Hidden elements still
+ * take up space, so the whole dashboard was laid out (invisibly) across
+ * several sheets and the receipt printed on a page followed by 4-5 blank ones.
+ * Everything that isn't the receipt is now display: none, so it takes no space
+ * at all. */
 @media print {
+  /* Fallback for browsers without :has() -- they ignore the rules below. */
   body * {
     visibility: hidden !important;
   }
@@ -207,9 +214,48 @@
   .byob-receipt * {
     visibility: visible !important;
   }
+
+  /* Radix locks page scroll with body[data-scroll-locked] (overflow: hidden,
+     position: relative); a screen-sized, clipped body paginates badly. */
+  html,
+  body,
+  body[data-scroll-locked] {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+  }
+
+  /* Drop the app shell and any other portal (toasts, menus) from the layout. */
+  body > *:not(:has(.byob-receipt)) {
+    display: none !important;
+  }
+  /* Inside the receipt's own portal, drop the dialog overlay. */
+  body > *:has(.byob-receipt) > *:not(:has(.byob-receipt)) {
+    display: none !important;
+  }
+
+  /* shadcn's DialogContent is position: fixed + translate()'d to centre it on
+     screen; make it an ordinary block so the receipt flows onto the page. */
+  .byob-receipt-dialog,
   .byob-receipt {
-    position: absolute !important;
-    inset: 0 auto auto 0 !important;
+    box-sizing: border-box !important;
+  }
+  .byob-receipt-dialog {
+    position: static !important;
+    transform: none !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: none !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+    border: none !important;
+    background: #fff !important;
+  }
+  .byob-receipt {
+    position: static !important;
     width: 100% !important;
     max-width: 100% !important;
     margin: 0 !important;
@@ -219,21 +265,10 @@
     box-shadow: none !important;
     background: #fff !important;
     color: #111 !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
   .byob-no-print {
     display: none !important;
-  }
-  /* shadcn's DialogContent is fixed + translate()'d for centering; .byob-receipt's
-     own position: absolute resolves against that ancestor, and browsers render
-     position: fixed inconsistently in print — together these produced a blank
-     printed page. Neutralize the dialog wrapper so .byob-receipt's absolute
-     positioning resolves against the page instead. */
-  .byob-receipt-dialog {
-    position: static !important;
-    transform: none !important;
-    max-height: none !important;
-    overflow: visible !important;
-    box-shadow: none !important;
-    border: none !important;
   }
 }

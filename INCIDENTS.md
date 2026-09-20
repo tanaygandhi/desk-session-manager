@@ -282,3 +282,49 @@ audit row.
   free/discount/void behind owner or manager. See the 2026-09-19 audit.
 - Default owner PIN `1234` is still active on 10 of 11 tenants (audit finding,
   separate from this incident).
+
+---
+
+## Incident #3 — Receipt printed on one page followed by 4-6 blank pages
+
+| | |
+|---|---|
+| **Date** | 2026-09-20 (reported; an earlier fix, `6d2dd95`, had not fully resolved it) |
+| **Severity** | Low-Medium — wasted paper at the counter; receipt itself printed correctly |
+| **Tenant(s) affected** | Any tenant printing an invoice (reported at WAGMI) |
+| **Status** | Fixed in `src/styles.css`; verified by printing a reproduction to PDF (4 pages -> 1). Live after publish. |
+
+### Root cause
+
+The `@media print` rules hid the app with `body * { visibility: hidden }` and
+made only `.byob-receipt` visible. `visibility: hidden` keeps an element's
+layout box, so the whole dashboard (tall, `min-h-screen`) was still laid out —
+invisibly — across several sheets, and the receipt was followed by that many
+blank pages. The earlier fix only stopped the dialog wrapper from blanking the
+*first* page (fixed + translate); it left the layout footprint in place.
+Radix also locks page scroll with `body[data-scroll-locked]`
+(`overflow: hidden; position: relative`), which a print layout doesn't want.
+
+### Fix
+
+Everything that isn't the receipt is now `display: none` (the app shell, any
+other portal, and the dialog overlay), `html/body` are released from the
+scroll lock, and the dialog wrapper and receipt are plain static blocks with
+`box-sizing: border-box`. The old `visibility` rules stay as a fallback for
+browsers without `:has()`.
+
+### Why didn't this get caught earlier
+
+- **Print output is never exercised by any test or by eye in review** — the
+  first fix was verified on-screen, where the dialog looks right.
+- **The reproduction needs a print engine.** This one was reproduced and
+  checked by rendering a minimal page with the same structure (tall app +
+  Radix-style fixed dialog + `body[data-scroll-locked]`) to PDF with headless
+  Chrome and counting pages: old CSS = 4, new CSS = 1.
+
+### Follow-up (not yet done)
+
+- Thermal printers (58/80 mm) haven't been tested; add an `@page` size if
+  WAGMI prints on a roll.
+- Add the headless-Chrome page-count check as a scripted test so the next
+  print change is verified automatically.
