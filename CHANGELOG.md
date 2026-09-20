@@ -14,6 +14,14 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-21 — Checkout settles at the server's total
+
+`handleBill` (`src/routes/index.tsx`) now uses the server's `total_charged` (via
+`settledAmount`, `src/features/sessions/session-flow.ts`, tested) for the
+"collected" toast, session history/shift totals, customer lifetime spend and the
+fallback invoice; a warning toast shows if it differs from the on-screen total.
+The server-generated invoice was already built from the stored session.
+
 ## 2026-09-21 — Public online booking, header bell, audit entries linked to logins
 
 **Public booking** (`/<slug>/book<CODE>`, e.g. `/wagmigaminglounge/book233A`; no login).

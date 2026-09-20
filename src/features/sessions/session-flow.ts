@@ -100,3 +100,13 @@ export function pausedSecondsAfterResume(
   const pausedFor = pausedAt ? (nowMs - pausedAt.getTime()) / 1000 : 0;
   return (totalPausedSeconds ?? 0) + Math.max(0, pausedFor);
 }
+
+/**
+ * The amount a checkout really settled at. The server computes and stores the
+ * charge (invoice, reports and books all read it), so it wins over the figure the
+ * screen showed; the screen's figure is used only if the server gave no usable one.
+ */
+export function settledAmount(clientAmount: number, serverTotal: unknown): number {
+  const n = typeof serverTotal === "string" ? Number(serverTotal) : serverTotal;
+  return typeof n === "number" && Number.isFinite(n) && n >= 0 ? n : clientAmount;
+}

@@ -6,6 +6,7 @@ import {
   moveSessionId,
   pausedSecondsAfterResume,
   sessionIdFor,
+  settledAmount,
   toPaymentMethod,
 } from "./session-flow";
 
@@ -93,5 +94,22 @@ describe("pausedSecondsAfterResume", () => {
 
   it("never goes negative if the clock moved backwards", () => {
     expect(pausedSecondsAfterResume(10, new Date(2_000_000), 1_000_000)).toBe(10);
+  });
+});
+
+describe("settledAmount", () => {
+  it("the server's charge wins over the screen's", () => {
+    expect(settledAmount(354, 300)).toBe(300);
+    expect(settledAmount(300, 0)).toBe(0); // a genuine free/zero bill is still the server's answer
+  });
+  it("accepts a numeric string from the API", () => {
+    expect(settledAmount(354, "300.00")).toBe(300);
+  });
+  it("falls back to the screen only when the server gave nothing usable", () => {
+    expect(settledAmount(354, undefined)).toBe(354);
+    expect(settledAmount(354, null)).toBe(354);
+    expect(settledAmount(354, "abc")).toBe(354);
+    expect(settledAmount(354, Number.NaN)).toBe(354);
+    expect(settledAmount(354, -5)).toBe(354);
   });
 });

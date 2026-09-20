@@ -377,8 +377,11 @@ that a database value of `tax_enabled = false` wins over the default of ON.
 
 ### Follow-up (not yet done)
 
-- Show the server's charged total on the invoice/toast instead of the client's,
-  or surface a visible warning when they differ.
+- ~~Show the server's charged total instead of the client's, and warn when they
+  differ.~~ **Done (2026-09-21):** after checkout the toast, session history and
+  shift totals, customer lifetime spend and the fallback invoice all use the
+  server's `total_charged` (`settledAmount` in `session-flow.ts`); a visible
+  warning toast appears if it differs from what the screen showed.
 - The default profile is still "tax ON" until the tenant fetch returns (a
   fraction of a second); a bill opened in that window, or after a failed fetch,
   would use it.

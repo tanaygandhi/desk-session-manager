@@ -282,6 +282,7 @@ import {
   moveSessionId,
   pausedSecondsAfterResume,
   sessionIdFor,
+  settledAmount,
   toPaymentMethod,
 } from "@/features/sessions/session-flow";
 import {
@@ -1917,6 +1918,17 @@ function Dashboard({
       });
     }
 
+    // From here on the amount that counts is what the server charged and stored
+    // (it is what the invoice, reports and the books show). The screen's figure
+    // is only used when the server gave none.
+    const finalAmount = settledAmount(amount, serverTotal);
+    if (mismatch.total) {
+      toast.warning(`Billed ₹${finalAmount}, but the screen showed ₹${amount}`, {
+        description: "The invoice uses the billed amount. Please check with the customer.",
+        duration: 15000,
+      });
+    }
+
     // Track only a billing that actually went through -- a session that was
     // already completed by a prior call (e.g. a race from a fast double-tap)
     // fails the stopSession() above and returns before this ever fires.
@@ -1946,7 +1958,7 @@ function Dashboard({
     // Clean up local state only after the session is confirmed stopped.
     delete sessionIds.current[stationId];
     void refetchStations();
-    logSession(billed, amount, method);
+    logSession(billed, finalAmount, method);
 
     // Loyalty: redeem first, then award earned points for this visit.
     const cust = sessionCustomers[stationId];
@@ -1960,7 +1972,7 @@ function Dashboard({
                 ...c,
                 loyalty_points: Math.max(0, (c.loyalty_points ?? 0) - redeemed + earned),
                 total_sessions: (c.total_sessions ?? 0) + 1,
-                total_spent: (c.total_spent ?? 0) + amount,
+                total_spent: (c.total_spent ?? 0) + finalAmount,
                 last_visit: "Just now",
               }
             : c,
@@ -1985,7 +1997,7 @@ function Dashboard({
 
     guests.clearGuests(stationId);
     clearStation(stationId);
-    toast.success(`Session ended. ₹${amount} collected via ${method}`, {
+    toast.success(`Session ended. ₹${finalAmount} collected via ${method}`, {
       description:
         meta && meta.pointsEarned > 0
           ? `${stationName} is now available · +${meta.pointsEarned} loyalty points`
@@ -1995,7 +2007,7 @@ function Dashboard({
     // NOW generate the invoice -- session is guaranteed completed.
     const shape = buildLocalInvoice(
       billed,
-      amount,
+      finalAmount,
       method,
       cafeProfile,
       nextInvoiceNumber(),
