@@ -235,6 +235,7 @@ import {
   fetchServiceCategories,
   fetchServices,
   fetchActiveRateCards,
+  mapRateCardRow,
 } from "@/features/settings/api";
 import {
   addSessionService,
@@ -1301,17 +1302,7 @@ function Dashboard({
     fetchActiveRateCards()
       .then((cards) => {
         if (cancelled || !cards || cards.length === 0) return;
-        setRateCards(
-          (cards as any[]).map((c) => ({
-            id: String(c.id),
-            label: String(c.label ?? ""),
-            description: c.description ?? "",
-            pricePerUnit: Number(c.price_per_unit ?? 0),
-            unit: String(c.unit ?? "per hour"),
-            applicableTo: c.applicable_device_types ?? [],
-            isHappyHour: Boolean(c.is_happy_hour),
-          })),
-        );
+        setRateCards((cards as any[]).map((c) => mapRateCardRow(c)));
       })
       .catch((err) => {
         console.warn("[Supabase] Rate card fetch failed, using mock data:", err?.message);

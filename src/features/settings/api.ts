@@ -230,10 +230,15 @@ export async function createDeviceType(name: string): Promise<DeviceTypeOption> 
 
 /* --------------------------------------------------------- rate cards */
 
-export async function fetchRateCards(): Promise<RateCard[]> {
-  const { data, error } = await supabase.from("rate_cards").select("*").order("sort_order");
-  if (error) throw error;
-  return (data ?? []).map((c: Row) => ({
+/**
+ * The one mapper from a `rate_cards` row to the client's RateCard. Every place
+ * that loads cards must use this -- the dashboard once kept a hand-rolled copy
+ * that dropped multiplayer/max players/extra price/the day x player grid/
+ * grace/happy-hour fields, so live running totals ignored player count and
+ * always showed the base price (server billing was right, the screen wasn't).
+ */
+export function mapRateCardRow(c: Row): RateCard {
+  return {
     id: String(c.id),
     label: String(c.label ?? ""),
     description: c.description ?? "",
@@ -249,7 +254,13 @@ export async function fetchRateCards(): Promise<RateCard[]> {
     extraPlayerPrice: c.extra_player_price != null ? Number(c.extra_player_price) : undefined,
     dayPlayerPricing: c.day_player_pricing ?? null,
     gracePeriodMinutes: c.grace_period_minutes != null ? Number(c.grace_period_minutes) : null,
-  }));
+  };
+}
+
+export async function fetchRateCards(): Promise<RateCard[]> {
+  const { data, error } = await supabase.from("rate_cards").select("*").order("sort_order");
+  if (error) throw error;
+  return (data ?? []).map((c: Row) => mapRateCardRow(c));
 }
 
 /**
