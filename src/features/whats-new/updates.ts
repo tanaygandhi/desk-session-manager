@@ -11,6 +11,12 @@ export interface WhatsNewEntry {
  */
 export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
   {
+    id: "2026-09-20-search-user-table",
+    date: "2026-09-20",
+    title: "Search User is now a table",
+    body: "Customers are listed in a table you can scan quickly: Name, Phone, Plan, Visits, Spent, Points and Last visit. Click the Name, Visits, Spent or Points heading to sort, and click a row to open the customer just like before.",
+  },
+  {
     id: "2026-09-16-nav",
     date: "2026-09-16",
     title: "Reorganized the sidebar",
