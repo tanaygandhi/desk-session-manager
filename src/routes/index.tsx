@@ -1281,6 +1281,31 @@ function Dashboard({
         };
       });
       setStations(mapped);
+      // Hydrate the guest list from the database. It used to live only in this
+      // component's memory, so a reload/republish/second device forgot every
+      // guest and priced the session as 1 player (the running total fell back
+      // to the base rate) even though the server -- which bills by
+      // sessions.player_count -- still had them all.
+      setSessionPlayers((prev) => {
+        const next: Record<string, Player[]> = {};
+        for (const [stationId, active] of byStation) {
+          const fromDb: Player[] = (active.session_players ?? []).map((p) => ({
+            id: String(p.id),
+            name: p.player_name,
+            phone: p.player_phone ?? undefined,
+            isPrimary: false,
+          }));
+          // player_count includes the primary; pad if rows lag the count.
+          const want = Math.max(0, Number(active.player_count ?? 1) - 1);
+          while (fromDb.length < want) {
+            fromDb.push({ name: `Guest ${fromDb.length + 2}`, isPrimary: false });
+          }
+          const local = prev[stationId] ?? [];
+          // Keep an optimistic local add that hasn't round-tripped yet.
+          next[stationId] = fromDb.length >= local.length ? fromDb : local;
+        }
+        return next;
+      });
       setStationsError(null);
     } catch (err: any) {
       console.warn("[Supabase] Station fetch failed:", err?.message);
