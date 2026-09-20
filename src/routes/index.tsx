@@ -74,6 +74,9 @@ import {
   Loader2,
   Download,
   Mail,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
@@ -253,6 +256,21 @@ import {
   stopSession,
   getTodayRevenue,
 } from "@/features/sessions/api";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  filterCustomers,
+  nextSort,
+  sortCustomers,
+  type SortKey,
+  type SortState,
+} from "@/features/customers/lookup";
 import { useSessionGuests } from "@/features/sessions/use-session-guests";
 import type { Player } from "@/features/sessions/guests";
 import {
@@ -9375,14 +9393,41 @@ function CustomerLookupView({
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<CustomerRecord | null>(null);
 
-  const filtered = customers.filter((c) => {
-    const q = query.trim().toLowerCase();
-    if (!q) return true;
+  const [sort, setSort] = useState<SortState | null>(null);
+
+  const filtered = sortCustomers(filterCustomers(customers, query), sort);
+
+  /** A sortable column header: shows the active direction, click to sort/flip. */
+  const SortHead = ({
+    label,
+    sortKey,
+    align = "left",
+  }: {
+    label: string;
+    sortKey: SortKey;
+    align?: "left" | "right";
+  }) => {
+    const active = sort?.key === sortKey;
+    const Icon = !active ? ArrowUpDown : sort.dir === "asc" ? ArrowUp : ArrowDown;
     return (
-      c.customer_name_enc.toLowerCase().includes(q) ||
-      (c.customer_phone_enc ?? "").replace(/\D/g, "").includes(q.replace(/\D/g, "") || " ")
+      <TableHead
+        className={cn("h-9 px-3 text-xs", align === "right" && "text-right")}
+        aria-sort={!active ? "none" : sort.dir === "asc" ? "ascending" : "descending"}
+      >
+        <button
+          type="button"
+          onClick={() => setSort((cur) => nextSort(cur, sortKey))}
+          className={cn(
+            "inline-flex items-center gap-1 font-medium uppercase tracking-wide hover:text-foreground",
+            active ? "text-foreground" : "text-muted-foreground",
+          )}
+        >
+          {label}
+          <Icon className={cn("h-3 w-3", !active && "opacity-40")} />
+        </button>
+      </TableHead>
     );
-  });
+  };
 
   /** CSV-escape a single field: wrap in quotes and double up any embedded quotes. */
   const csvField = (value: unknown): string => `"${String(value ?? "").replace(/"/g, '""')}"`;
@@ -9464,45 +9509,75 @@ function CustomerLookupView({
           </CardContent>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {filtered.map((c) => {
-            const plan = planForCustomer(c, plans);
-            return (
-              <Card
-                key={c.id}
-                onClick={() => setSelected(c)}
-                className="cursor-pointer transition-all hover:-translate-y-0.5 hover:shadow-md"
-              >
-                <CardContent className="space-y-2 p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-semibold">{c.customer_name_enc}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {maskPhone(c.customer_phone_enc)}
-                      </div>
-                    </div>
-                    {plan && (
-                      <Badge
-                        className={cn(
-                          "rounded-full border-transparent px-2 py-0.5 text-[11px] font-medium",
-                          planBadgeClass(plan.name),
-                        )}
+        <div className="space-y-2">
+          <p className="text-xs text-muted-foreground">
+            {filtered.length === customers.length
+              ? `${customers.length} customers`
+              : `${filtered.length} of ${customers.length} customers`}
+          </p>
+          <Card>
+            <CardContent className="p-0">
+              <div className="max-h-[70vh] overflow-auto">
+                <Table>
+                  <TableHeader className="sticky top-0 z-10 bg-card shadow-[0_1px_0_0_var(--border)]">
+                    <TableRow className="hover:bg-transparent">
+                      <SortHead label="Name" sortKey="name" />
+                      <TableHead className="h-9 px-3 text-xs font-medium uppercase tracking-wide">
+                        Phone
+                      </TableHead>
+                      <TableHead className="h-9 px-3 text-xs font-medium uppercase tracking-wide">
+                        Plan
+                      </TableHead>
+                      <SortHead label="Visits" sortKey="visits" align="right" />
+                      <SortHead label="Spent" sortKey="spent" align="right" />
+                      <SortHead label="Points" sortKey="points" align="right" />
+                      <TableHead className="h-9 px-3 text-xs font-medium uppercase tracking-wide">
+                        Last visit
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filtered.map((c) => (
+                      <TableRow
+                        key={c.id}
+                        tabIndex={0}
+                        onClick={() => setSelected(c)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setSelected(c);
+                          }
+                        }}
+                        className="cursor-pointer even:bg-muted/30 focus-visible:bg-muted focus-visible:outline-none"
                       >
-                        {plan.name}
-                      </Badge>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                    <span>{c.total_sessions ?? 0} visits</span>
-                    <span>₹{c.total_spent ?? 0} spent</span>
-                    <span className="font-medium text-indigo-600 dark:text-indigo-300">
-                      {c.loyalty_points ?? 0} pts
-                    </span>
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
+                        <TableCell className="max-w-[16rem] truncate px-3 py-2 font-medium">
+                          {c.customer_name_enc}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap px-3 py-2 tabular-nums text-muted-foreground">
+                          {maskPhone(c.customer_phone_enc)}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap px-3 py-2">
+                          {c.plan_name ?? <span className="text-muted-foreground">—</span>}
+                        </TableCell>
+                        <TableCell className="px-3 py-2 text-right tabular-nums">
+                          {c.total_sessions ?? 0}
+                        </TableCell>
+                        <TableCell className="px-3 py-2 text-right tabular-nums">
+                          ₹{(c.total_spent ?? 0).toLocaleString("en-IN")}
+                        </TableCell>
+                        <TableCell className="px-3 py-2 text-right tabular-nums">
+                          {c.loyalty_points ?? 0}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap px-3 py-2 text-muted-foreground">
+                          {c.last_visit ?? "—"}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </CardContent>
+          </Card>
         </div>
       )}
 
