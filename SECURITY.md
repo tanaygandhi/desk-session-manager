@@ -30,10 +30,10 @@ the booking is then refused, so one solve cannot probe many slots). Issuing is l
 
 Tested (`security/booking-pentest.sh 4`): no/empty/wrong-type captcha, wrong number, forged signature, signature swapped
 from another challenge, rewritten expiry, out-of-range and SQL-injection numbers, replay of a solved challenge, spent-on-refusal,
-challenge-endpoint rate limit -- all refused; a correctly solved challenge books. **Open item:** the old
-captcha-less `public_create_booking` stays callable until the new page is published; then run
+challenge-endpoint rate limit -- all refused; a correctly solved challenge books. **Closed 2026-09-21:** once the new page was published and confirmed live, the old
+captcha-less `public_create_booking` was locked with
 `REVOKE EXECUTE ON FUNCTION public.public_create_booking(text, text, uuid, date, time, int, text, text, int, text, text) FROM PUBLIC, anon, authenticated;`
-(verified in a rolled-back test: the new function keeps working, the old one is denied).
+(anon and authenticated can no longer call it; `public_create_booking_v2` still can and calls it internally).
 
 ### Design decisions that matter
 - **Anon can only execute the three `public_*` functions.** No table policies for anon; RLS stays on everywhere.

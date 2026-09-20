@@ -95,6 +95,6 @@ REVOKE ALL ON FUNCTION public.public_create_booking_v2(text, text, uuid, date, t
 GRANT EXECUTE ON FUNCTION public.public_booking_challenge() TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.public_create_booking_v2(text, text, uuid, date, time, int, text, text, int, text, text, jsonb) TO anon, authenticated;
 
--- LATER (after the new booking page is published), run once:
+-- DONE 2026-09-21 (after the new booking page was published and confirmed live), run once:
 --   REVOKE EXECUTE ON FUNCTION public.public_create_booking(text, text, uuid, date, time, int, text, text, int, text, text) FROM anon, authenticated;
 -- so the captcha cannot be bypassed by calling the old function directly.
