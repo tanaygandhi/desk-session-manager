@@ -97,6 +97,7 @@ import {
   resolveCardPrice,
   normalizeGrace,
   blocksWithGrace,
+  rateCardFor,
 } from "@/lib/billing";
 
 import { Button } from "@/components/ui/button";
@@ -880,13 +881,6 @@ const RIG_SLOT_LABEL: Record<string, string> = {
   "Rig 2 hr": "2 hr slot",
 };
 
-/** Find the tenant rate card that matches a billing label (case-insensitive). */
-function rateCardFor(label: string | undefined, rateCards: RateCard[] = []): RateCard | null {
-  if (!label) return null;
-  const wanted = label.trim().toLowerCase();
-  return rateCards.find((c) => c.label.trim().toLowerCase() === wanted) ?? null;
-}
-
 /**
  * Per-unit price for a billing label. The tenant's *live* rate card wins so that
  * edits made in Settings while a session is running immediately flow into live
@@ -903,8 +897,9 @@ function resolvePriceInfo(
   rateCards: RateCard[] = [],
   playerCount = 1,
   day: number = istDayOfWeek(new Date()),
+  deviceType?: string,
 ): { price: number | null; source: "live" | "snapshot" | "none" } {
-  const card = rateCardFor(label, rateCards);
+  const card = rateCardFor(label, rateCards, deviceType);
   if (card && Number.isFinite(card.pricePerUnit) && card.pricePerUnit > 0) {
     return { price: resolveCardPrice(card, day, playerCount), source: "live" };
   }
@@ -920,8 +915,9 @@ function resolveUnitPrice(
   rateCards: RateCard[] = [],
   playerCount = 1,
   day: number = istDayOfWeek(new Date()),
+  deviceType?: string,
 ): number | null {
-  return resolvePriceInfo(label, ratePrice, rateCards, playerCount, day).price;
+  return resolvePriceInfo(label, ratePrice, rateCards, playerCount, day, deviceType).price;
 }
 
 /** True when the session row has no usable `rate_price` and pricing is derived live. */
@@ -931,7 +927,10 @@ function isRateRecalculated(station: Station, rateCards: RateCard[] = []): boole
     typeof station.ratePrice === "number" &&
     Number.isFinite(station.ratePrice) &&
     station.ratePrice > 0;
-  return !hasSnapshot && resolvePriceInfo(station.billing, undefined, rateCards).price != null;
+  return (
+    !hasSnapshot &&
+    resolvePriceInfo(station.billing, undefined, rateCards, 1, undefined, station.type).price != null
+  );
 }
 
 /** Block size in minutes, or null when the rate is a flat/fixed charge (rig slots). */
@@ -964,6 +963,8 @@ function calcCharge(
      * pricing reflects the day the customer actually walked in.
      */
     trueStartedAt?: number;
+    /** Station device type, to pick the right card when labels are shared. */
+    deviceType?: string;
   } = {},
 ): number {
   if (!billing || !startedAt) return 0;
@@ -972,8 +973,15 @@ function calcCharge(
   // -- a session that runs past midnight bills at the day it began, same
   // as block/grace math already anchors everything to startedAt.
   const day = istDayOfWeek(opts.trueStartedAt ?? startedAt);
-  const card = rateCardFor(billing, cards);
-  const price = resolveUnitPrice(billing, opts.ratePrice, cards, opts.playerCount ?? 1, day);
+  const card = rateCardFor(billing, cards, opts.deviceType);
+  const price = resolveUnitPrice(
+    billing,
+    opts.ratePrice,
+    cards,
+    opts.playerCount ?? 1,
+    day,
+    opts.deviceType,
+  );
   if (price == null) return 0;
   const block = blockMinutesFor(billing, card?.unit);
   if (block == null) return price; // flat slot price
@@ -1000,6 +1008,7 @@ function stationTimeCharge(
     graceMinutes,
     playerCount,
     trueStartedAt: station.startedAt,
+    deviceType: station.type,
   });
 }
 
@@ -1016,8 +1025,15 @@ function nextBlockInfo(
 ): { block: number; at: number; secondsLeft: number } | null {
   if (!station.billing || !station.startedAt) return null;
   const day = istDayOfWeek(station.startedAt);
-  const card = rateCardFor(station.billing, rateCards);
-  const price = resolveUnitPrice(station.billing, station.ratePrice, rateCards, playerCount, day);
+  const card = rateCardFor(station.billing, rateCards, station.type);
+  const price = resolveUnitPrice(
+    station.billing,
+    station.ratePrice,
+    rateCards,
+    playerCount,
+    day,
+    station.type,
+  );
   if (price == null) return null;
   const block = blockMinutesFor(station.billing, card?.unit);
   if (block == null) return null;
@@ -1511,7 +1527,7 @@ function Dashboard({
     const stationRow = stations.find((s) => s.id === stationId);
     const stationBillingMode = stationRow?.billingMode ?? "time";
     const isServiceMode = stationBillingMode === "service";
-    const startRateCard = rateCards.find((r) => r.label === billingLabel);
+    const startRateCard = rateCardFor(billingLabel, rateCards, stationRow?.type);
     // A session always starts with exactly one player, so day-of-week
     // pricing is resolved at today's day and player count 1 -- the actual
     // charge-of-record is still recomputed fresh at checkout regardless.
@@ -5383,9 +5399,9 @@ function StartSessionForm({
 
   /** Price label for a billing option, straight from the tenant's rate cards. */
   const priceLabelFor = (label: string): string => {
-    const price = resolveUnitPrice(label, undefined, rateCards);
+    const price = resolveUnitPrice(label, undefined, rateCards, 1, undefined, station.type);
     if (price == null) return "Rate not set";
-    const block = blockMinutesFor(label, rateCardFor(label, rateCards)?.unit);
+    const block = blockMinutesFor(label, rateCardFor(label, rateCards, station.type)?.unit);
     if (block == null) return `₹${price}`;
     return block === 60 ? `₹${price}/hr` : `₹${price}/${block} min`;
   };
@@ -5935,6 +5951,7 @@ function SessionDetails({
     graceMinutes,
     playerCount: 1 + players.length,
     trueStartedAt: station.startedAt,
+    deviceType: station.type,
   });
   const serviceCharge = servicesTotal(sessionServices);
   const sessionCharge = isServiceMode ? serviceCharge : timeCharge;
@@ -8761,6 +8778,7 @@ function buildLocalInvoice(
         rateCards,
         graceMinutes: profile.gracePeriodMinutes,
         trueStartedAt: station.startedAt,
+        deviceType: station.type,
       })
     : 0;
   const lines: InvoiceLine[] = [];

@@ -1858,7 +1858,20 @@ export function BusinessProfileTab({
           </div>
           <Switch
             checked={profile.taxEnabled}
-            onCheckedChange={(v) => set("taxEnabled", v)}
+            onCheckedChange={async (v) => {
+              set("taxEnabled", v);
+              try {
+                await api.saveTaxEnabled(v);
+                toast.success(v ? "Tax turned on" : "Tax turned off", {
+                  description: "Applies to every new bill.",
+                });
+              } catch (err) {
+                set("taxEnabled", !v);
+                toast.error("Could not change the tax setting", {
+                  description: (err as Error)?.message || "Please try again.",
+                });
+              }
+            }}
           />
         </div>
         <div className="grid gap-4 sm:grid-cols-3">

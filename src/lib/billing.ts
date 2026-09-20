@@ -58,3 +58,26 @@ export function blocksWithGrace(
 ): number {
   return Math.max(1, Math.ceil(Math.max(0, minutes - graceMinutes) / blockMinutes));
 }
+
+/**
+ * Find the tenant rate card for a billing label (case-insensitive). Labels are
+ * NOT unique -- a tenant can have a PS5 "Regular 60" and a PC "Regular 60" --
+ * so when several cards share the label, the one whose applicableTo includes
+ * this station's device type wins. Matching by label alone used to hand every
+ * PC the PS5 card (with its multi-player grid), because it sorts first.
+ */
+export function rateCardFor(
+  label: string | undefined,
+  rateCards: RateCard[] = [],
+  deviceType?: string,
+): RateCard | null {
+  if (!label) return null;
+  const wanted = label.trim().toLowerCase();
+  const matches = rateCards.filter((c) => c.label.trim().toLowerCase() === wanted);
+  if (matches.length <= 1 || !deviceType) return matches[0] ?? null;
+  return (
+    matches.find((c) => c.applicableTo?.includes(deviceType)) ??
+    matches.find((c) => !c.applicableTo || c.applicableTo.length === 0) ??
+    matches[0]
+  );
+}

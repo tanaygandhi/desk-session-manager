@@ -84,6 +84,26 @@ export async function saveTenantProfile(profile: CafeProfile): Promise<void> {
   }
 }
 
+/**
+ * Persist just the "charge tax" switch, immediately. Checkout bills from the
+ * database (stop-session reads tenants.tax_enabled), so a switch that only
+ * changed on-screen state -- until "Save Changes" was clicked -- left the
+ * screen saying "no tax" while the server still billed GST.
+ */
+export async function saveTaxEnabled(enabled: boolean): Promise<void> {
+  const tenant = await fetchTenant();
+  if (!tenant?.id) throw new Error("No tenant found");
+  const { data, error } = await supabase
+    .from("tenants")
+    .update({ tax_enabled: enabled })
+    .eq("id", tenant.id)
+    .select("id");
+  if (error) throw error;
+  if (!data || data.length === 0) {
+    throw new Error("Only the account owner or a manager can change tax settings.");
+  }
+}
+
 export async function saveLoyaltySettings(settings: {
   enabled: boolean;
   pointsPerRupee: number;

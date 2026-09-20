@@ -37,3 +37,43 @@ describe("mapRateCardRow keeps everything pricing needs", () => {
     expect(resolveCardPrice(card, 0, 5)).toBe(350);
   });
 });
+
+import { rateCardFor } from "@/lib/billing";
+import type { RateCard } from "@/components/settings-tabs";
+
+// WAGMI shares the label "Regular 60" between a PS5 card and a PC card.
+const base = { description: "", unit: "per hour", isHappyHour: false } as const;
+const ps5 = {
+  ...base,
+  id: "ps5",
+  label: "Regular 60",
+  pricePerUnit: 150,
+  applicableTo: ["PS5"],
+  multiplayerEnabled: true,
+  maxPlayers: 4,
+} as unknown as RateCard;
+const pc = {
+  ...base,
+  id: "pc",
+  label: "Regular 60",
+  pricePerUnit: 80,
+  applicableTo: ["PC"],
+  multiplayerEnabled: false,
+  maxPlayers: 1,
+} as unknown as RateCard;
+
+describe("rateCardFor with a label shared across device types", () => {
+  const cards = [ps5, pc]; // PS5 sorts first, as in WAGMI's data
+
+  it("gives a PC the PC card, not the first (PS5) card", () => {
+    expect(rateCardFor("Regular 60", cards, "PC")?.id).toBe("pc");
+    expect(rateCardFor("Regular 60", cards, "PS5")?.id).toBe("ps5");
+  });
+
+  it("is case/whitespace tolerant and falls back sensibly", () => {
+    expect(rateCardFor("  regular 60 ", cards, "PC")?.id).toBe("pc");
+    expect(rateCardFor("Regular 60", cards)?.id).toBe("ps5"); // no device type -> first
+    expect(rateCardFor("Regular 60", cards, "Racing Rig")?.id).toBe("ps5"); // no match -> first
+    expect(rateCardFor("Nope", cards, "PC")).toBeNull();
+  });
+});
