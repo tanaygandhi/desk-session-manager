@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+import { APP_TIME_ZONE } from "./time";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -13,6 +14,7 @@ export function isPasswordStrong(pw: string): boolean {
  * browser default, since every tenant using this app is in India. */
 export function formatClockTime(ts: number): string {
   return new Date(ts).toLocaleTimeString("en-IN", {
+    timeZone: APP_TIME_ZONE,
     hour: "numeric",
     minute: "2-digit",
     hour12: true,

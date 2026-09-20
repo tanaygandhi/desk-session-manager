@@ -8,6 +8,7 @@
  */
 import { supabase } from "@/lib/supabase";
 import { getCurrentUserContext } from "@/lib/tenant-context";
+import { istDayOfWeek, istHour, istMidnightUtc, istStartOfDay, istWallClockNow } from "@/lib/time";
 
 export type AnalyticsRange = "1d" | "7d" | "30d" | "90d";
 
@@ -176,7 +177,7 @@ async function getTenantId(): Promise<string> {
 export async function fetchAnalytics(range: AnalyticsRange): Promise<AnalyticsData> {
   try {
     const tenantId = await getTenantId();
-    const today = new Date();
+    const today = istWallClockNow();
 
     const days = range === "1d" ? 1 : range === "7d" ? 7 : range === "30d" ? 30 : 90;
     const startDate = addDays(today, -(days - 1));
@@ -209,7 +210,7 @@ export async function fetchAnalytics(range: AnalyticsRange): Promise<AnalyticsDa
         .from("hourly_metrics")
         .select("metric_hour, revenue, hour_of_day")
         .eq("tenant_id", tenantId)
-        .gte("metric_hour", new Date(today.getFullYear(), today.getMonth(), today.getDate()).toISOString())
+        .gte("metric_hour", istStartOfDay().toISOString())
         .order("metric_hour", { ascending: true });
       if (hourlyErr) throw hourlyErr;
       const byHour = new Map<number, number>();
@@ -217,7 +218,7 @@ export async function fetchAnalytics(range: AnalyticsRange): Promise<AnalyticsDa
         const h =
           r['hour_of_day'] != null
             ? Number(r['hour_of_day'])
-            : new Date(String(r['metric_hour'])).getHours();
+            : istHour(String(r['metric_hour']));
         byHour.set(h, (byHour.get(h) ?? 0) + num(r['revenue']));
       }
       trend = Array.from({ length: 24 }, (_, h) => ({
@@ -320,17 +321,19 @@ const PAYMENT_LABELS: Record<string, string> = {
 export async function fetchAnalyticsExtras(range: AnalyticsRange): Promise<AnalyticsExtras> {
   try {
     const tenantId = await getTenantId();
-    const today = new Date();
+    const today = istWallClockNow();
     const days = rangeDays(range);
     const startDate = addDays(today, -(days - 1));
-    const startOfStart = new Date(
+    // Real instants of IST midnight (today's calendar fields are India's).
+    const startOfStart = istMidnightUtc(
       startDate.getFullYear(),
       startDate.getMonth(),
       startDate.getDate(),
     );
-    const endExclusive = addDays(
-      new Date(today.getFullYear(), today.getMonth(), today.getDate()),
-      1,
+    const endExclusive = istMidnightUtc(
+      today.getFullYear(),
+      today.getMonth(),
+      today.getDate() + 1,
     );
 
     // ---- hourly rows drive both the heatmap and peak hours
@@ -357,12 +360,12 @@ export async function fetchAnalyticsExtras(range: AnalyticsRange): Promise<Analy
 
     for (const r of hourly) {
       const when = r['metric_hour'] ? new Date(String(r['metric_hour'])) : null;
-      const hour = r['hour_of_day'] != null ? Number(r['hour_of_day']) : when ? when.getHours() : NaN;
+      const hour = r['hour_of_day'] != null ? Number(r['hour_of_day']) : when ? istHour(when) : NaN;
       const hi = HEATMAP_HOURS.indexOf(hour);
       if (hi === -1) continue;
 
       const dow =
-        r['day_of_week'] != null ? Number(r['day_of_week']) : when ? when.getDay() : null;
+        r['day_of_week'] != null ? Number(r['day_of_week']) : when ? istDayOfWeek(when) : null;
       if (dow != null && Number.isFinite(dow)) {
         const di = dowToRowIndex(dow);
         const available = num(r['available_minutes']);

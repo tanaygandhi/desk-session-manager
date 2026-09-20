@@ -34,6 +34,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn, formatClockTime } from "@/lib/utils";
+import { APP_TIME_ZONE, istDateKey, istFields } from "@/lib/time";
 import { toast } from "sonner";
 import {
   cancelBooking,
@@ -110,10 +111,7 @@ export function newShift(staffName = "Staff"): ShiftState {
 }
 
 function todayISO(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
-    d.getDate(),
-  ).padStart(2, "0")}`;
+  return istDateKey(new Date());
 }
 
 const STATUS_CLASS: Record<BookingStatus, string> = {
@@ -137,10 +135,12 @@ const STATUS_LABEL: Record<BookingStatus, string> = {
 };
 
 function fmtHHMM(hhmm: string): string {
+  // hhmm is already a wall-clock time, not an instant -- format it directly
+  // instead of round-tripping through a Date (which would apply a timezone).
   const [h, m] = hhmm.split(":").map(Number);
-  const d = new Date();
-  d.setHours(h || 0, m || 0, 0, 0);
-  return formatClockTime(d.getTime());
+  const hh = h || 0;
+  const mm = m || 0;
+  return `${hh % 12 || 12}:${String(mm).padStart(2, "0")} ${hh < 12 ? "am" : "pm"}`;
 }
 
 function addMinutes(hhmm: string, mins: number): string {
@@ -638,9 +638,11 @@ function ShiftTab({
 
 
 function nextSlot(): string {
-  const d = new Date();
-  d.setMinutes(d.getMinutes() + (30 - (d.getMinutes() % 30)), 0, 0);
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  // Next half-hour boundary on India's clock (an "HH:MM" wall-clock string).
+  const f = istFields(new Date());
+  const total = f.hour * 60 + f.minute;
+  const next = (total + (30 - (total % 30))) % (24 * 60);
+  return `${String(Math.floor(next / 60)).padStart(2, "0")}:${String(next % 60).padStart(2, "0")}`;
 }
 
 function mockToRow(b: Booking): DbBooking {
@@ -682,6 +684,7 @@ function BookingsTab({
   const today = useMemo(
     () =>
       new Date().toLocaleDateString("en-IN", {
+        timeZone: APP_TIME_ZONE,
         weekday: "short",
         day: "numeric",
         month: "short",

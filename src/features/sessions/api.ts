@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import { getCurrentUserContext } from "@/lib/tenant-context";
+import { istStartOfDay } from "@/lib/time";
 
 export async function startSession(params: {
   station_id: string;
@@ -47,8 +48,7 @@ export async function stopSession(params: {
 }
 
 export async function getTodayRevenue(): Promise<number> {
-  const startOfDay = new Date();
-  startOfDay.setHours(0, 0, 0, 0);
+  const startOfDay = istStartOfDay();
   const { data, error } = await supabase
     .from("sessions")
     .select("total_charged")

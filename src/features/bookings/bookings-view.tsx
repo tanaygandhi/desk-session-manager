@@ -30,6 +30,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
+import { istDateKey, istFields } from "@/lib/time";
 import { useAuth } from "@/features/auth/auth-provider";
 import { AddBookingModal } from "@/components/shift-sidebar";
 import {
@@ -228,7 +229,7 @@ export function BookingsView() {
   const { profile } = useAuth();
   const tenantId = profile?.tenant_id ?? null;
 
-  const today = useMemo(() => toISO(new Date()), []);
+  const today = useMemo(() => istDateKey(new Date()), []);
   const [date, setDate] = useState(today);
   const [rows, setRows] = useState<DbBooking[]>([]);
   const [loading, setLoading] = useState(true);
@@ -272,7 +273,10 @@ export function BookingsView() {
     [rows, date],
   );
 
-  const nowMinutes = new Date().getHours() * 60 + new Date().getMinutes();
+  const nowMinutes = (() => {
+    const f = istFields(new Date());
+    return f.hour * 60 + f.minute;
+  })();
   const isToday = date === today;
 
   const upcoming = useMemo(

@@ -10,6 +10,7 @@
  */
 import { supabase } from "@/lib/supabase";
 import { getCurrentUserContext } from "@/lib/tenant-context";
+import { istStartOfDay } from "@/lib/time";
 
 export type StaffRange = "1d" | "7d" | "30d" | "90d";
 
@@ -78,11 +79,9 @@ function isPermissionError(err: any) {
 }
 
 function rangeStart(range: StaffRange): Date {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
   const days = range === "1d" ? 1 : range === "7d" ? 7 : range === "30d" ? 30 : 90;
-  d.setDate(d.getDate() - (days - 1));
-  return d;
+  // IST midnight `days - 1` IST days ago (India has no DST, so 24h steps are exact).
+  return new Date(istStartOfDay().getTime() - (days - 1) * 24 * 60 * 60 * 1000);
 }
 
 function pinStatusOf(row: Row | undefined): PinStatus {

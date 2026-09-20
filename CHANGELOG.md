@@ -14,6 +14,30 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-20 — All display and "today/day/hour" logic now runs in IST
+
+Invoices (and every other on-screen time) called `toLocaleString()` /
+`toLocaleTimeString([])` / `getHours()` / `getDay()` with no timezone, so they
+followed the *device's* timezone -- an invoice read UTC or the wrong day on
+any browser not set to India. The database was already correct (timestamps
+are UTC instants; every tenant's `timezone` is `Asia/Kolkata`).
+
+New `src/lib/time.ts` is now the single source: `formatDate` / `formatTime` /
+`formatDateTime` (pinned to `Asia/Kolkata`), `istDayOfWeek`, `istHour`,
+`istDateKey`, `istStartOfDay`, `istMidnightUtc`, `istWallClockNow`.
+Applied to: invoice receipt / list / share text, staff datetime,
+`formatClockTime`, happy-hour and per-day pricing (client now matches the
+server's `istDayOfWeek`), analytics day/hour bucketing and "today" ranges,
+staff ranges, bookings "today"/"now", shift sidebar, and `getTodayRevenue`
+(IST midnight instead of the device's). `time.test.ts` asserts identical
+output under `TZ=Asia/Kolkata`, `America/Los_Angeles` and `UTC`, and that the
+client and server day-of-week agree for every hour of a week.
+
+**Not fixed here (database side):** `rollup_daily` / `rollup_hourly` bucket by
+the database timezone (UTC), so `daily_metrics` days and `hourly_metrics`
+`hour_of_day` / `day_of_week` are UTC-based. Needs a rollup rewrite plus a
+backfill; see the note in the chat that produced this entry.
+
 ## 2026-09-08 — Fixed double-counted Google logins, found via WAGMI's real data
 
 Found while reviewing WAGMI's actual Sep 7 activity (the first day the

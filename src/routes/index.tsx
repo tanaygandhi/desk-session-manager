@@ -147,6 +147,15 @@ import {
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { cn, isPasswordStrong, formatClockTime } from "@/lib/utils";
+import {
+  APP_TIME_ZONE,
+  formatDate,
+  formatDateTime,
+  formatTime,
+  istDateKey,
+  istDayOfWeek,
+  istHour,
+} from "@/lib/time";
 import { Skeleton } from "@/components/ui/skeleton";
 import { motion, AnimatePresence } from "framer-motion";
 import { ShiftSidebar, newShift, type ShiftState, type Booking } from "@/components/shift-sidebar";
@@ -563,7 +572,7 @@ function invoiceToText(inv: InvoiceRecord): string {
   return [
     inv.business_name,
     `Invoice: ${inv.invoice_number}`,
-    `Date: ${new Date(inv.issued_at).toLocaleString()}`,
+    `Date: ${formatDateTime(inv.issued_at)}`,
     `Customer: ${inv.customer_name}`,
     "",
     lines,
@@ -596,8 +605,8 @@ const RIG_SLOTS: { key: RigSlotKey; label: string }[] = [
  */
 function isCardHappyHourActive(card: RateCard, d: Date = new Date()): boolean {
   if (!card.isHappyHour) return false;
-  const day = d.getDay(); // 0 Sun - 6 Sat
-  const hour = d.getHours();
+  const day = istDayOfWeek(d); // 0 Sun - 6 Sat, IST
+  const hour = istHour(d);
   const days = card.happyHourDays ?? [];
   if (days.length > 0 && !days.includes(day)) return false;
   const start = card.happyHourStart ?? 0;
@@ -892,7 +901,7 @@ function resolvePriceInfo(
   ratePrice: number | undefined,
   rateCards: RateCard[] = [],
   playerCount = 1,
-  day: number = new Date().getDay(),
+  day: number = istDayOfWeek(new Date()),
 ): { price: number | null; source: "live" | "snapshot" | "none" } {
   const card = rateCardFor(label, rateCards);
   if (card && Number.isFinite(card.pricePerUnit) && card.pricePerUnit > 0) {
@@ -909,7 +918,7 @@ function resolveUnitPrice(
   ratePrice: number | undefined,
   rateCards: RateCard[] = [],
   playerCount = 1,
-  day: number = new Date().getDay(),
+  day: number = istDayOfWeek(new Date()),
 ): number | null {
   return resolvePriceInfo(label, ratePrice, rateCards, playerCount, day).price;
 }
@@ -961,7 +970,7 @@ function calcCharge(
   // Day-of-week is locked to when the session actually started, not "now"
   // -- a session that runs past midnight bills at the day it began, same
   // as block/grace math already anchors everything to startedAt.
-  const day = new Date(opts.trueStartedAt ?? startedAt).getDay();
+  const day = istDayOfWeek(opts.trueStartedAt ?? startedAt);
   const card = rateCardFor(billing, cards);
   const price = resolveUnitPrice(billing, opts.ratePrice, cards, opts.playerCount ?? 1, day);
   if (price == null) return 0;
@@ -1005,7 +1014,7 @@ function nextBlockInfo(
   playerCount = 1,
 ): { block: number; at: number; secondsLeft: number } | null {
   if (!station.billing || !station.startedAt) return null;
-  const day = new Date(station.startedAt).getDay();
+  const day = istDayOfWeek(station.startedAt);
   const card = rateCardFor(station.billing, rateCards);
   const price = resolveUnitPrice(station.billing, station.ratePrice, rateCards, playerCount, day);
   if (price == null) return null;
@@ -1516,7 +1525,7 @@ function Dashboard({
     // pricing is resolved at today's day and player count 1 -- the actual
     // charge-of-record is still recomputed fresh at checkout regardless.
     const startRatePriceRaw = startRateCard
-      ? resolveCardPrice(startRateCard, new Date().getDay(), 1)
+      ? resolveCardPrice(startRateCard, istDayOfWeek(new Date()), 1)
       : undefined;
     const startRatePrice =
       !isServiceMode &&
@@ -4372,12 +4381,7 @@ function staffDuration(min: number | null) {
 
 function staffDateTime(iso: string | null) {
   if (!iso) return "—";
-  return new Date(iso).toLocaleString(undefined, {
-    day: "numeric",
-    month: "short",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  return formatDateTime(iso, { year: undefined });
 }
 
 function StaffEmpty({
@@ -8177,8 +8181,7 @@ function OnboardingWizard({ onDone }: { onDone: () => void }) {
   const countryInfo = WIZ_COUNTRIES.find((c) => c.code === country) ?? WIZ_COUNTRIES[0];
   const pct = (step / WIZ_STEPS.length) * 100;
   const firstName = ownerName.trim().split(/\s+/)[0] || "there";
-  const timezone =
-    typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "UTC";
+  const timezone = APP_TIME_ZONE;
 
   // Prefill identity from the signed-in Google account when available.
   useEffect(() => {
@@ -8814,8 +8817,7 @@ function InvoiceReceipt({ invoice, onClose }: { invoice: InvoiceRecord; onClose:
           <div className="font-semibold">INVOICE: {invoice.invoice_number}</div>
           <div className="text-neutral-600">
             Date:{" "}
-            {issued.toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })},{" "}
-            {issued.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+            {formatDate(issued)}, {formatTime(issued)}
           </div>
           <div className="text-neutral-600">Customer: {invoice.customer_name}</div>
         </div>
@@ -8915,13 +8917,12 @@ function InvoiceReceipt({ invoice, onClose }: { invoice: InvoiceRecord; onClose:
 }
 
 function invoiceDayLabel(iso: string): string {
-  const d = new Date(iso);
   const today = new Date();
   const yesterday = new Date(today.getTime() - 24 * 60 * 60 * 1000);
-  const same = (a: Date, b: Date) => a.toDateString() === b.toDateString();
-  if (same(d, today)) return "Today";
-  if (same(d, yesterday)) return "Yesterday";
-  return d.toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
+  const key = istDateKey(iso);
+  if (key === istDateKey(today)) return "Today";
+  if (key === istDateKey(yesterday)) return "Yesterday";
+  return formatDate(iso);
 }
 
 function InvoicesView({ onOpen }: { onOpen: (invoice: InvoiceRecord) => void }) {
@@ -9038,10 +9039,7 @@ function InvoicesView({ onOpen }: { onOpen: (invoice: InvoiceRecord) => void }) 
                       {money(inv.total)}
                     </span>
                     <span className="hidden w-16 shrink-0 text-right text-xs text-muted-foreground sm:block">
-                      {new Date(inv.issued_at).toLocaleTimeString([], {
-                        hour: "numeric",
-                        minute: "2-digit",
-                      })}
+                      {formatTime(inv.issued_at)}
                     </span>
                   </button>
                 ))}
