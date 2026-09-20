@@ -98,6 +98,7 @@ import {
   normalizeGrace,
   blocksWithGrace,
   rateCardFor,
+  maxPlayersForCard,
 } from "@/lib/billing";
 
 import { Button } from "@/components/ui/button";
@@ -214,7 +215,7 @@ import {
   generateInvoiceForSession,
   listInvoices,
 } from "@/features/invoices/api";
-import { FNB_MENU, menuItemId, useFnbMenu, type MenuCategory } from "@/features/fnb/menu-store";
+import { FNB_MENU, menuItemId, useFnbMenu, type MenuCategory, soldOutLast } from "@/features/fnb/menu-store";
 import { addSessionOrder, fetchSessionOrders, recordStandaloneSale } from "@/features/fnb/api";
 import {
   searchCustomerByPhone,
@@ -1740,6 +1741,24 @@ function Dashboard({
   };
 
   const handleAddPlayer = (stationId: string, player: Player) => {
+    // Cap at the rate card's max players (1 when multi-player is off) -- billing
+    // never charges beyond it, so extra people would otherwise ride free.
+    const st = stations.find((s) => s.id === stationId);
+    const cap = maxPlayersForCard(rateCardFor(st?.billing, rateCards, st?.type));
+    if (1 + (sessionPlayers[stationId]?.length ?? 0) >= cap) {
+      toast.error(
+        cap <= 1
+          ? "This rate is for one person"
+          : `Maximum ${cap} players on this rate`,
+        {
+          description:
+            cap <= 1
+              ? "Turn on multi-player for this rate card in Settings to add guests."
+              : "Raise the card's max players in Settings to add more.",
+        },
+      );
+      return;
+    }
     const sessionId = sessionIds.current[stationId] ?? stationId;
     setSessionPlayers((prev) => ({ ...prev, [stationId]: [...(prev[stationId] ?? []), player] }));
     try {
@@ -2571,6 +2590,7 @@ function Dashboard({
               return (
                 <PlayersModal
                   station={st}
+                  maxPlayers={maxPlayersForCard(rateCardFor(st.billing, rateCards, st.type))}
                   players={sessionPlayers[st.id] ?? []}
                   onAdd={(p) => handleAddPlayer(st.id, p)}
                   onRemove={(i) => handleRemovePlayer(st.id, i)}
@@ -3490,10 +3510,13 @@ function FnbQuickSalePanel({
   const availableFor = (name: string) =>
     Math.max(0, menuStock(name) - (used[name] ?? 0) - (cart[name] ?? 0));
 
-  const visible = menu.filter(
-    (m) =>
-      (category === "All" || m.category === category) &&
-      m.name.toLowerCase().includes(query.trim().toLowerCase()),
+  const visible = soldOutLast(
+    menu.filter(
+      (m) =>
+        (category === "All" || m.category === category) &&
+        m.name.toLowerCase().includes(query.trim().toLowerCase()),
+    ),
+    used,
   );
 
   const cartLines = Object.entries(cart)
@@ -6299,7 +6322,7 @@ function SessionDetails({
                   <SelectValue placeholder="Add an item…" />
                 </SelectTrigger>
                 <SelectContent>
-                  {FNB_MENU.map((m) => {
+                  {soldOutLast(FNB_MENU, fnbUsed).map((m) => {
                     const left =
                       availableFor(m.name) - (items.find((i) => i.name === m.name)?.qty ?? 0);
                     return (
@@ -6768,10 +6791,13 @@ function AddItemsModal({
     if (capped > (existing?.qty ?? 0)) persist(name, 1);
   };
 
-  const visible = menu.filter(
-    (m) =>
-      (category === "All" || m.category === category) &&
-      m.name.toLowerCase().includes(query.trim().toLowerCase()),
+  const visible = soldOutLast(
+    menu.filter(
+      (m) =>
+        (category === "All" || m.category === category) &&
+        m.name.toLowerCase().includes(query.trim().toLowerCase()),
+    ),
+    fnbUsed,
   );
   const modalCategories: ("All" | MenuCategory)[] = [
     "All",
@@ -6942,12 +6968,15 @@ function AddItemsModal({
 
 function PlayersModal({
   station,
+  maxPlayers = Number.POSITIVE_INFINITY,
   players,
   onAdd,
   onRemove,
   onDone,
 }: {
   station: Station;
+  /** Most people this session's rate allows (primary included). */
+  maxPlayers?: number;
   players: Player[];
   onAdd: (p: Player) => void;
   onRemove: (index: number) => void;
@@ -6956,7 +6985,10 @@ function PlayersModal({
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
 
+  const full = 1 + players.length >= maxPlayers;
+
   const add = () => {
+    if (full) return;
     const trimmed = name.trim();
     if (!trimmed) {
       toast.error("Enter a guest name");
@@ -6971,6 +7003,13 @@ function PlayersModal({
     <div>
       <DialogHeader>
         <DialogTitle>Guests — {station.name}</DialogTitle>
+        {Number.isFinite(maxPlayers) && (
+          <p className="text-xs text-muted-foreground">
+            {1 + players.length} of {maxPlayers} {maxPlayers === 1 ? "person" : "people"} on this
+            rate
+            {full ? " — limit reached" : ""}
+          </p>
+        )}
       </DialogHeader>
 
       <div className="mt-4 space-y-3">
@@ -7013,7 +7052,7 @@ function PlayersModal({
             placeholder="Guest name"
             className="flex-1"
           />
-          <Button type="button" onClick={add}>
+          <Button type="button" onClick={add} disabled={full}>
             Add
           </Button>
         </div>

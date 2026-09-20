@@ -77,3 +77,20 @@ describe("rateCardFor with a label shared across device types", () => {
     expect(rateCardFor("Nope", cards, "PC")).toBeNull();
   });
 });
+
+import { maxPlayersForCard } from "@/lib/billing";
+
+describe("maxPlayersForCard", () => {
+  it("caps multi-player cards at max_players and single-player cards at 1", () => {
+    expect(maxPlayersForCard(ps5)).toBe(4); // multi on, max 4
+    expect(maxPlayersForCard(pc)).toBe(1); // multi off -> 1
+    expect(
+      maxPlayersForCard({ ...ps5, multiplayerEnabled: true, maxPlayers: 10 } as RateCard),
+    ).toBe(10); // e.g. a co-working meeting room
+  });
+
+  it("does not cap when there is no card (service billing / unknown label)", () => {
+    expect(maxPlayersForCard(null)).toBe(Number.POSITIVE_INFINITY);
+    expect(maxPlayersForCard(undefined)).toBe(Number.POSITIVE_INFINITY);
+  });
+});

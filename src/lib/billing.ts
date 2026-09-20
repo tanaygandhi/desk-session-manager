@@ -81,3 +81,14 @@ export function rateCardFor(
     matches[0]
   );
 }
+
+/**
+ * Most people a session can have on this card: max_players when multi-player
+ * is on, otherwise 1 (billing itself treats a multi-player-off card as a
+ * single player, so extra people would ride free). No card at all (service
+ * billing, unknown label) means no cap.
+ */
+export function maxPlayersForCard(card: RateCard | null | undefined): number {
+  if (!card) return Number.POSITIVE_INFINITY;
+  return card.multiplayerEnabled ? Math.max(1, Math.floor(card.maxPlayers ?? 1)) : 1;
+}

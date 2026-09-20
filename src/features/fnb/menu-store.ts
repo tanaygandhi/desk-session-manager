@@ -29,6 +29,23 @@ function emit() {
   for (const l of listeners) l();
 }
 
+/**
+ * Stable ordering for every F&B list: items that can still be sold first,
+ * sold-out ones (stock minus units already committed <= 0) at the end. The
+ * menu's own order is untouched within each group. Unknown names count as
+ * unlimited.
+ */
+export function soldOutLast<T extends { name: string }>(
+  items: T[],
+  used: Record<string, number> = {},
+): T[] {
+  const soldOut = (m: T) =>
+    (FNB_MENU.find((x) => x.name === m.name)?.stock ?? Number.POSITIVE_INFINITY) -
+      (used[m.name] ?? 0) <=
+    0;
+  return [...items.filter((m) => !soldOut(m)), ...items.filter(soldOut)];
+}
+
 export function menuItemId(name: string): string | null {
   return FNB_MENU.find((m) => m.name === name)?.id ?? null;
 }
