@@ -11,6 +11,12 @@ export interface WhatsNewEntry {
  */
 export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
   {
+    id: "2026-09-21-concurrent-logins",
+    date: "2026-09-21",
+    title: "See who is logged in",
+    body: "A new Concurrent logins button sits next to the theme switch at the top. It shows how many people are signed in to your business right now, and opens a list with each person's name, role, device, sign-in time and when they were last active, plus everyone who was in over the last 24 hours. Use it to spot a shared PIN or an unexpected device.",
+  },
+  {
     id: "2026-09-20-guests-fnb-heatmap",
     date: "2026-09-20",
     title: "Guests, F&B and the heatmap",

@@ -1,3 +1,5 @@
+import { ConcurrentLogins } from "@/features/logins/concurrent-logins";
+import { loginEnd, loginKeyFor } from "@/features/logins/api";
 import { createFileRoute } from "@tanstack/react-router";
 import {
   useCallback,
@@ -2235,6 +2237,7 @@ function Dashboard({
               </div>
             </div>
             <div className="flex items-center gap-2">
+              <ConcurrentLogins userId={authUser?.id} />
               <Button
                 variant="ghost"
                 size="icon"
@@ -2272,7 +2275,13 @@ function Dashboard({
                     )}
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={onLogout}>
+                  <DropdownMenuItem
+                    onClick={() => {
+                      // Mark this login ended so the list shows "Signed out", then sign out.
+                      if (authUser?.id) void loginEnd(loginKeyFor(authUser.id)).catch(() => {});
+                      onLogout();
+                    }}
+                  >
                     <LogOut className="mr-2 h-4 w-4" />
                     Sign Out
                   </DropdownMenuItem>

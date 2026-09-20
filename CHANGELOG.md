@@ -14,6 +14,22 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-21 — Concurrent logins (header)
+
+New table `login_sessions` (RLS: tenant members may SELECT; all writes via RPCs)
+and RPCs `login_heartbeat(p_key, p_device)`, `login_end(p_key)`,
+`list_recent_logins()` -- applied to byob-prod, recorded in
+`supabase/migrations/20260921_login_sessions.sql`. Additive only; no existing
+table, function or edge function changed. Name and role are taken from the
+verified JWT/profile server-side; only the device label comes from the client.
+A login is "online" while its last heartbeat is under 3 minutes old and it has
+not been ended. Rows older than 30 days are pruned on heartbeat.
+
+Client: `src/features/logins/` (`api.ts`, `device.ts` + tests,
+`concurrent-logins.tsx`); button + count sits next to the theme switch in the
+dashboard header; sign-out marks the login ended. Not captured: IP address
+(needs the auth-pin edge function to record it; possible follow-up).
+
 ## 2026-09-20 — Guests and session logic split out of the 9.5k-line dashboard file
 
 No behaviour change; first step of breaking `src/routes/index.tsx` up.
