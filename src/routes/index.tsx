@@ -1789,24 +1789,35 @@ function Dashboard({
     }
   };
 
-  const handleRemovePlayer = (stationId: string, index: number) => {
+  const handleRemovePlayer = async (stationId: string, index: number) => {
     const sessionId = sessionIds.current[stationId] ?? stationId;
     const player = sessionPlayers[stationId]?.[index];
+    if (!player) return;
+    // The server bills by sessions.player_count, so a guest is only really gone
+    // once remove_session_player succeeds. Removing them on screen first (the old
+    // behaviour) left the bill still counting them if the call failed, or if the
+    // guest had no database row yet.
+    if (!player.id) {
+      toast.error("Can't remove this guest yet", {
+        description: "It's still saving. Try again in a moment.",
+      });
+      void refetchStations();
+      return;
+    }
+    const { error } = await supabase.rpc("remove_session_player", {
+      p_session_id: sessionId,
+      p_player_id: player.id,
+    });
+    if (error) {
+      console.warn("[Supabase] remove_session_player failed:", error);
+      toast.error("Couldn't remove the guest", { description: "Nothing was changed. Try again." });
+      return;
+    }
     setSessionPlayers((prev) => ({
       ...prev,
-      [stationId]: (prev[stationId] ?? []).filter((_, i) => i !== index),
+      [stationId]: (prev[stationId] ?? []).filter((p) => p.id !== player.id),
     }));
-    if (player?.id) {
-      try {
-        supabase
-          .rpc("remove_session_player", { p_session_id: sessionId, p_player_id: player.id })
-          .then(({ error }: { error: unknown }) => {
-            if (error) console.warn("[Supabase] remove_session_player failed:", error);
-          });
-      } catch (err) {
-        console.warn("[Supabase] remove_session_player failed:", err);
-      }
-    }
+    toast.success(`${player.name} removed`);
   };
 
   const handleUpdateFnb = (stationId: string, items: FnbItem[]) => {
@@ -2544,6 +2555,7 @@ function Dashboard({
                 sessionId={sessionIds.current[selected.id] ?? selected.id}
                 now={now}
                 players={sessionPlayers[selected.id] ?? []}
+                onRemovePlayer={(i) => void handleRemovePlayer(selected.id, i)}
                 onResume={() => handleResume(selected.id)}
                 onClose={() => setSelected(null)}
                 onUpdateFnb={(items) => handleUpdateFnb(selected.id, items)}
@@ -5772,6 +5784,7 @@ function SessionDetails({
   sessionId,
   now,
   players = [],
+  onRemovePlayer,
   initialView = "details",
   onResume,
   onClose,
@@ -5795,6 +5808,8 @@ function SessionDetails({
   sessionId?: string;
   now: number;
   players?: Player[];
+  /** Remove the guest at this index (server first, then screen). */
+  onRemovePlayer?: (index: number) => void;
   initialView?: "details" | "bill";
   onResume?: () => void;
   onClose: () => void;
@@ -6192,11 +6207,21 @@ function SessionDetails({
               </Badge>
               {players.map((p, i) => (
                 <Badge
-                  key={`${p.name}-${i}`}
+                  key={p.id ?? `${p.name}-${i}`}
                   variant="outline"
-                  className="rounded-full px-2.5 py-0.5 text-xs"
+                  className="gap-1 rounded-full py-0.5 pl-2.5 pr-1 text-xs"
                 >
                   {p.name}
+                  {onRemovePlayer && (
+                    <button
+                      type="button"
+                      aria-label={`Remove ${p.name}`}
+                      onClick={() => onRemovePlayer(i)}
+                      className="rounded-full p-0.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
                 </Badge>
               ))}
             </div>
