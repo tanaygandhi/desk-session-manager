@@ -11,6 +11,7 @@ import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { askForPushPermission, pushPermissionGranted } from "@/features/push/onesignal";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { formatDateLabel, formatTime12 } from "@/features/public-booking/slots";
 
@@ -30,6 +31,7 @@ export function BookingBell({ userId }: { userId: string | undefined }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [fresh, setFresh] = useState<Set<string>>(new Set());
+  const [pushOn, setPushOn] = useState(pushPermissionGranted());
   const announced = useRef<Set<string> | null>(null);
 
   const { data: bookings = [] } = useQuery({
@@ -202,6 +204,23 @@ export function BookingBell({ userId }: { userId: string | undefined }) {
             </Button>
           )}
         </div>
+        {!pushOn && typeof Notification !== "undefined" && Notification.permission !== "denied" && (
+          <div className="border-t p-3">
+            <Button
+              size="sm"
+              variant="secondary"
+              className="w-full"
+              onClick={() =>
+                askForPushPermission().then((ok) => {
+                  setPushOn(ok);
+                  if (ok) toast.success("Alerts on for this device");
+                })
+              }
+            >
+              Get booking alerts on this device
+            </Button>
+          </div>
+        )}
       </PopoverContent>
     </Popover>
   );

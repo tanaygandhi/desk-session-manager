@@ -184,7 +184,9 @@ import {
   avatarUrlOf,
   initialsOf as authInitialsOf,
 } from "@/features/auth/auth-provider";
-import { runWelcomeSequence, shouldShowWelcome } from "@/features/welcome/welcome-toast";
+import { shouldShowWelcome } from "@/features/welcome/welcome-toast";
+import { identifyPushUser } from "@/features/push/onesignal";
+import { WelcomeDialog } from "@/features/welcome/welcome-dialog";
 import { shouldShowComfortCheckIn } from "@/features/checkin/comfort-checkin";
 import { ComfortCheckInModal } from "@/features/checkin/ComfortCheckInModal";
 import { startVersionCheck } from "@/features/version-check/version-check";
@@ -1173,7 +1175,13 @@ function Dashboard({
   const [stationsSubTab, setStationsSubTab] = useState<"live" | "history">("live");
   const [sessionLog, setSessionLog] = useState<SessionLogEntry[]>([]);
 
-  // First-login welcome toast sequence (once per user).
+  // Link this device to the signed-in user/tenant for push targeting.
+  useEffect(() => {
+    if (authUser?.id) identifyPushUser(authUser.id, authProfile?.tenant_id ?? null, authProfile?.role ?? null);
+  }, [authUser?.id, authProfile?.tenant_id, authProfile?.role]);
+
+  // First-login welcome dialog (once per user).
+  const [welcomeOpen, setWelcomeOpen] = useState(false);
   const welcomeFired = useRef(false);
   useEffect(() => {
     if (welcomeFired.current) return;
@@ -1182,7 +1190,7 @@ function Dashboard({
     if (!shouldShowWelcome({ userId: uid, profileCreatedAt: authProfile?.created_at ?? null }))
       return;
     welcomeFired.current = true;
-    return runWelcomeSequence(() => setActiveNav("settings"));
+    setWelcomeOpen(true);
   }, [authUser?.id, authProfile?.created_at]);
 
   // Detect a newer deploy on this long-lived tab and prompt a refresh -- see
@@ -2254,7 +2262,19 @@ function Dashboard({
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <BookingBell userId={authUser?.id} />
+              <WelcomeDialog
+            open={welcomeOpen}
+            onClose={() => setWelcomeOpen(false)}
+            onPrimary={() => {
+              setWelcomeOpen(false);
+              setActiveNav("stations");
+            }}
+            onSecondary={() => {
+              setWelcomeOpen(false);
+              setActiveNav("settings");
+            }}
+          />
+          <BookingBell userId={authUser?.id} />
               <ConcurrentLogins userId={authUser?.id} />
               <Button
                 variant="ghost"
