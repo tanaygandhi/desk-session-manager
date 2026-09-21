@@ -1058,3 +1058,7 @@ behavior, or involves a DB migration/RLS/RPC edit that won't show up in
 `git log`), add an entry here in the same session it happens — don't batch
 it up for later. Direct-SQL changes especially: git has no record of those,
 this file is the only one.
+
+## 2026-09-22 — Push alerts for new online bookings (pending OneSignal key)
+
+`bookings` INSERT trigger (`source='online'`) → pg_net → `notify-booking` edge function (token-gated, `verify_jwt` off) → OneSignal push to devices tagged with the venue's `tenant_id`. Additive: `public_create_booking` untouched, trigger swallows all errors, one push per booking (`push_sent_at` claim). Verified end to end up to the missing `ONESIGNAL_REST_API_KEY` secret (function answers `not_configured`); unauthenticated calls get 401. Nothing is sent until that secret is set.
