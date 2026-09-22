@@ -46,6 +46,7 @@ import {
   relativeDayLabel,
   slotOptions,
 } from "./slots";
+import { PaymentStep } from "./payment-step";
 import { ActionBar, BigInput, ChoiceButton, Question, Stepper, TimeChip, TopBar } from "./steps";
 import { useCaptcha } from "./use-captcha";
 
@@ -71,6 +72,16 @@ export function BookingPage({ slug, code }: { slug: string; code: string }) {
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<BookingReceipt | null>(null);
+  const [paid, setPaid] = useState(false);
+  const [tncAccepted, setTncAccepted] = useState(false);
+
+  const selectedStation = stations?.find((s) => s.id === answers.stationId) ?? null;
+  const depositRequired = !!selectedStation?.advance_amount;
+  // A different station (or a change that clears it) may have a different
+  // deposit requirement, so a stale acceptance shouldn't carry over.
+  useEffect(() => {
+    setTncAccepted(false);
+  }, [answers.stationId]);
 
   const captcha = useCaptcha(!!venue);
   const timer = useRef<number | undefined>(undefined);
@@ -184,6 +195,7 @@ export function BookingPage({ slug, code }: { slug: string; code: string }) {
           notes: answers.notes,
           honeypot,
           captcha: cap,
+          tncAccepted,
         }),
       );
     } catch (err) {
@@ -205,6 +217,8 @@ export function BookingPage({ slug, code }: { slug: string; code: string }) {
 
   const restart = () => {
     setReceipt(null);
+    setPaid(false);
+    setTncAccepted(false);
     setAnswers(emptyAnswers());
     setStep("day");
     setBackToReview(false);
@@ -230,20 +244,42 @@ export function BookingPage({ slug, code }: { slug: string; code: string }) {
       </Screen>
     );
 
+  if (receipt && receipt.payment_required && !paid)
+    return (
+      <Screen>
+        <PaymentStep
+          slug={slug}
+          code={code}
+          venueName={venue.name}
+          receipt={receipt}
+          customerName={answers.name}
+          customerPhone={cleanPhone(answers.phone)}
+          onPaid={() => setPaid(true)}
+        />
+      </Screen>
+    );
+
   if (receipt)
     return (
       <Screen>
         <div className="mt-10 text-center">
           <CheckCircle2 className="mx-auto h-14 w-14 text-emerald-500" />
-          <h1 className="mt-4 text-2xl font-semibold">Request received</h1>
+          <h1 className="mt-4 text-2xl font-semibold">
+            {receipt.payment_required ? "Payment received" : "Request received"}
+          </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            {receipt.business} will confirm your booking shortly.
+            {receipt.payment_required
+              ? `Your ${receipt.station} slot is booked and paid.`
+              : `${receipt.business} will confirm your booking shortly.`}
           </p>
           <dl className="mx-auto mt-8 max-w-xs space-y-3 text-left text-base">
             <Row k="Reference" v={receipt.ref} />
             <Row k="Station" v={receipt.station} />
             <Row k="Date" v={formatDateLabel(receipt.date)} />
             <Row k="Time" v={`${formatTime12(receipt.start)} · ${receipt.duration} min`} />
+            {receipt.payment_required && (
+              <Row k="Advance paid" v={`₹${receipt.deposit_amount} (non-refundable)`} />
+            )}
           </dl>
           <p className="mt-8 text-xs text-muted-foreground">
             Please arrive on time. If you can't make it, call the venue so the slot can be released.
@@ -394,7 +430,13 @@ export function BookingPage({ slug, code }: { slug: string; code: string }) {
                           key={s.id}
                           selected={s.id === answers.stationId}
                           disabled={!s.available}
-                          sub={s.available ? "Available" : "Booked"}
+                          sub={
+                            s.available
+                              ? s.advance_amount
+                                ? `Available · ₹${s.advance_amount} advance`
+                                : "Available"
+                              : "Booked"
+                          }
                           onClick={() => choose({ stationId: s.id }, "station")}
                         >
                           {s.name}
@@ -503,7 +545,28 @@ export function BookingPage({ slug, code }: { slug: string; code: string }) {
                 {answers.notes.trim() && (
                   <ReviewRow k="Notes" v={answers.notes} onEdit={() => jumpTo("notes")} />
                 )}
+                {depositRequired && (
+                  <ReviewRow
+                    k="Advance to pay"
+                    v={`₹${selectedStation!.advance_amount}`}
+                    onEdit={() => jumpTo("station")}
+                  />
+                )}
               </dl>
+              {depositRequired && (
+                <label className="mt-4 flex items-start gap-3 rounded-xl border border-border p-4 text-sm">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 h-4 w-4 shrink-0"
+                    checked={tncAccepted}
+                    onChange={(e) => setTncAccepted(e.target.checked)}
+                  />
+                  <span>
+                    I understand the ₹{selectedStation!.advance_amount} advance is{" "}
+                    <strong>non-refundable</strong>, including if I don't show up or cancel.
+                  </span>
+                </label>
+              )}
               {/* Honeypot: invisible to people, tempting to bots. Filled = silently ignored. */}
               <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
                 <label>
@@ -559,13 +622,20 @@ export function BookingPage({ slug, code }: { slug: string; code: string }) {
           <Button
             type="button"
             className="h-12 flex-1 text-base"
-            disabled={submitting || captcha.status === "solving" || captcha.status === "error"}
+            disabled={
+              submitting ||
+              captcha.status === "solving" ||
+              captcha.status === "error" ||
+              (depositRequired && !tncAccepted)
+            }
             onClick={() => void submit()}
           >
             {submitting ? (
               <Loader2 className="h-5 w-5 animate-spin" />
             ) : captcha.status === "solving" ? (
               "Securing your booking…"
+            ) : depositRequired ? (
+              `Pay ₹${selectedStation!.advance_amount} to confirm`
             ) : (
               "Confirm booking"
             )}

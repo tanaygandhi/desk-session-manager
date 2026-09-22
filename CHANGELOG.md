@@ -14,6 +14,30 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-22 — Online booking advance payments (Razorpay)
+
+Migration `20260922_booking_deposits.sql` (applied to byob-prod, additive and **opt-in per station**):
+`stations.advance_amount` (rupees, nullable — every station is NULL today, so no live venue's flow changes
+until an amount is set); `bookings.razorpay_order_id / razorpay_payment_id / payment_deadline / tnc_accepted_at`
+(`deposit_amount` / `deposit_paid` already existed, unused until now). `public_create_booking` now stamps a
+deposit + 10-minute payment deadline onto the booking when the station requires one (and refuses without
+`p_tnc_accepted`); `public_booking_availability` returns each station's advance amount; new
+`public_booking_payment_status` (PII-free poll target). pg_cron job `expire-unpaid-deposit-bookings`
+(every 2 min) cancels unpaid deposit bookings past their deadline, so `_pb_station_free` frees the slot
+with no change to that function.
+
+Edge functions `create-payment-order` (creates/reuses a Razorpay order for a pending booking's deposit,
+verify_jwt=false, cross-checked against the booking's own venue) and `razorpay-webhook` (verify_jwt=false;
+**the authoritative payment confirmation** — HMAC-signature-verified, never trusts the client's checkout
+callback; idempotent on `deposit_paid`).
+
+Client (`src/features/public-booking/`): `payment.ts` (Razorpay checkout wrapper, tested), `payment-step.tsx`
+(pay screen + poll for webhook confirmation), a non-refundable-advance disclaimer + required checkbox on the
+Review step when the chosen station has a deposit, `deposit_amount`/`advance_amount` threaded through `api.ts`.
+
+Pending: `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` / `RAZORPAY_WEBHOOK_SECRET` Supabase secrets not yet set —
+nothing charges until they are. No station has `advance_amount` set yet (including WAGMI's).
+
 ## 2026-09-21 — Booking: captcha and a one-question-at-a-time mobile flow
 
 Migrations `20260921_booking_captcha.sql`, `20260921_booking_captcha_limit.sql` (applied to byob-prod, additive):

@@ -122,6 +122,8 @@ export function bookingErrorMessage(code: string | undefined): string {
       return "We couldn't verify this request. Please try again.";
     case "not_found":
       return "This booking link isn't valid.";
+    case "tnc_required":
+      return "Please accept the advance payment terms to continue.";
     default:
       return "Something went wrong. Please try again.";
   }

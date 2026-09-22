@@ -28,6 +28,8 @@ export interface StationSlot {
   name: string;
   type: string;
   available: boolean;
+  /** Rupees, or null when this station needs no advance to book online. */
+  advance_amount: number | null;
 }
 
 export interface BookingReceipt {
@@ -37,6 +39,9 @@ export interface BookingReceipt {
   date: string;
   start: string;
   duration: number;
+  booking_id: string;
+  payment_required: boolean;
+  deposit_amount: number;
 }
 
 export class PublicBookingError extends Error {
@@ -88,6 +93,8 @@ export interface NewBooking {
   notes: string;
   honeypot: string;
   captcha: CaptchaPayload;
+  /** Required (and only asked for) when the chosen station has an advance_amount. */
+  tncAccepted: boolean;
 }
 
 export const createBooking = (slug: string, code: string, b: NewBooking) =>
@@ -104,6 +111,7 @@ export const createBooking = (slug: string, code: string, b: NewBooking) =>
     p_notes: b.notes || null,
     p_hp: b.honeypot || null,
     p_captcha: b.captcha,
+    p_tnc_accepted: b.tncAccepted,
   });
 
 /** A fresh proof-of-work challenge (see challenge.ts). Not wrapped in {ok}: it is plain data. */
@@ -114,4 +122,39 @@ export async function fetchChallenge(): Promise<Challenge> {
       /rate_limited/.test(error?.message ?? "") ? "rate_limited" : "unknown",
     );
   return data as Challenge;
+}
+
+export interface PaymentOrder {
+  order_id: string;
+  amount: number;
+  currency: string;
+  key_id: string;
+}
+
+/**
+ * Creates (or, on retry, reuses) a Razorpay order for a booking's advance.
+ * A plain edge function, not an RPC -- it talks to Razorpay, not just Postgres.
+ */
+export async function createPaymentOrder(
+  slug: string,
+  code: string,
+  bookingId: string,
+): Promise<PaymentOrder & { already_paid?: boolean }> {
+  const res = await fetch(`${supabaseUrl}/functions/v1/create-payment-order`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ booking_id: bookingId, slug, code }),
+  });
+  const data = await res.json().catch(() => null);
+  if (!data?.ok) throw new PublicBookingError(data?.error ?? "unknown");
+  return data;
+}
+
+/** Polled while waiting for the Razorpay webhook to confirm payment. */
+export async function fetchPaymentStatus(bookingId: string): Promise<boolean> {
+  const { data, error } = await publicClient.rpc("public_booking_payment_status", {
+    p_booking_id: bookingId,
+  });
+  if (error) return false;
+  return !!(data as { ok: boolean; paid?: boolean } | null)?.paid;
 }
