@@ -14,6 +14,20 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-23 — No more default owner PIN "1234"
+
+`create_tenant_with_owner` gave every new venue's owner the staff PIN 1234, and PIN login only needs the
+workspace ID, which is the venue name (`bold-base-co-work`). Nine owner PINs were still 1234, including a real
+venue's (Bold Base Co-Work); none had ever been used to log in. Migration `20260923_no_default_owner_pin.sql`
+(applied to byob-prod): new owners get an unusable random PIN until they set one in Settings -> Staff -> Reset
+PIN (owners sign in with email/Google); the nine unused 1234 PINs were given the same unusable value; and
+`create_tenant_with_owner` now only works for the caller's own account and is no longer callable without a
+login (it previously accepted any `p_user_id`, from anyone). Verified: `auth-pin` with 1234 now returns
+"Invalid PIN".
+
+Still open: the dormant duplicate "WAGMI Gaming" venue (`wagmi-gaming`, last used 2026-08-30) has a trivial
+owner PIN that *has* been used, so it was left alone -- decide whether to deactivate that venue.
+
 ## 2026-09-23 — Sign-up page, Clay-style
 
 The Sign Up tab now leads with "Sign up with Google", then a two-step email path: **full name + email ->
@@ -26,8 +40,8 @@ The old form's **Cafe name** and **Phone** fields were dropped: neither value wa
 (moved out of `index.tsx`). `LoginScreen` in `src/routes/index.tsx` now handles sign-in only and renders
 `<SignupForm>` for the Sign Up tab (~100 lines shorter).
 
-Not changed: Terms acceptance is still only a client-side gate -- `profiles.terms_accepted_at` exists
-but nothing writes it.
+Terms acceptance is recorded when the venue is created (`create_tenant_with_owner` sets
+`profiles.terms_accepted_at`), for both the email and Google paths.
 
 ## 2026-09-23 — Fixed: online booking down on the live site; payment fixes before launch
 
