@@ -14,6 +14,21 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-23 — Sign-up page, Clay-style
+
+The Sign Up tab now leads with "Sign up with Google", then a two-step email path: **full name + email ->
+Continue**, then **password + Terms -> Create account** (with Back / "Change" to edit the email). Field
+errors show inline instead of as toasts, and an already-registered email offers "Sign in instead".
+The old form's **Cafe name** and **Phone** fields were dropped: neither value was ever sent anywhere
+(onboarding asks for the business name straight after sign-up), so no data is lost.
+
+`src/features/auth/`: `signup-flow.ts` (step rules, tested), `signup-form.tsx`, `google-glyph.tsx`
+(moved out of `index.tsx`). `LoginScreen` in `src/routes/index.tsx` now handles sign-in only and renders
+`<SignupForm>` for the Sign Up tab (~100 lines shorter).
+
+Not changed: Terms acceptance is still only a client-side gate -- `profiles.terms_accepted_at` exists
+but nothing writes it.
+
 ## 2026-09-23 — Fixed: online booking down on the live site; payment fixes before launch
 
 **Incident #5** (see INCIDENTS.md): since the 2026-09-22 deposits migration, every Confirm on the published

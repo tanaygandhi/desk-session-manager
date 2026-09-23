@@ -143,7 +143,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   Select,
@@ -154,7 +153,7 @@ import {
 } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
-import { cn, isPasswordStrong, formatClockTime } from "@/lib/utils";
+import { cn, formatClockTime } from "@/lib/utils";
 import {
   APP_TIME_ZONE,
   formatDate,
@@ -171,7 +170,6 @@ import { TransferStationModal } from "@/components/transfer-station-modal";
 import {
   supabase,
   signInWithEmail,
-  signUpWithEmail,
   signInWithGoogle,
   signInWithPin,
   signOut,
@@ -297,6 +295,8 @@ import {
 } from "@/features/services/types";
 
 import { initPostHog, track, resetAnalytics } from "../lib/posthog";
+import { GoogleGlyph } from "@/features/auth/google-glyph";
+import { SignupForm } from "@/features/auth/signup-form";
 
 initPostHog();
 
@@ -7338,7 +7338,6 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
   const [checkingVerification, setCheckingVerification] = useState(false);
   const [resending, setResending] = useState(false);
   const [resettingPassword, setResettingPassword] = useState(false);
-  const [termsAccepted, setTermsAccepted] = useState(false);
   const [pinOpen, setPinOpen] = useState(false);
   const [slide, setSlide] = useState(0);
   const [digits, setDigits] = useState<string[]>(["", "", "", ""]);
@@ -7415,48 +7414,22 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
     }
   };
 
-  const handleAuthSubmit = async (e: React.FormEvent) => {
+  // Sign-in only; sign-up is SignupForm (src/features/auth/signup-form.tsx).
+  const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     const form = e.currentTarget as HTMLFormElement;
     const email = (form.querySelector("#email") as HTMLInputElement | null)?.value ?? "";
     const password = (form.querySelector("#password") as HTMLInputElement | null)?.value ?? "";
-    const fullName = (form.querySelector("#name") as HTMLInputElement | null)?.value ?? "";
     try {
-      if (mode === "signup") {
-        if (!termsAccepted) {
-          toast.error("Please accept the Terms & Conditions to continue");
-          return;
-        }
-        if (!isPasswordStrong(password)) {
-          toast.error("Password must be at least 8 characters, with a letter and a number");
-          return;
-        }
-        const result = await signUpWithEmail(email, password, fullName);
-        if (!result?.session) {
-          // Email confirmation required — do not enter the dashboard yet.
-          setPendingEmail(email);
-          track("user_signed_up", { method: "email", confirmation_required: true });
-          toast.success("Check your email to confirm your account");
-          return;
-        }
-      } else await signInWithEmail(email, password);
-      toast.success(mode === "signin" ? "Welcome back" : "Account created");
+      await signInWithEmail(email, password);
+      toast.success("Welcome back");
       // Identity (tenant_id, business name/type) is set centrally in AuthProvider
       // once the real session + profile resolve — not here, and not keyed on email.
       track("user_logged_in", { method: "email" });
-      onAuthed(mode === "signup");
+      onAuthed(false);
     } catch (err) {
-      const message = (err as Error)?.message ?? "";
-      console.warn("[Supabase] Email auth failed:", message);
-      if (/already registered|already exists/i.test(message)) {
-        toast.error("Email already registered");
-      } else if (/at least|password/i.test(message) && mode === "signup") {
-        toast.error(message || "Password too short");
-      } else if (mode === "signin") {
-        toast.error("Invalid email or password");
-      } else {
-        toast.error(message || "Could not create account");
-      }
+      console.warn("[Supabase] Email auth failed:", (err as Error)?.message ?? "");
+      toast.error("Invalid email or password");
     }
   };
 
@@ -7735,144 +7708,90 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
                 </button>
               </div>
 
-              {mode === "signin" ? (
+              {mode === "signup" ? (
+                <SignupForm
+                  onGoogle={handleGoogle}
+                  onNeedsConfirmation={setPendingEmail}
+                  onAuthed={() => onAuthed(true)}
+                  onSwitchToSignin={() => setMode("signin")}
+                />
+              ) : (
                 <>
                   <h1 className="text-2xl font-semibold tracking-tight">Welcome to BYOB</h1>
                   <p className="mt-1 text-sm text-muted-foreground">Sign in to your BYOB account</p>
-                </>
-              ) : (
-                <>
-                  <h1 className="text-2xl font-semibold tracking-tight">Create your account</h1>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Get your cafe on BYOB in minutes
-                  </p>
-                </>
-              )}
 
-              <button
-                onClick={handleGoogle}
-                className="mt-6 flex w-full items-center justify-center gap-3 rounded-lg border border-border bg-white px-4 py-2.5 text-sm font-medium text-slate-800 shadow-sm transition-colors hover:bg-slate-50"
-              >
-                <GoogleGlyph />
-                <span>{mode === "signin" ? "Sign in with Google" : "Sign up with Google"}</span>
-              </button>
-              {mode === "signup" && (
-                <p className="mt-2 text-center text-[11px] text-muted-foreground">
-                  By continuing, you agree to our{" "}
-                  <a href="/terms" target="_blank" rel="noreferrer" className="hover:underline">
-                    Terms
-                  </a>{" "}
-                  and Privacy Policy
-                </p>
-              )}
+                  <button
+                    onClick={handleGoogle}
+                    className="mt-6 flex w-full items-center justify-center gap-3 rounded-lg border border-border bg-white px-4 py-2.5 text-sm font-medium text-slate-800 shadow-sm transition-colors hover:bg-slate-50"
+                  >
+                    <GoogleGlyph />
+                    <span>Sign in with Google</span>
+                  </button>
 
-              <div className="my-5 flex items-center gap-3">
-                <div className="h-px flex-1 bg-border" />
-                <span className="text-xs uppercase tracking-widest text-muted-foreground">or</span>
-                <div className="h-px flex-1 bg-border" />
-              </div>
+                  <div className="my-5 flex items-center gap-3">
+                    <div className="h-px flex-1 bg-border" />
+                    <span className="text-xs uppercase tracking-widest text-muted-foreground">
+                      or
+                    </span>
+                    <div className="h-px flex-1 bg-border" />
+                  </div>
 
-              <form onSubmit={handleAuthSubmit} className="space-y-3">
-                {mode === "signup" && (
-                  <>
+                  <form onSubmit={handleSignIn} className="space-y-3">
                     <div className="space-y-1.5">
-                      <Label htmlFor="cafe">Cafe name</Label>
-                      <Input id="cafe" placeholder="Your Gaming Lounge" required />
+                      <Label htmlFor="email">Email</Label>
+                      <Input
+                        id="email"
+                        type="email"
+                        autoComplete="email"
+                        placeholder="you@cafe.com"
+                        required
+                      />
                     </div>
                     <div className="space-y-1.5">
-                      <Label htmlFor="name">Your name</Label>
-                      <Input id="name" placeholder="Tanay G." required />
+                      <div className="flex items-center justify-between">
+                        <Label htmlFor="password">Password</Label>
+                        <button
+                          type="button"
+                          className="text-xs text-muted-foreground hover:text-foreground disabled:opacity-50"
+                          disabled={resettingPassword}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            void handleForgotPassword();
+                          }}
+                        >
+                          {resettingPassword ? "Sending…" : "Forgot password?"}
+                        </button>
+                      </div>
+                      <div className="relative">
+                        <Input
+                          id="password"
+                          type={showPassword ? "text" : "password"}
+                          autoComplete="current-password"
+                          placeholder="••••••••"
+                          required
+                          className="pr-10"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword((v) => !v)}
+                          aria-label={showPassword ? "Hide password" : "Show password"}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"
+                        >
+                          {showPassword ? (
+                            <EyeOff className="h-4 w-4" />
+                          ) : (
+                            <Eye className="h-4 w-4" />
+                          )}
+                        </button>
+                      </div>
                     </div>
-                  </>
-                )}
-                <div className="space-y-1.5">
-                  <Label htmlFor="email">Email</Label>
-                  <Input id="email" type="email" placeholder="you@cafe.com" required />
-                </div>
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <Label htmlFor="password">Password</Label>
-                    {mode === "signin" && (
-                      <button
-                        type="button"
-                        className="text-xs text-muted-foreground hover:text-foreground disabled:opacity-50"
-                        disabled={resettingPassword}
-                        onClick={(e) => {
-                          e.preventDefault();
-                          void handleForgotPassword();
-                        }}
-                      >
-                        {resettingPassword ? "Sending…" : "Forgot password?"}
-                      </button>
-                    )}
-                  </div>
-                  <div className="relative">
-                    <Input
-                      id="password"
-                      type={showPassword ? "text" : "password"}
-                      placeholder="••••••••"
-                      required
-                      className="pr-10"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((v) => !v)}
-                      aria-label={showPassword ? "Hide password" : "Show password"}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"
-                    >
-                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
-                  </div>
-                  {mode === "signup" && (
-                    <p className="text-xs text-muted-foreground">
-                      At least 8 characters, with a letter and a number
-                    </p>
-                  )}
-                </div>
-                {mode === "signup" && (
-                  <div className="space-y-1.5">
-                    <Label htmlFor="phone">
-                      Phone <span className="text-muted-foreground">(optional)</span>
-                    </Label>
-                    <Input id="phone" type="tel" placeholder="+91 98765 43210" />
-                  </div>
-                )}
 
-                {mode === "signup" && (
-                  <div className="flex items-start gap-2 pt-1">
-                    <Checkbox
-                      id="terms"
-                      checked={termsAccepted}
-                      onCheckedChange={(v) => setTermsAccepted(v === true)}
-                      className="mt-0.5"
-                    />
-                    <Label
-                      htmlFor="terms"
-                      className="text-xs font-normal leading-relaxed text-muted-foreground"
-                    >
-                      I agree to the{" "}
-                      <a
-                        href="/terms"
-                        target="_blank"
-                        rel="noreferrer"
-                        className="font-medium text-foreground hover:underline"
-                      >
-                        Terms &amp; Conditions
-                      </a>
-                    </Label>
-                  </div>
-                )}
-
-                <Button type="submit" className="w-full min-h-12 text-base">
-                  {mode === "signin" ? "Sign In" : "Create Account"}
-                </Button>
-
-                {mode === "signup" && (
-                  <p className="text-center text-[11px] text-muted-foreground">
-                    By signing up, you agree to our Terms and Privacy Policy
-                  </p>
-                )}
-              </form>
+                    <Button type="submit" className="w-full min-h-12 text-base">
+                      Sign In
+                    </Button>
+                  </form>
+                </>
+              )}
 
               <p className="mt-5 text-center text-sm text-muted-foreground">
                 {mode === "signin" ? (
@@ -8006,29 +7925,6 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
         </div>
       </div>
     </div>
-  );
-}
-
-function GoogleGlyph() {
-  return (
-    <svg className="h-4 w-4" viewBox="0 0 48 48" aria-hidden>
-      <path
-        fill="#FFC107"
-        d="M43.6 20.5H42V20H24v8h11.3C33.8 32.3 29.3 35.5 24 35.5c-6.4 0-11.5-5.1-11.5-11.5S17.6 12.5 24 12.5c2.9 0 5.6 1.1 7.6 2.9l5.7-5.7C33.6 6.3 29 4.5 24 4.5 13.2 4.5 4.5 13.2 4.5 24S13.2 43.5 24 43.5 43.5 34.8 43.5 24c0-1.2-.1-2.3-.4-3.5z"
-      />
-      <path
-        fill="#FF3D00"
-        d="M6.3 14.7l6.6 4.8C14.7 15.6 19 12.5 24 12.5c2.9 0 5.6 1.1 7.6 2.9l5.7-5.7C33.6 6.3 29 4.5 24 4.5 16.3 4.5 9.7 8.9 6.3 14.7z"
-      />
-      <path
-        fill="#4CAF50"
-        d="M24 43.5c5 0 9.5-1.7 12.9-4.6l-6-5.1c-2 1.4-4.4 2.2-6.9 2.2-5.3 0-9.8-3.2-11.3-7.9l-6.6 5.1C9.6 39 16.2 43.5 24 43.5z"
-      />
-      <path
-        fill="#1976D2"
-        d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.1-4 5.5l6 5.1c-.4.4 6.7-4.9 6.7-14.6 0-1.2-.1-2.3-.4-3.5z"
-      />
-    </svg>
   );
 }
 
