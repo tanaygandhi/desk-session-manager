@@ -7,24 +7,43 @@ Supabase dashboard and then discarded. That made them undiffable and
 untestable, which is exactly the gap that let `stop-session` sit two
 versions behind what these files describe.
 
-**`deploy_edge_function` is broken in this Claude Code session** (confirmed
-after repeated failed attempts) -- changes here still have to be deployed by
-hand: Supabase dashboard → Edge Functions → the function → Edit → replace
-the file's contents → Deploy. If that gets fixed later, deploy straight from
-here (`supabase functions deploy stop-session`, once the Supabase CLI is
-wired up) instead of copy-pasting.
+**Deploying:** the Supabase MCP `deploy_edge_function` tool works (fixed by
+2026-09-22). Deploy the files exactly as they are here, and after deploying
+compare `get_edge_function` output with the repo -- "deployed" is only true
+once the live source matches. Functions that import across folders (e.g.
+`smoke-test` uses `src/features/public-booking/challenge.ts`) are deployed with
+repo-relative file names and entrypoint `supabase/functions/<name>/index.ts`.
 
-## Deployment status (as of 2026-09-17)
+## Deployment status (as of 2026-09-23)
 
-- **`stop-session`**: matches what's live (v10) exactly.
-- **`auth-pin`**: does **not** match what's live yet. This tracked version
-  adds IP-based rate limiting (`check_pin_rate_limit`/`record_failed_pin`)
-  that the database side has supported for a while, but the deployed
-  function is still the older version without it. Needs a manual deploy.
+| Function | Live | verify_jwt | Notes |
+| --- | --- | --- | --- |
+| `stop-session` | v12 | on | matches repo |
+| `create-payment-order` | v2 | off | CORS fixed 2026-09-23 |
+| `razorpay-webhook` | v2 | off | signature in `signature.ts`; booking update via `_pb_confirm_deposit` |
+| `smoke-test` | v1 | off | hourly via pg_cron `smoke-test-hourly`; needs `x-smoke-token` |
+| `notify-booking` | v2 | off | not re-checked against repo on 2026-09-23 |
+| `auth-pin` | v5 | on | not re-checked against repo on 2026-09-23 |
+| `posthog-sync` | v3 | on | **not in this repo** -- nothing in the app calls it |
+| `admin-create-test-user` | v3 | on | decommissioned stub (returns 410) |
 
-Keep this section honest whenever either function changes -- it's the one
-place that says what's actually running in production versus what's staged
-here waiting to be pasted in.
+Keep this table honest whenever a function changes -- it's the one place
+that says what's actually running in production versus what's in git.
+
+## `smoke-test`
+
+Runs the booking path for real on Test Cafe (anon key, public REST, captcha
+solved with the same `challenge.ts` the booking page uses), checks the schema
+for the traps behind Incident #5 and the ₹0-checkout pattern behind
+Incident #2, stores each run in `smoke_runs`, and emails on failure/recovery
+(every 12h while still failing).
+
+- Run it after every migration or publish: `SELECT public.run_smoke_test();`
+  then `SELECT * FROM smoke_runs ORDER BY id DESC LIMIT 1;`
+- Email needs Supabase secrets `RESEND_API_KEY` and `ALERT_EMAIL` (optional
+  `ALERT_FROM`); until they're set, failures are only recorded in `smoke_runs`.
+- Not covered yet: checkout. It needs a real staff login on Test Cafe (see
+  the 2026-09-23 CHANGELOG entry).
 
 ## `stop-session/billing.ts`
 

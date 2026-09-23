@@ -14,6 +14,29 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-23 — Hourly smoke test of the live system, with email alerts
+
+New edge function `smoke-test` + migration `20260923_smoke_test.sql` (both live on byob-prod). Every hour
+(pg_cron `smoke-test-hourly`, :17 past) and on demand (`SELECT public.run_smoke_test();` -- run it after
+every migration or publish), it:
+- checks the schema for Incident #5's traps: duplicate `public_*` functions, `public_*`/`_pb_*` functions
+  callable without login beyond the five the booking page needs, any table with RLS off
+  (`smoke_schema_checks()`; verified it flags all three on a rolled-back probe);
+- flags any venue where at least half of the last 24h's checkouts (min. 3) were ₹0/free -- Incident #2's
+  signature (`smoke_zero_checkouts()`);
+- books for real on Test Cafe through the public API with the anon key, solving the captcha with the booking
+  page's own `challenge.ts`: with the current client's arguments *and* the older published client's (no
+  `p_tnc_accepted`), and confirms the captcha-less `public_create_booking` refuses anon with 42501;
+- removes its bookings and restores Test Cafe's booking-link settings afterwards, even on failure;
+- stores every run in `smoke_runs` and emails on first failure, on recovery, and every 12h while failing.
+
+First run: all checks passed in 3.2s; Test Cafe left as it was. `checks.ts` (pure decisions) has 11 tests.
+**Email is off until you add Supabase secrets `RESEND_API_KEY` and `ALERT_EMAIL`**; until then failures are only
+in `smoke_runs`. Not covered yet: checkout (needs a staff login on Test Cafe) and edge-function 5xx rates.
+
+Also: PIN login disabled on the dormant duplicate "WAGMI Gaming" venue (`wagmi-gaming`, staff_pins.active =
+false; its data is untouched). `supabase/functions/README.md` deployment table brought up to date.
+
 ## 2026-09-23 — No more default owner PIN "1234"
 
 `create_tenant_with_owner` gave every new venue's owner the staff PIN 1234, and PIN login only needs the
@@ -25,8 +48,8 @@ PIN (owners sign in with email/Google); the nine unused 1234 PINs were given the
 login (it previously accepted any `p_user_id`, from anyone). Verified: `auth-pin` with 1234 now returns
 "Invalid PIN".
 
-Still open: the dormant duplicate "WAGMI Gaming" venue (`wagmi-gaming`, last used 2026-08-30) has a trivial
-owner PIN that *has* been used, so it was left alone -- decide whether to deactivate that venue.
+The dormant duplicate "WAGMI Gaming" venue (`wagmi-gaming`) had a different trivial owner PIN that *had* been
+used; its PIN logins were disabled separately (see the smoke-test entry above).
 
 ## 2026-09-23 — Sign-up page, Clay-style
 

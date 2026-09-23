@@ -272,16 +272,19 @@ audit row.
 - Remove the silent `void_session` fallback in `remoteStop`; show a real error
   instead. Never auto-close a session at ₹0 on a failure.
 - Add a smoke test that runs a real checkout through `stop-session` as a
-  non-admin user against a staging project, so an RLS/function mismatch fails
-  a check instead of production.
-- Alert on `free` payment share per tenant per day (a spike is a symptom).
+  non-admin user, so an RLS/function mismatch fails a check instead of
+  production. *(2026-09-23: the hourly `smoke-test` covers booking and schema;
+  checkout still needs a Test Cafe staff login.)*
+- ~~Alert on `free` payment share per tenant per day.~~ **Done 2026-09-23:**
+  `smoke_zero_checkouts()` in the hourly smoke test (email once
+  `RESEND_API_KEY`/`ALERT_EMAIL` are set).
 - Export the full schema, policies and SQL functions into `supabase/migrations`
   so policy changes are versioned and reviewable.
 - Lock billing columns on `sessions` (`started_at`, `total_paused_seconds`,
   `rate_card_id`, `rate_price`) against direct client updates, and gate
   free/discount/void behind owner or manager. See the 2026-09-19 audit.
-- Default owner PIN `1234` is still active on 10 of 11 tenants (audit finding,
-  separate from this incident).
+- ~~Default owner PIN `1234` is still active on 10 of 11 tenants.~~ **Fixed
+  2026-09-23** (`20260923_no_default_owner_pin.sql`).
 
 ---
 
@@ -494,10 +497,9 @@ per hour, 3 open per phone, 50 pending per venue, slot locking) still hold.
 
 ### Follow-up (not yet done)
 
-- Add a post-migration check: `SELECT proname FROM pg_proc JOIN pg_namespace ...
-  WHERE nspname='public' GROUP BY proname HAVING count(*) > 1` must be empty
-  for `public_*` functions, and every new `public_*`/`_pb_*` function must have
-  an explicit GRANT/REVOKE.
+- ~~Add a post-migration check for duplicate / anon-callable `public_*`
+  functions.~~ **Done 2026-09-23:** `smoke_schema_checks()`, run hourly and on
+  demand by the `smoke-test` function (see CHANGELOG).
 - When a migration changes an RPC the live client calls, keep the old
   signature working (or DROP and recreate it in the same migration) until the
   new client is published.
