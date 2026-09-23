@@ -14,6 +14,24 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-23 — Fixed: online booking down on the live site; payment fixes before launch
+
+**Incident #5** (see INCIDENTS.md): since the 2026-09-22 deposits migration, every Confirm on the published
+booking page failed (PostgREST PGRST203, two `public_create_booking_v2` overloads), and a new captcha-less
+`public_create_booking` overload was callable by anon. Migration `20260923_fix_booking_overloads.sql`
+(applied to byob-prod) drops the old overloads and revokes the new one from API roles. Verified with a real
+booking through the unchanged published site on Test Cafe.
+
+**Advance payments** (still not live -- no Razorpay secrets, no station has an advance):
+- `create-payment-order` (v2): CORS headers + OPTIONS preflight. Without them the browser blocked every call,
+  so no payment could ever have started.
+- `razorpay-webhook` (v2): signature check moved to `signature.ts` (constant-time compare, 8 tests); the
+  booking update is now `_pb_confirm_deposit` (migration `20260923_confirm_deposit.sql`, service role only):
+  pending -> paid; paid after the 10-minute expiry -> reinstated if the slot is still free, otherwise recorded
+  with a `booking.deposit_needs_refund` audit row. Before, a late payment was silently attached to a
+  cancelled booking. DB errors now return 500 so Razorpay retries instead of dropping the payment.
+- `security/booking-pentest.sh`: sends `p_tnc_accepted`; the captcha-bypass check now requires 42501.
+
 ## 2026-09-22 — Online booking advance payments (Razorpay)
 
 Migration `20260922_booking_deposits.sql` (applied to byob-prod, additive and **opt-in per station**):

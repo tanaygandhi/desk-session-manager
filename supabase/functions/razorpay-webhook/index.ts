@@ -7,20 +7,10 @@
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.7";
 
+import { verifyRazorpaySignature } from "./signature.ts";
+
 const json = (b: unknown, s = 200) =>
   new Response(JSON.stringify(b), { status: s, headers: { "Content-Type": "application/json" } });
-
-async function hmacHex(body: string, secret: string): Promise<string> {
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const mac = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(body));
-  return [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
 
 serve(async (req) => {
   try {
@@ -30,9 +20,7 @@ serve(async (req) => {
     if (!secret) return json({ ok: false, error: "not_configured" });
 
     const rawBody = await req.text();
-    const given = req.headers.get("x-razorpay-signature") ?? "";
-    const expected = await hmacHex(rawBody, secret);
-    if (given.length !== expected.length || given !== expected)
+    if (!(await verifyRazorpaySignature(rawBody, req.headers.get("x-razorpay-signature"), secret)))
       return json({ ok: false, error: "bad_signature" }, 401);
 
     const payload = JSON.parse(rawBody);
@@ -43,17 +31,29 @@ serve(async (req) => {
     if (typeof orderId !== "string" || typeof paymentId !== "string")
       return json({ ok: false, error: "bad_payload" }, 400);
 
-    const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-    // Idempotent: only the first delivery for this order flips it; Razorpay
-    // retries webhooks, so later deliveries just no-op here.
-    await db
-      .from("bookings")
-      .update({ deposit_paid: true, razorpay_payment_id: paymentId, payment_deadline: null })
-      .eq("razorpay_order_id", orderId)
-      .eq("deposit_paid", false);
+    const db = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    );
+    // _pb_confirm_deposit decides under a row lock: pending -> paid; paid
+    // after the 10-minute expiry -> reinstated if the slot is still free,
+    // otherwise flagged for a refund (audit_log booking.deposit_needs_refund).
+    // Idempotent, since Razorpay retries deliveries.
+    const { data: outcome, error } = await db.rpc("_pb_confirm_deposit", {
+      p_order_id: orderId,
+      p_payment_id: paymentId,
+    });
+    if (error) {
+      // Non-2xx so Razorpay retries; a captured payment must not be dropped.
+      console.error("confirm_deposit failed", orderId, error.message);
+      return json({ ok: false, error: "db_error" }, 500);
+    }
+    if (outcome === "needs_refund" || outcome === "not_found")
+      console.warn("payment needs attention", { orderId, paymentId, outcome });
 
-    return json({ ok: true });
-  } catch {
-    return json({ ok: false, error: "internal" });
+    return json({ ok: true, outcome });
+  } catch (e) {
+    console.error("razorpay-webhook", e instanceof Error ? e.message : e);
+    return json({ ok: false, error: "internal" }, 500);
   }
 });

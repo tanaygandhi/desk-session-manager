@@ -20,7 +20,7 @@ a substitute for a third-party penetration test before wide public promotion.
 | Business rules | 15-minute lead, 14-day horizon, opening hours, duration bounds, 15-minute grid, cross-tenant station id refused |
 | Double booking | exact / overlapping / inside-buffer requests refused; 10 simultaneous requests for one slot -> exactly 1 winner (per-station advisory lock) |
 | Abuse limits | honeypot; max 3 open requests per phone; 5 bookings per IP per hour; 50 pending per venue |
-| Data exposure | availability returns only station id/name/type/free-or-booked; the confirmation returns no internal ids (an 8-character reference only) |
+| Data exposure | availability returns only station id/name/type/free-or-booked (plus the station's advance amount since 2026-09-22); the confirmation returns an 8-character reference and, since 2026-09-22, the booking's uuid (needed for the payment step; it only unlocks `public_booking_payment_status`, which returns paid yes/no, and `create-payment-order`, which also requires the venue's slug + code) |
 
 ### Captcha (proof-of-work) -- added 2026-09-21
 `public_create_booking_v2` requires a challenge from `public_booking_challenge()`: the browser must find `n` with
@@ -34,6 +34,10 @@ challenge-endpoint rate limit -- all refused; a correctly solved challenge books
 captcha-less `public_create_booking` was locked with
 `REVOKE EXECUTE ON FUNCTION public.public_create_booking(text, text, uuid, date, time, int, text, text, int, text, text) FROM PUBLIC, anon, authenticated;`
 (anon and authenticated can no longer call it; `public_create_booking_v2` still can and calls it internally).
+**Regressed 2026-09-22, closed again 2026-09-23 (Incident #5):** the deposits migration added a 12-argument
+`public_create_booking` (with `p_tnc_accepted`) as a new overload, which picked up the default `EXECUTE` grant to
+anon, so the captcha could be bypassed again. `20260923_fix_booking_overloads.sql` dropped the old overloads and revoked
+the new signature; the pentest check now requires `42501` for both argument sets instead of "any error".
 
 ### Design decisions that matter
 - **Anon can only execute the three `public_*` functions.** No table policies for anon; RLS stays on everywhere.

@@ -7,21 +7,38 @@
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.7";
 
+// Called from the booking page (a different origin from supabase.co), so the
+// browser sends a CORS preflight first and needs these headers on every reply.
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
 const json = (b: unknown, s = 200) =>
-  new Response(JSON.stringify(b), { status: s, headers: { "Content-Type": "application/json" } });
+  new Response(JSON.stringify(b), {
+    status: s,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
 
 serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
     if (req.method !== "POST") return json({ ok: false, error: "method_not_allowed" }, 405);
     const { booking_id, slug, code } = await req.json().catch(() => ({}));
     if (
-      typeof booking_id !== "string" || !/^[0-9a-f-]{36}$/i.test(booking_id) ||
-      typeof slug !== "string" || typeof code !== "string"
+      typeof booking_id !== "string" ||
+      !/^[0-9a-f-]{36}$/i.test(booking_id) ||
+      typeof slug !== "string" ||
+      typeof code !== "string"
     ) {
       return json({ ok: false, error: "bad_request" }, 400);
     }
 
-    const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    const db = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+    );
 
     const { data: booking } = await db
       .from("bookings")
@@ -56,7 +73,13 @@ serve(async (req) => {
 
     // Idempotent: a retry (e.g. checkout modal reopened) reuses the same order.
     if (booking.razorpay_order_id) {
-      return json({ ok: true, order_id: booking.razorpay_order_id, amount: amountPaise, currency: "INR", key_id: keyId });
+      return json({
+        ok: true,
+        order_id: booking.razorpay_order_id,
+        amount: amountPaise,
+        currency: "INR",
+        key_id: keyId,
+      });
     }
 
     const res = await fetch("https://api.razorpay.com/v1/orders", {
@@ -77,9 +100,19 @@ serve(async (req) => {
 
     // Claim: only set it if still null, so a race between two calls can't
     // stomp an order id that's already been handed to the browser.
-    await db.from("bookings").update({ razorpay_order_id: order.id }).eq("id", booking.id).is("razorpay_order_id", null);
+    await db
+      .from("bookings")
+      .update({ razorpay_order_id: order.id })
+      .eq("id", booking.id)
+      .is("razorpay_order_id", null);
 
-    return json({ ok: true, order_id: order.id, amount: amountPaise, currency: "INR", key_id: keyId });
+    return json({
+      ok: true,
+      order_id: order.id,
+      amount: amountPaise,
+      currency: "INR",
+      key_id: keyId,
+    });
   } catch {
     return json({ ok: false, error: "internal" });
   }

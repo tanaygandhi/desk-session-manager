@@ -385,3 +385,121 @@ that a database value of `tax_enabled = false` wins over the default of ON.
 - The default profile is still "tax ON" until the tenant fetch returns (a
   fraction of a second); a bill opened in that window, or after a failed fetch,
   would use it.
+
+---
+
+## Incident #5 — Every online booking fails at "Confirm" on the published site (all venues, incl. WAGMI)
+
+| | |
+|---|---|
+| **Date** | 2026-09-23 (found during a full health check); broken since 2026-09-22 05:21 UTC |
+| **Severity** | High — the public booking page for the only venue with booking enabled (WAGMI) cannot create a booking. Latent so far: no real visitor has reached Confirm since the break (edge logs), so no booking is known to be lost. |
+| **Tenant(s) affected** | Every venue with booking enabled. Today that is only WAGMI GAMING (`wagmigaminglounge` / `233A`). |
+| **Reported by** | Found by Claude during the 2026-09-23 audit, not by a tenant |
+| **Status** | **Fixed 2026-09-23** (migration `20260923_fix_booking_overloads`). Verified by a real booking through the unchanged published site on Test Cafe (ref `BC8A0EEB`), and the direct captcha-less call now returns `permission denied` (42501). Publishing current `main` is still recommended so the live client matches the DB. |
+
+### Symptom
+
+A visitor completes every step of `/<slug>/book<CODE>`, taps Confirm, and gets
+the generic "something went wrong" error. Nothing is written. Reproduced
+without touching any real venue, by calling the RPC with the exact argument
+set the published page sends and a non-existent slug:
+
+```
+POST /rest/v1/rpc/public_create_booking_v2   (no p_tnc_accepted)
+-> HTTP 300  PGRST203 "Could not choose the best candidate function between:
+   public_create_booking_v2(... p_captcha jsonb)
+   public_create_booking_v2(... p_captcha jsonb, p_tnc_accepted boolean)"
+```
+
+The same call with `p_tnc_accepted` added resolves normally (HTTP 200).
+
+### Timeline
+
+- 2026-09-21 11:53 UTC: the build that is still published today goes live
+  (`<meta name="byob-build-id" content="1789991615420">`). Its booking page
+  calls `public_create_booking_v2` without a `p_tnc_accepted` argument.
+- 2026-09-22 05:21 UTC: migration `20260922_booking_deposits` applied to
+  byob-prod. It "replaces" `public_create_booking` and `public_create_booking_v2`
+  with versions that take one extra argument (`p_tnc_accepted`).
+- 2026-09-22 05:27 UTC: the matching client change (commit `0981a93`) is
+  pushed. It is synced to Lovable but **not published**, so the live site
+  still runs the 2026-09-21 client.
+- From 05:21 UTC every Confirm on the live site returns PGRST203.
+- 2026-09-23 ~05:00 UTC: found by checking the live bundle against the DB.
+
+### Root cause
+
+`CREATE OR REPLACE FUNCTION` only replaces a function with the **same
+argument types**. Adding a parameter (even one with a default) creates a
+second function of the same name — an overload — and leaves the old one in
+place. After the migration the database has:
+
+- `public_create_booking` ×2 (11 args, captcha-less and revoked; 12 args, new)
+- `public_create_booking_v2` ×2 (12 args, old; 13 args, new)
+
+PostgREST picks a function by the named arguments in the request. The old
+client's argument set fits both v2 overloads (the new one's extra argument
+has a default), so PostgREST refuses to guess and returns HTTP 300.
+
+Second consequence, same root cause (security, not availability): the new
+12-arg `public_create_booking` has no captcha check and got Supabase's
+default `EXECUTE` grant to `anon`. The 2026-09-21 lockdown in SECURITY.md
+revoked only the 11-arg signature, so **the captcha can be bypassed** by
+calling `public_create_booking` directly. The other limits (5 bookings per IP
+per hour, 3 open per phone, 50 pending per venue, slot locking) still hold.
+
+### Fix
+
+1. **Database — applied 2026-09-23** as `supabase/migrations/20260923_fix_booking_overloads.sql`
+   (restores the live site immediately, no publish needed):
+   ```sql
+   DROP FUNCTION public.public_create_booking_v2(text,text,uuid,date,time,integer,text,text,integer,text,text,jsonb);
+   DROP FUNCTION public.public_create_booking(text,text,uuid,date,time,integer,text,text,integer,text,text);
+   REVOKE EXECUTE ON FUNCTION public.public_create_booking(text,text,uuid,date,time,integer,text,text,integer,text,text,boolean)
+     FROM PUBLIC, anon, authenticated;
+   ```
+   With the old v2 gone, the published client's call resolves to the 13-arg
+   v2 (`p_tnc_accepted` defaults to false; no station has an advance, so that
+   is the old behaviour). The REVOKE closes the captcha bypass. Record it as a
+   migration file.
+2. **Publish** the current `main` in Lovable so the live client matches the
+   database the Sep 22 work was written against. *(Still to do — founder's action.)*
+3. `security/booking-pentest.sh` now sends `p_tnc_accepted`, requires the
+   captcha-less function to fail with 42501 specifically (both signatures), and
+   checks that a call without `p_tnc_accepted` still resolves to one function.
+
+### Why didn't this get caught earlier
+
+1. **The migration was checked against the new client, not the live one.**
+   Schema and client changes were shipped as a pair, but only the database
+   half went live. Nothing compares "what's published" with "what the DB expects".
+2. **`CREATE OR REPLACE` with a changed signature doesn't fail or warn.** It
+   silently adds an overload. No check lists duplicate function names in
+   `public`.
+3. **Default privileges hand every new function to `anon`.** A new
+   SECURITY DEFINER function is public unless someone remembers to REVOKE —
+   the same trap noted in SECURITY.md follow-up 4.
+4. **No smoke test after the migration.** Running `security/booking-pentest.sh`,
+   or one real booking on Test Cafe against the published site, after applying
+   the migration would have shown the HTTP 300 straight away. This audit found
+   it by comparing the live bundle with the DB.
+5. **The pentest script would have given a false pass on the bypass.**
+   `security/booking-pentest.sh` also omits `p_tnc_accepted`, so its booking
+   checks now fail with PGRST203, and its "old public_create_booking is closed
+   to anon" check (line 204) passes on *any* response with a `code` field —
+   which PGRST203 has. Even a re-run would have reported the bypass as closed.
+   Confirmed live on Test Cafe during the audit: calling the 12-arg
+   `public_create_booking` directly with no captcha created booking `F524BC87`.
+
+### Follow-up (not yet done)
+
+- Add a post-migration check: `SELECT proname FROM pg_proc JOIN pg_namespace ...
+  WHERE nspname='public' GROUP BY proname HAVING count(*) > 1` must be empty
+  for `public_*` functions, and every new `public_*`/`_pb_*` function must have
+  an explicit GRANT/REVOKE.
+- When a migration changes an RPC the live client calls, keep the old
+  signature working (or DROP and recreate it in the same migration) until the
+  new client is published.
+- Update SECURITY.md: the "old captcha-less function locked" claim is only
+  true for the 11-arg signature right now.
