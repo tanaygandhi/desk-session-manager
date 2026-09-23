@@ -207,6 +207,7 @@ import { provisionTenant } from "@/features/onboarding/provision";
 import { EmptyStationsState, StationSetupStep } from "@/features/onboarding/station-setup";
 
 import { loginWithPin, PIN_MAX_ATTEMPTS, PIN_LOCKOUT_SECONDS } from "@/features/auth/pin-login";
+import { cancelSessionNoCharge } from "@/features/stations/cancel-session";
 import {
   fetchStationsWithSessions,
   voidSession,
@@ -1775,33 +1776,6 @@ function Dashboard({
     setSelected((prev) => (prev && prev.id === stationId ? { ...prev, fnb: next } : prev));
   };
 
-  const remoteStop = (stationId: string, method: "cash" | "upi" | "card" | "free" | "other") => {
-    const sessionId = sessionIdFor(sessionIds.current, stationId);
-
-    stopSession({ session_id: sessionId, payment_method: method, discount_amount: 0 })
-      .then(() => {
-        delete sessionIds.current[stationId];
-        void refetchStations();
-      })
-      .catch((err) => {
-        console.warn("[Supabase] Session stop failed, voiding instead:", err?.message);
-        // Fallback: close the session at ₹0 (void_session computes the
-        // duration server-side and zeroes every financial field -- there's
-        // no client-supplied amount here for a modified request to forge).
-        voidSession(sessionId, stationId)
-          .then(() => {
-            delete sessionIds.current[stationId];
-            void refetchStations();
-          })
-          .catch((e: any) => {
-            console.warn("[Supabase] Session void failed:", e?.message);
-            toast.error("Couldn't close this session on the server", {
-              description: "It may still show as occupied after a refresh. Please retry.",
-            });
-          });
-      });
-  };
-
   /** Appends an ended session to the local history log. */
   const logSession = (station: Station | undefined, total: number, method: string) => {
     if (!station) return;
@@ -1830,16 +1804,28 @@ function Dashboard({
     ]);
   };
 
-  const handleEnd = (stationId: string, stationName: string) => {
-    remoteStop(stationId, "other");
-    logSession(
-      stations.find((s) => s.id === stationId),
-      0,
-      "Unbilled",
-    );
+  /** "Cancel Session (no charge)": a ₹0 void, or an error -- never a bill. */
+  const handleEnd = async (stationId: string, stationName: string): Promise<boolean> => {
+    const sessionId = sessionIdFor(sessionIds.current, stationId);
+    const result = await cancelSessionNoCharge(sessionId, stationId, voidSession);
+    if (!result.ok) {
+      toast.error("Couldn't cancel this session", { description: result.message });
+      return false;
+    }
+    if (!result.alreadyClosed)
+      logSession(
+        stations.find((s) => s.id === stationId),
+        0,
+        "Unbilled",
+      );
+    delete sessionIds.current[stationId];
     guests.clearGuests(stationId);
     clearStation(stationId);
-    toast.success("Session ended", { description: `${stationName} is now available.` });
+    void refetchStations();
+    toast.success(result.alreadyClosed ? "Session was already closed" : "Session cancelled", {
+      description: `${stationName} is now available. No charge.`,
+    });
+    return true;
   };
 
   const handleBill = async (
@@ -2532,9 +2518,8 @@ function Dashboard({
                 customer={sessionCustomers[selected.id] ?? null}
                 plan={planForCustomer(sessionCustomers[selected.id] ?? null, plans)}
                 loyalty={loyalty}
-                onCancelSession={() => {
-                  handleEnd(selected.id, selected.name);
-                  setSelected(null);
+                onCancelSession={async () => {
+                  if (await handleEnd(selected.id, selected.name)) setSelected(null);
                 }}
                 onBill={async (amount, method, meta) => {
                   await handleBill(selected.id, selected.name, amount, method, meta);
@@ -5784,7 +5769,7 @@ function SessionDetails({
   onClose: () => void;
   onUpdateFnb: (items: FnbItem[]) => void;
   fnbUsed: Record<string, number>;
-  onCancelSession: () => void;
+  onCancelSession: () => Promise<void>;
   onBill: (
     amount: number,
     method: PayMethod,
@@ -5815,6 +5800,7 @@ function SessionDetails({
   // second billing attempt — tracked twice even though only the first write
   // ever lands (the session is no longer "active" for the second one).
   const [submittingBill, setSubmittingBill] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
 
   const items = station.fnb ?? [];
 
@@ -6361,10 +6347,18 @@ function SessionDetails({
           <DialogFooter className="mt-4 gap-2 sm:justify-between">
             <Button
               variant="ghost"
-              onClick={onCancelSession}
+              disabled={cancelling}
+              onClick={async () => {
+                setCancelling(true);
+                try {
+                  await onCancelSession();
+                } finally {
+                  setCancelling(false);
+                }
+              }}
               className="text-destructive hover:bg-destructive/10 hover:text-destructive"
             >
-              Cancel Session (no charge)
+              {cancelling ? "Cancelling…" : "Cancel Session (no charge)"}
             </Button>
             <div className="flex gap-2">
               <Button variant="ghost" onClick={onClose}>

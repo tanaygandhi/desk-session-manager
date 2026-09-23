@@ -40,7 +40,7 @@ anon, so the captcha could be bypassed again. `20260923_fix_booking_overloads.sq
 the new signature; the pentest check now requires `42501` for both argument sets instead of "any error".
 
 ### Design decisions that matter
-- **Anon can only execute the three `public_*` functions.** No table policies for anon; RLS stays on everywhere.
+- **Anon can only execute the five `public_*` booking functions** (plus the two RLS helpers `get_my_tenant_id` / `get_my_role`). No table policies for anon; RLS stays on everywhere.
 - **The link is slug + 4-character code** (36^4 ~ 1.7M combinations), each unique per venue. It is a capability, not a password: knowing it lets you *see free/busy and request* a slot, nothing else.
 - **Online bookings are created `pending`** and still block the slot. Staff confirm or decline them from the header bell.
 - **Ongoing sessions are ignored on purpose** (they can be extended or finish early). Availability is based on bookings, with a 10-minute turnaround buffer either side.
@@ -50,7 +50,7 @@ the new signature; the pentest check now requires `42501` for both argument sets
 1. **The bot challenge is proof-of-work, not a human test.** It makes automated mass booking costly (about a second of CPU per booking) and stops replay, but a determined attacker with compute can still solve it, and it cannot tell a person from a script. If abuse appears, add Cloudflare Turnstile on top (needs a Cloudflare site key + secret; verification would move server-side).
 2. **Phone numbers are not verified** (no OTP). Anyone can book with someone else's number; staff should call to confirm.
 3. **Customers get no SMS/email** yet; the confirmation is on screen only.
-4. **Pre-existing, outside this feature:** 50+ functions in `public` are executable by `anon` (e.g. `get_todays_bookings`, which safely returns `[]` with no tenant). Audit each and revoke where not needed.
+4. ~~**Pre-existing, outside this feature:** 50+ functions in `public` are executable by `anon`.~~ **Done 2026-09-23** (`20260923_revoke_anon_functions.sql`): anon can now execute only the five booking functions plus `get_my_tenant_id` / `get_my_role` (which RLS policies call; they return NULL for anon). Seven of the 57 checked nothing at all: `seed_tenant_defaults` (could write price cards/devices into any venue by id; now owner-of-that-venue only) and six `rollup_*` analytics functions (now cron-only). Functions created from now on are not executable by anon/PUBLIC unless a migration grants it; `smoke_schema_checks()` flags any that are.
 5. IPs of online bookings are stored in `audit_log.metadata` (owner/manager-readable) for abuse tracing; disclose in your privacy notice.
 6. Bookings/`get_todays_bookings` still use the database's UTC "today"; between midnight and 05:30 IST "today" is off by a day (pre-existing).
 

@@ -14,6 +14,29 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-23 — "Cancel Session (no charge)" really is no charge (Incident #6)
+
+The cancel button used to call the billing function with payment "other" -- storing the full price as revenue
+with no invoice -- and only closed the session at ₹0 if that call *failed*. Now it only ever calls
+`void_session` (₹0, "Ended without billing"), waits for the server, and on failure keeps the station occupied
+and says so instead of pretending. `remoteStop` and its silent fallback are removed.
+Files: `src/features/stations/cancel-session.ts` (+ tests), `src/routes/index.tsx`, `src/features/stations/api.ts`.
+Live once `main` is published. WAGMI's 14 affected sessions (₹5,253.40) and the dormant duplicate's 5 are **not**
+corrected yet -- see INCIDENTS.md #6.
+
+## 2026-09-23 — Privileged database functions closed to the public key
+
+Migration `20260923_revoke_anon_functions.sql` (live on byob-prod). 57 SECURITY DEFINER functions were
+executable with the anon key that ships in the web app. Now anon can run only the five public booking functions
+and the two RLS helpers (`get_my_tenant_id`, `get_my_role`). Logged-in users keep everything they had except the
+six `rollup_*` analytics functions, which only pg_cron runs. `seed_tenant_defaults` had no check at all and now
+only seeds the caller's own venue, as owner. New functions are no longer executable by anon/PUBLIC by default
+(ALTER DEFAULT PRIVILEGES), and `smoke_schema_checks()` now flags *any* anon-executable function outside the
+allowlist, not just `public_*` ones.
+Verified: dry run in a rolled-back transaction first; after applying, anon calls to `rollup_all_tenants`,
+`seed_tenant_defaults`, `void_session`, `reset_staff_pin` return 401/42501, the booking page and smoke test pass,
+and an owner can seed only their own venue.
+
 ## 2026-09-23 — Hourly smoke test of the live system, with email alerts
 
 New edge function `smoke-test` + migration `20260923_smoke_test.sql` (both live on byob-prod). Every hour

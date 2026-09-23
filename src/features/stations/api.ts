@@ -83,11 +83,7 @@ export async function setStationStatus(
   if (error) throw error;
 }
 
-export async function addSessionService(
-  sessionId: string,
-  serviceId: string,
-  quantity: number,
-) {
+export async function addSessionService(sessionId: string, serviceId: string, quantity: number) {
   const { error } = await supabase.rpc("add_session_service", {
     p_session_id: sessionId,
     p_service_id: serviceId,
@@ -97,13 +93,12 @@ export async function addSessionService(
 }
 
 /**
- * "End without billing": closes a session at ₹0 and frees its station.
+ * "Cancel Session (no charge)": closes a session at ₹0 and frees its station.
  * The server (void_session) computes the duration and zeroes every
  * financial field itself -- there's no client-supplied amount here to
- * forge. This is the fallback for when the paid checkout path (the
- * stop-session edge function, which computes and charges the real total)
- * is unavailable; RLS no longer allows a plain client update to mark a
- * session completed with an arbitrary total_charged.
+ * forge, and RLS doesn't let a plain client update mark a session completed.
+ * Called only by cancelSessionNoCharge (./cancel-session.ts); it is never a
+ * fallback for a failed bill.
  */
 export async function voidSession(sessionId: string, stationId: string) {
   const { error } = await supabase.rpc("void_session", { p_session_id: sessionId });

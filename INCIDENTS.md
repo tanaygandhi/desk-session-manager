@@ -505,3 +505,84 @@ per hour, 3 open per phone, 50 pending per venue, slot locking) still hold.
   new client is published.
 - Update SECURITY.md: the "old captcha-less function locked" claim is only
   true for the 11-arg signature right now.
+
+---
+
+## Incident #6 — "Cancel Session (no charge)" recorded the full price as revenue (WAGMI)
+
+| | |
+|---|---|
+| **Date** | 2026-09-23 (found while fixing health-check item 7); present since the first build (2026-08-09) |
+| **Severity** | Medium — WAGMI's revenue figures are overstated; no customer was charged extra (staff collect money at the counter, and the screen said "no charge"). |
+| **Tenant(s) affected** | WAGMI GAMING: 14 sessions, ₹5,253.40, 2026-09-10 → 2026-09-23. The dormant duplicate "WAGMI Gaming": 5 sessions, ₹2,867.40, 2026-08-23. No other venue. |
+| **Reported by** | Found by Claude, not by a tenant |
+| **Status** | **Code fixed 2026-09-23 (in `main`, live once published in Lovable).** The 19 existing rows are **not** corrected yet -- that changes a real venue's books, so it is the founder's call (see Follow-up). |
+
+### Symptom
+
+Staff open a running session and tap **Cancel Session (no charge)**. The
+station frees up and the local session log says "Unbilled, ₹0". On the server,
+though, the session is stored as `completed`, `payment_method = 'other'`, with
+the full computed price in `total_charged` -- so it shows up in daily revenue,
+analytics rollups and exports as money taken. It never gets an invoice.
+
+Evidence (read-only, 2026-09-23): every real WAGMI bill in the last 30 days
+(65 cash, 3 UPI) has an invoice; all 14 `other` sessions have none and no
+payment reference (a split payment is the only other thing stored as
+`other`, and it always has both).
+
+### Root cause
+
+`handleEnd` (the cancel button) called `remoteStop(stationId, "other")`, which
+called the **billing** edge function `stop-session` with payment "other".
+`stop-session` does what it is for: compute the real total and store it. The
+"no charge" path only happened in the fallback -- when `stop-session` failed,
+`remoteStop` quietly called `void_session` (₹0) instead. So one button had two
+different outcomes, picked silently by whether the first request succeeded:
+full price on a good connection, ₹0 on a bad one. The screen cleared the
+station before either finished, and showed "Session ended" regardless.
+
+That fallback is also why Incident #2 (every checkout voided at ₹0) was
+invisible: a failing billing call turned into a successful-looking free close.
+
+### Fix
+
+- `src/features/stations/cancel-session.ts` (+ 5 tests): cancel calls
+  `void_session` and nothing else. `void_session` zeroes every financial field
+  server-side and marks it "Ended without billing". "Session is not active"
+  (already closed on another device) counts as done.
+- `src/routes/index.tsx`: `remoteStop` and its fallback are gone. The dialog
+  waits for the server. If the cancel fails, the station stays occupied, the
+  dialog stays open, and staff see *"Couldn't cancel this session -- the
+  session is still running"*. The button shows "Cancelling…" and can't be
+  double-tapped.
+- `void_session` itself was already safe (server-computed, tenant-scoped); it
+  is now callable only by logged-in users (health-check item 8, same day).
+
+### Why didn't this get caught earlier
+
+1. **A fallback that changes the outcome.** "If billing fails, close it for
+   free" hid both this bug and Incident #2. A fallback should retry the same
+   thing or fail loudly, never do something else that also looks like success.
+2. **Optimistic UI on a money path.** The station was cleared and "Session
+   ended" shown before the server answered, so staff never saw a failure.
+3. **The client and server disagreed and nothing compared them.** The local log
+   said ₹0 "Unbilled"; the database said ₹N "other". The bill path already
+   compares client and server totals (`billMismatch`); the cancel path didn't.
+4. **"other" with no invoice was never flagged.** `smoke_zero_checkouts()`
+   looks for too many ₹0 closes (Incident #2), not for charged sessions with no
+   invoice.
+
+### Follow-up (not yet done)
+
+- **Correct the 19 rows (founder decision).** Proposed: set them to what the
+  button promised -- `total_charged/subtotal/tax_amount = 0`,
+  `payment_method = 'free'`, `discount_reason = 'Ended without billing
+  (corrected, Incident #6)'` -- write an audit row per session, then re-run the
+  rollups for the affected days. Four of WAGMI's 14 closed at the same instant
+  (2026-09-18 03:47:29.924666 UTC) and may have been closed by a database-side
+  cleanup rather than the button; confirm those with WAGMI before changing them.
+- Add a smoke check: completed sessions with `payment_method = 'other'`,
+  `total_charged > 0`, no invoice and no `payment_reference`.
+- Needs a staff login on Test Cafe to click-test the cancel button end to end
+  (not done: no staff credentials for automated tests yet).
