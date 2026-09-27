@@ -7614,6 +7614,9 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
 
   return (
     <div className="login-screen flex min-h-screen w-full flex-col bg-background font-login-body text-foreground lg:flex-row">
+      <div className="block w-full bg-showcase px-5 pb-5 pt-5 sm:px-8 lg:hidden">
+        {showcase}
+      </div>
       {/* LEFT — showcase */}
       <div className="hidden w-[56%] min-w-0 flex-col p-8 lg:flex xl:p-12">
         {showcase}
