@@ -7537,7 +7537,7 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
   };
 
   const showcase = (
-    <div className="login-showcase flex w-full flex-col bg-showcase text-showcase-foreground">
+    <div className="login-showcase flex w-full flex-1 flex-col bg-showcase text-showcase-foreground">
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="grid size-9 shrink-0 place-items-center rounded-md bg-showcase-accent text-showcase-foreground">
@@ -7551,7 +7551,7 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
         <span className="hidden text-xs text-showcase-soft sm:block">Product preview</span>
       </div>
 
-      <div className="mt-6 min-w-0 lg:mt-auto">
+      <div className="mt-5 min-w-0 lg:mt-auto">
         <div className="overflow-hidden rounded-md border border-showcase-line bg-showcase-frame shadow-[0_28px_60px_-30px_var(--showcase-shadow)]">
           <div className="flex h-7 items-center justify-between border-b border-showcase-line px-3">
             <div className="flex gap-1.5" aria-hidden="true">
@@ -7561,7 +7561,7 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
             </div>
             <span className="text-[10px] text-showcase-soft">BYOB / Workspace</span>
           </div>
-          <div className="relative aspect-[960/620] w-full overflow-hidden">
+          <div className="relative h-40 w-full overflow-hidden sm:h-56 lg:h-auto lg:aspect-[960/620]">
             {LOGIN_FEATURES.map((feature, index) => (
               <img
                 key={feature.title}
@@ -7579,7 +7579,7 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
         <p className="mt-2 text-right text-[10px] text-showcase-soft">Illustrative interface · sample data</p>
       </div>
 
-      <div className="mt-4 flex items-end justify-between gap-4 lg:mt-8">
+      <div className="mt-3 flex items-end justify-between gap-4 lg:mt-8">
         <div className="max-w-md min-w-0">
           <div className="mb-2 h-0.5 w-7 bg-showcase-lime" aria-hidden="true" />
           <h2 className="font-login-display text-xl font-semibold leading-tight sm:text-2xl lg:text-3xl">
@@ -7618,7 +7618,7 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
         {showcase}
       </div>
       {/* LEFT — showcase */}
-      <div className="hidden w-[56%] min-w-0 flex-col p-8 lg:flex xl:p-12">
+      <div className="hidden w-[56%] min-w-0 flex-col bg-showcase p-8 lg:flex xl:p-12">
         {showcase}
       </div>
 
