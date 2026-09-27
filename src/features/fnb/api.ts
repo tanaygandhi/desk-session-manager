@@ -25,6 +25,7 @@ export interface DbFnbItem {
 
 export interface DbSessionOrder {
   id: string;
+  item_id: string | null;
   item_name: string;
   item_category: string | null;
   quantity: number;
@@ -216,10 +217,37 @@ export async function addSessionOrder(
   return row as AddSessionOrderResult;
 }
 
+export interface RemoveSessionOrderResult {
+  item_name: string;
+  removed: number;
+  amount: number;
+  remaining: number;
+}
+
+/**
+ * Take F&B off a running session's tab: `quantity` units (null = all of that
+ * item), newest orders first, stock returned, audit-logged. The −/remove/Clear
+ * all buttons used to change only the screen while checkout billed the stored
+ * orders (audit H1).
+ */
+export async function removeSessionOrder(
+  sessionId: string,
+  itemId: string,
+  quantity: number | null = null,
+): Promise<RemoveSessionOrderResult> {
+  const { data, error } = await supabase.rpc("remove_session_order", {
+    p_session_id: sessionId,
+    p_item_id: itemId,
+    p_quantity: quantity,
+  });
+  if (error) throw error;
+  return (Array.isArray(data) ? data[0] : data) as RemoveSessionOrderResult;
+}
+
 export async function fetchSessionOrders(sessionId: string): Promise<DbSessionOrder[]> {
   const { data, error } = await supabase
     .from("session_orders")
-    .select("id, item_name, item_category, quantity, unit_price, line_total, ordered_at")
+    .select("id, item_id, item_name, item_category, quantity, unit_price, line_total, ordered_at")
     .eq("session_id", sessionId)
     .order("ordered_at", { ascending: true });
   if (error) throw error;

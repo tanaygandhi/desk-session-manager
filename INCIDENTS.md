@@ -654,7 +654,7 @@ screen anyway.
 | **Severity** | Medium — live under-billing on WAGMI; staff see a "Billed ₹X, but the screen showed ₹Y" warning and the invoice uses the lower, wrong figure. |
 | **Tenant(s) affected** | WAGMI GAMING (cards added 2026-09-26/27): "sim racing" ₹150, "vr" ₹250, "sim plus vr" ₹350, all *per 30 min*, billed per hour. So far: 2 "sim racing" sessions (152 min) billed ₹450 instead of about ₹900. Also mis-set: "Regular 30" ₹50 marked *per hour* but billed in 30-min blocks. Latent elsewhere: WAGMI Repair's and Bold Base's *fixed* cards would be billed per hour. |
 | **Reported by** | Found by Claude, not by a tenant |
-| **Status** | **Open** — founder chose to finish the `index.tsx` audit first (2026-09-27). |
+| **Status** | **Fixed in code 2026-09-27; deploy of `stop-session` pending** (the Supabase deploy tool was unavailable in this session). `blockMinutesFor` now lives in both billing modules and the checkout reads `rate_cards.unit`; `src/lib/billing.cross-check.test.ts` pins screen and server to the same block for WAGMI's real cards. Until deployed, checkout keeps billing these cards by name. Note: WAGMI's "Regular 30" card is set to *per hour* at ₹50, so after the deploy it bills hourly (as the screen already shows) — WAGMI may want to change that card's unit. |
 
 ### Root cause
 

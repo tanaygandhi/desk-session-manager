@@ -218,6 +218,19 @@ export function SignupForm({
         <GoogleGlyph />
         <span>Sign up with Google</span>
       </button>
+      {/* Google sign-up skips the Terms checkbox below; this is where those users see them. */}
+      <p className="mt-2 text-center text-[11px] leading-relaxed text-muted-foreground">
+        By continuing with Google, you agree to BYOB&apos;s{" "}
+        <a
+          href="/terms"
+          target="_blank"
+          rel="noreferrer"
+          className="underline hover:text-foreground"
+        >
+          Terms &amp; Conditions
+        </a>
+        .
+      </p>
 
       <div className="my-5 flex items-center gap-3">
         <div className="h-px flex-1 bg-border" />

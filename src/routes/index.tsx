@@ -99,6 +99,7 @@ import {
 } from "@/components/settings-tabs";
 import { FnbSettingsTab } from "@/features/fnb/fnb-settings-tab";
 import {
+  blockMinutesFor,
   extraPlayerSurcharge,
   resolveCardPrice,
   normalizeGrace,
@@ -143,6 +144,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
   Select,
@@ -235,7 +237,13 @@ import { computeBill } from "@/features/billing/bill-math";
 import { formatLastVisit, maskPhone } from "@/features/customers/format";
 import { receiptLines } from "@/features/invoices/receipt-lines";
 import { toCsv } from "@/lib/csv";
-import { addSessionOrder, fetchSessionOrders, recordStandaloneSale } from "@/features/fnb/api";
+import {
+  addSessionOrder,
+  fetchSessionOrders,
+  recordStandaloneSale,
+  removeSessionOrder,
+} from "@/features/fnb/api";
+import { addToTab, takeOffTab, tabFromOrders } from "@/features/fnb/tab";
 import {
   searchCustomerByPhone,
   searchCustomers,
@@ -887,6 +895,8 @@ interface FnbItem {
   name: string;
   qty: number;
   price: number; // total price for the line
+  /** fnb_items.id, so the line can be removed even if the item left the menu. */
+  itemId?: string;
 }
 
 interface Station {
@@ -987,18 +997,6 @@ function isRateRecalculated(station: Station, rateCards: RateCard[] = []): boole
     resolvePriceInfo(station.billing, undefined, rateCards, 1, undefined, station.type).price !=
       null
   );
-}
-
-/** Block size in minutes, or null when the rate is a flat/fixed charge (rig slots). */
-function blockMinutesFor(label: string, unit?: string): number | null {
-  if (label.startsWith("Rig ")) return null;
-  const u = (unit ?? "").toLowerCase();
-  if (u.includes("fixed") || u.includes("slot") || u.includes("session")) return null;
-  const m = u.match(/(\d+)\s*min/);
-  if (m) return Number(m[1]);
-  if (u.includes("hour")) return 60;
-  if (/\b30\b/.test(label)) return 30;
-  return 60;
 }
 
 function calcCharge(
@@ -5792,6 +5790,51 @@ function StartSessionForm({
 
 type PayMethod = "Cash" | "UPI" | "Card" | "Free" | "Split";
 
+/**
+ * Server first (audit H1): take F&B off a session's tab. The −/remove/Clear all
+ * buttons used to change only the screen while checkout billed the stored
+ * orders, so a drink taken off was still charged. Returns the new tab; on a
+ * failure it says why and returns the tab as the server has it.
+ */
+async function removeFromSessionTab(
+  sessionId: string | undefined,
+  items: FnbItem[],
+  name: string,
+  quantity: number | null,
+): Promise<FnbItem[]> {
+  const itemId = items.find((i) => i.name === name)?.itemId ?? menuItemId(name);
+  if (!sessionId || !itemId) {
+    toast.error(`Couldn't remove ${name}`, { description: "This session isn't saved yet." });
+    return items;
+  }
+  try {
+    await removeSessionOrder(sessionId, itemId, quantity);
+    void loadFnbMenu(); // stock came back
+    return takeOffTab(items, name, quantity);
+  } catch (err) {
+    console.error("[Supabase] remove_session_order failed:", err);
+    toast.error(`Couldn't remove ${name}`, { description: sessionActionError(err) });
+    try {
+      return tabFromOrders(await fetchSessionOrders(sessionId));
+    } catch {
+      return items;
+    }
+  }
+}
+
+/** "Clear all": each item off in turn; stops at the first refusal. */
+async function clearSessionTab(
+  sessionId: string | undefined,
+  items: FnbItem[],
+): Promise<FnbItem[]> {
+  let tab = items;
+  for (const line of items) {
+    tab = await removeFromSessionTab(sessionId, tab, line.name, null);
+    if (tab.some((l) => l.name === line.name)) break;
+  }
+  return tab;
+}
+
 type SplitPayment = { method: "cash" | "upi" | "card"; amount: number };
 
 function SessionDetails({
@@ -5871,22 +5914,16 @@ function SessionDetails({
     return mine + Math.max(0, menuStock(name));
   };
 
-  const setQty = (name: string, qty: number) => {
-    if (qty <= 0) {
-      onUpdateFnb(items.filter((i) => i.name !== name));
-      return;
+  // One tab change at a time, each saved on the server before the screen moves.
+  const [tabBusy, setTabBusy] = useState(false);
+  const changeTab = async (run: () => Promise<FnbItem[]>) => {
+    if (tabBusy) return;
+    setTabBusy(true);
+    try {
+      onUpdateFnb(await run());
+    } finally {
+      setTabBusy(false);
     }
-    const capped = Math.min(qty, availableFor(name));
-    if (capped <= 0) {
-      toast.error(`${name} is out of stock`);
-      return;
-    }
-    if (capped < qty) {
-      toast.error(`Only ${capped} ${name} left in stock`);
-    }
-    onUpdateFnb(
-      items.map((i) => (i.name === name ? { ...i, qty: capped, price: unitPrice(i) * capped } : i)),
-    );
   };
 
   const addMenuItem = (name: string) => {
@@ -5905,14 +5942,7 @@ function SessionDetails({
     }
     void addSessionOrder(sessionId, itemId, 1)
       .then(() => {
-        const existing = items.find((i) => i.name === name);
-        if (existing)
-          onUpdateFnb(
-            items.map((i) =>
-              i.name === name ? { ...i, qty: i.qty + 1, price: unitPrice(i) * (i.qty + 1) } : i,
-            ),
-          );
-        else onUpdateFnb([...items, { name, qty: 1, price: menu.unit }]);
+        onUpdateFnb(addToTab(items, name, menu.unit, itemId));
         void loadFnbMenu(); // refresh "left" counts from the database
         toast.success(`${name} added`);
       })
@@ -5929,21 +5959,7 @@ function SessionDetails({
     void fetchSessionOrders(sessionId)
       .then((rows) => {
         if (!active || rows.length === 0) return;
-        const merged: FnbItem[] = [];
-        for (const r of rows) {
-          const hit = merged.find((i) => i.name === r.item_name);
-          if (hit) {
-            hit.qty += Number(r.quantity ?? 0);
-            hit.price += Number(r.line_total ?? 0);
-          } else {
-            merged.push({
-              name: r.item_name,
-              qty: Number(r.quantity ?? 0),
-              price: Number(r.line_total ?? 0),
-            });
-          }
-        }
-        onUpdateFnb(merged);
+        onUpdateFnb(tabFromOrders(rows));
       })
       .catch((err) => console.error("[Supabase] session_orders fetch failed:", err));
     return () => {
@@ -6307,7 +6323,12 @@ function SessionDetails({
                                 size="icon"
                                 className="h-7 w-7"
                                 aria-label={`Decrease ${item.name}`}
-                                onClick={() => setQty(item.name, item.qty - 1)}
+                                disabled={tabBusy}
+                                onClick={() =>
+                                  void changeTab(() =>
+                                    removeFromSessionTab(sessionId, items, item.name, 1),
+                                  )
+                                }
                               >
                                 <Minus className="h-3.5 w-3.5" />
                               </Button>
@@ -6317,7 +6338,7 @@ function SessionDetails({
                                 variant="outline"
                                 size="icon"
                                 className="h-7 w-7"
-                                disabled={left <= 0}
+                                disabled={left <= 0 || tabBusy}
                                 aria-label={`Increase ${item.name}`}
                                 onClick={() => addMenuItem(item.name)}
                               >
@@ -6334,7 +6355,12 @@ function SessionDetails({
                               size="icon"
                               className="h-7 w-7 text-muted-foreground hover:text-destructive"
                               aria-label={`Remove ${item.name}`}
-                              onClick={() => setQty(item.name, 0)}
+                              disabled={tabBusy}
+                              onClick={() =>
+                                void changeTab(() =>
+                                  removeFromSessionTab(sessionId, items, item.name, null),
+                                )
+                              }
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </Button>
@@ -6383,7 +6409,11 @@ function SessionDetails({
                   type="button"
                   variant="ghost"
                   className="h-9 text-muted-foreground"
-                  onClick={() => onUpdateFnb([])}
+                  disabled={tabBusy}
+                  onClick={() => {
+                    if (!window.confirm("Take every F&B item off this tab?")) return;
+                    void changeTab(() => clearSessionTab(sessionId, items));
+                  }}
                 >
                   Clear all
                 </Button>
@@ -6820,15 +6850,8 @@ function AddItemsModal({
     setAdding(name);
     try {
       await addSessionOrder(sessionId, itemId, 1);
-      const existing = items.find((i) => i.name === name);
       const unit = menu.find((m) => m.name === name)?.unit ?? 0;
-      onUpdateFnb(
-        existing
-          ? items.map((i) =>
-              i.name === name ? { ...i, qty: i.qty + 1, price: unitPrice(i) * (i.qty + 1) } : i,
-            )
-          : [...items, { name, qty: 1, price: unit }],
-      );
+      onUpdateFnb(addToTab(items, name, unit, itemId));
       void reload();
     } catch (err) {
       console.error("[Supabase] add_session_order failed:", err);
@@ -6838,26 +6861,14 @@ function AddItemsModal({
     }
   };
 
-  const setQty = (name: string, qty: number) => {
-    if (qty <= 0) {
-      onUpdateFnb(items.filter((i) => i.name !== name));
-      return;
-    }
-    const capped = Math.min(qty, availableFor(name));
-    if (capped <= 0) {
-      toast.error(`${name} is out of stock`);
-      return;
-    }
-    const existing = items.find((i) => i.name === name);
-    if (existing) {
-      onUpdateFnb(
-        items.map((i) =>
-          i.name === name ? { ...i, qty: capped, price: unitPrice(i) * capped } : i,
-        ),
-      );
-    } else {
-      const unit = menu.find((m) => m.name === name)?.unit ?? 0;
-      onUpdateFnb([...items, { name, qty: capped, price: unit * capped }]);
+  const removeOne = async (name: string, quantity: number | null) => {
+    if (adding) return;
+    setAdding(name);
+    try {
+      onUpdateFnb(await removeFromSessionTab(sessionId, items, name, quantity));
+      void reload();
+    } finally {
+      setAdding(null);
     }
   };
 
@@ -6960,7 +6971,8 @@ function AddItemsModal({
                         size="icon"
                         className="h-7 w-7"
                         aria-label={`Decrease ${m.name}`}
-                        onClick={() => setQty(m.name, inTab - 1)}
+                        disabled={adding !== null}
+                        onClick={() => void removeOne(m.name, 1)}
                       >
                         <Minus className="h-3.5 w-3.5" />
                       </Button>
@@ -7008,7 +7020,8 @@ function AddItemsModal({
                       size="icon"
                       className="h-6 w-6 text-muted-foreground hover:text-destructive"
                       aria-label={`Remove ${i.name}`}
-                      onClick={() => setQty(i.name, 0)}
+                      disabled={adding !== null}
+                      onClick={() => void removeOne(i.name, null)}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </Button>
@@ -7815,6 +7828,19 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
                     <GoogleGlyph />
                     <span>Sign in with Google</span>
                   </button>
+                  {/* A first Google sign-in creates the account, so Terms belong here too. */}
+                  <p className="mt-2 text-center text-[11px] leading-relaxed text-muted-foreground">
+                    By continuing with Google, you agree to BYOB&apos;s{" "}
+                    <a
+                      href="/terms"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="underline hover:text-foreground"
+                    >
+                      Terms &amp; Conditions
+                    </a>
+                    .
+                  </p>
 
                   <div className="my-5 flex items-center gap-3">
                     <div className="h-px flex-1 bg-border" />
@@ -8264,6 +8290,10 @@ function OnboardingWizard({ onDone }: { onDone: () => void }) {
   const [authProvider, setAuthProvider] = useState<string>("email");
   const [phone, setPhone] = useState("");
   const [ownerError, setOwnerError] = useState("");
+  // Google sign-ups never saw the sign-up form's Terms checkbox, yet creating
+  // the business records terms_accepted_at -- so they accept here, first.
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const needsTerms = authProvider !== "email";
 
   // Step 2 — business
   const [bizKey, setBizKey] = useState<BizKey | null>(null);
@@ -8327,6 +8357,10 @@ function OnboardingWizard({ onDone }: { onDone: () => void }) {
       }
       if (!/^\d{10}$/.test(phone)) {
         setOwnerError("Enter a valid 10-digit phone number");
+        return;
+      }
+      if (needsTerms && !termsAccepted) {
+        setOwnerError("Please accept the Terms & Conditions to continue");
         return;
       }
       setOwnerError("");
@@ -8548,6 +8582,34 @@ function OnboardingWizard({ onDone }: { onDone: () => void }) {
                     />
                   </div>
                 </div>
+
+                {needsTerms && (
+                  <div className="flex items-start gap-2 pt-1">
+                    <Checkbox
+                      id="owner-terms"
+                      checked={termsAccepted}
+                      onCheckedChange={(v) => {
+                        setTermsAccepted(v === true);
+                        if (ownerError) setOwnerError("");
+                      }}
+                      className="mt-0.5"
+                    />
+                    <Label
+                      htmlFor="owner-terms"
+                      className="text-xs font-normal leading-relaxed text-muted-foreground"
+                    >
+                      I agree to BYOB&apos;s{" "}
+                      <a
+                        href="/terms"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-medium text-foreground hover:underline"
+                      >
+                        Terms &amp; Conditions
+                      </a>
+                    </Label>
+                  </div>
+                )}
 
                 {ownerError && <p className="text-xs text-destructive">{ownerError}</p>}
               </div>

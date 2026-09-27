@@ -14,6 +14,20 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-27 — F&B removal billed correctly, Terms for Google sign-ups, Incident #8 fix (deploy pending)
+
+- **F&B −/remove/Clear all now change the bill** (audit H1). New server function `remove_session_order`
+  (migration `20260927_remove_session_order.sql`, live): takes units off the newest orders first, returns the stock,
+  and writes a `session.fnb_removed` audit row. The buttons save on the server before the screen changes; a refusal
+  reloads the tab from the database. Helpers: `src/features/fnb/tab.ts` (+ tests). Verified on prod in a
+  rolled-back replay (3 colas → remove 2 → remove all; stock back to 7; other venue's session refused).
+- **Terms for Google sign-ups** (audit M15): "By continuing with Google, you agree to BYOB's Terms" under both
+  Google buttons, and a required Terms checkbox in onboarding step 1 for Google accounts (that step records
+  `terms_accepted_at`).
+- **Incident #8** (checkout billed by the rate card's name): `blockMinutesFor` shared by `src/lib/billing.ts` and
+  `supabase/functions/stop-session/billing.ts`, checkout reads `rate_cards.unit`, cross-check tests cover WAGMI's
+  real cards. **Code only — `stop-session` still needs deploying.**
+
 ## 2026-09-27 — index.tsx audit fixes (server first, money, onboarding)
 
 Full audit in `docs/audits/2026-09-27-index-tsx.md`. Fixed in this change:
