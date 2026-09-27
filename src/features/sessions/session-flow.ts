@@ -110,3 +110,29 @@ export function settledAmount(clientAmount: number, serverTotal: unknown): numbe
   const n = typeof serverTotal === "string" ? Number(serverTotal) : serverTotal;
   return typeof n === "number" && Number.isFinite(n) && n >= 0 ? n : clientAmount;
 }
+
+function errorText(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  if (err && typeof err === "object" && "message" in err)
+    return String((err as { message: unknown }).message);
+  return String(err ?? "");
+}
+
+/**
+ * Staff-facing reason a start/pause/resume didn't happen. Those actions used to
+ * change the screen and only log a server failure to the console ("using local
+ * state"), so the board and the bill drifted apart. Now the screen changes only
+ * after the server confirms, and this is what staff see when it doesn't.
+ */
+export function sessionActionError(err: unknown): string {
+  const text = errorText(err);
+  if (/session is not active/i.test(text))
+    return "This session already ended (maybe on another device). Refreshing the board.";
+  if (/already paused/i.test(text)) return "It's already paused.";
+  if (/not paused/i.test(text)) return "It isn't paused.";
+  if (/failed to fetch|network|timeout/i.test(text))
+    return "No connection. Nothing changed — try again.";
+  if (/duplicate|already has an active|occupied/i.test(text))
+    return "This station already has a session running. Refreshing the board.";
+  return text || "Something went wrong. Nothing changed — try again.";
+}

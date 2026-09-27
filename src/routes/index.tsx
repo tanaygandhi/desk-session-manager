@@ -223,7 +223,18 @@ import {
   generateInvoiceForSession,
   listInvoices,
 } from "@/features/invoices/api";
-import { FNB_MENU, menuItemId, useFnbMenu, type MenuCategory, soldOutLast } from "@/features/fnb/menu-store";
+import {
+  FNB_MENU,
+  loadFnbMenu,
+  menuItemId,
+  useFnbMenu,
+  type MenuCategory,
+  soldOutLast,
+} from "@/features/fnb/menu-store";
+import { computeBill } from "@/features/billing/bill-math";
+import { formatLastVisit, maskPhone } from "@/features/customers/format";
+import { receiptLines } from "@/features/invoices/receipt-lines";
+import { toCsv } from "@/lib/csv";
 import { addSessionOrder, fetchSessionOrders, recordStandaloneSale } from "@/features/fnb/api";
 import {
   searchCustomerByPhone,
@@ -283,6 +294,7 @@ import {
   hasMismatch,
   moveSessionId,
   pausedSecondsAfterResume,
+  sessionActionError,
   sessionIdFor,
   settledAmount,
   toPaymentMethod,
@@ -299,6 +311,7 @@ import {
 import { initPostHog, track, resetAnalytics } from "../lib/posthog";
 import { GoogleGlyph } from "@/features/auth/google-glyph";
 import { SignupForm } from "@/features/auth/signup-form";
+import { signInErrorMessage } from "@/features/auth/signup-flow";
 
 initPostHog();
 
@@ -574,13 +587,10 @@ function normalizeInvoice(raw: any, fallback: InvoiceRecord): InvoiceRecord {
   const row = payload.invoice
     ? { ...payload.invoice, line_items: payload.line_items, gstin: payload.invoice.business_gstin }
     : payload;
+  // receiptLines drops the server's tax line (shown in its own row below the
+  // subtotal) and merges repeated items -- GST used to appear twice.
   const lines = Array.isArray(row.lines ?? row.line_items)
-    ? (row.lines ?? row.line_items).map((l: any) => ({
-        label: String(l.label ?? l.item_name ?? l.description ?? "Item"),
-        detail: l.detail ?? undefined,
-        qty: l.qty ?? l.quantity ?? undefined,
-        amount: Number(l.amount ?? l.line_total ?? 0),
-      }))
+    ? receiptLines(row.lines ?? row.line_items)
     : fallback.lines;
   return {
     id: String(row.id ?? fallback.id),
@@ -677,6 +687,25 @@ export const Route = createFileRoute("/")({
 
 const THEME_KEY = "byob_theme";
 
+/** localStorage that can't take the app down (private mode / blocked site data throw). */
+function readLocal(key: string): string | null {
+  try {
+    return typeof window === "undefined" ? null : window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeLocal(key: string, value: string | null): void {
+  try {
+    if (typeof window === "undefined") return;
+    if (value == null) window.localStorage.removeItem(key);
+    else window.localStorage.setItem(key, value);
+  } catch {
+    // storage blocked: nothing to persist
+  }
+}
+
 function RouteRoot() {
   const {
     user,
@@ -686,7 +715,6 @@ function RouteRoot() {
     profileLoading,
     recovering,
   } = useAuth();
-  const [demoAuthed, setDemoAuthed] = useState(false);
   // Lives above the login/logout branch (and is read from localStorage, not
   // reset to a default) specifically so a purposely-chosen theme survives a
   // refresh and a log out/in -- it used to live inside Dashboard, which
@@ -725,27 +753,31 @@ function RouteRoot() {
   // 3. No profile exists (isNewUser = true)
   // 4. User hasn't completed onboarding in this browser session (per-user key)
   const onboardingKey = userId ? `byob_onboarding_complete_${userId}` : null;
-  const onboardingDoneInBrowser = onboardingKey
-    ? typeof window !== "undefined" && window.localStorage.getItem(onboardingKey) === "true"
-    : false;
+  const onboardingDoneInBrowser = onboardingKey ? readLocal(onboardingKey) === "true" : false;
 
   // The real signal: authenticated but no profile row, and hasn't completed onboarding locally
   const needsOnboarding =
     Boolean(userId) && !profileLoading && isNewUser && !onboardingDoneInBrowser;
 
-  const authed = Boolean(user) || demoAuthed;
+  const authed = Boolean(user);
+
+  // Once onboarding starts, keep the wizard up until it says it's done. Creating
+  // the business refreshes the profile (isNewUser -> false) *before* steps 4-5,
+  // which used to swap straight to the dashboard and skip them.
+  const [wizardOpen, setWizardOpen] = useState(false);
+  useEffect(() => {
+    if (needsOnboarding) setWizardOpen(true);
+  }, [needsOnboarding]);
 
   // One-time cleanup of the stale global onboarding key from before this fix.
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      window.localStorage.removeItem("byob_onboarding_complete");
-    }
+    writeLocal("byob_onboarding_complete", null);
   }, []);
 
   // Show loading spinner while auth or profile is resolving.
   // Keep loading while profileLoading is true (even if user exists) to prevent
   // the dashboard from flashing before we know if onboarding is needed.
-  if ((authLoading || (Boolean(user) && profileLoading)) && !demoAuthed)
+  if (authLoading || (Boolean(user) && profileLoading && !wizardOpen))
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <div
@@ -764,21 +796,17 @@ function RouteRoot() {
     return (
       <LoginScreen
         onAuthed={() => {
-          setDemoAuthed(true);
-          // The real isNewUser from the auth context drives onboarding via
-          // the needsOnboarding computed value above.
+          // Nothing to do: the auth listener's new session re-renders this route.
         }}
       />
     );
 
-  if (needsOnboarding)
+  if (needsOnboarding || wizardOpen)
     return (
       <OnboardingWizard
         onDone={() => {
-          if (typeof window !== "undefined" && onboardingKey) {
-            window.localStorage.setItem(onboardingKey, "true");
-          }
-          // The profile refresh inside OnboardingWizard makes isNewUser false.
+          if (onboardingKey) writeLocal(onboardingKey, "true");
+          setWizardOpen(false);
         }}
       />
     );
@@ -792,7 +820,6 @@ function RouteRoot() {
         signOut().catch(() => {});
         resetAnalytics();
         track("user_logged_out");
-        setDemoAuthed(false);
       }}
     />
   );
@@ -840,18 +867,6 @@ const DEFAULT_LOYALTY: LoyaltySettings = {
   minRedeem: 100,
 };
 
-/** Mask middle digits: "+91 98765 43210" -> "+91 987xx xx210". */
-function maskPhone(phone?: string | null) {
-  if (!phone) return "—";
-  const digits = phone.replace(/\D/g, "");
-  if (digits.length < 6) return phone;
-  const last = digits.slice(-3);
-  const head = digits.slice(0, digits.length - 3);
-  const shown = head.slice(0, Math.max(0, head.length - 4));
-  const pretty = shown.replace(/(\d{2})(\d+)/, "+$1 $2");
-  return `${pretty}xx xx${last}`.trim();
-}
-
 function planBadgeClass(planName?: string | null) {
   const n = (planName ?? "").toLowerCase();
   if (n.includes("platinum"))
@@ -894,7 +909,6 @@ interface Station {
   /** Per-unit price snapshotted onto the session row when it started. */
   ratePrice?: number;
 }
-
 
 function menuStock(name: string): number {
   return FNB_MENU.find((m) => m.name === name)?.stock ?? Infinity;
@@ -970,7 +984,8 @@ function isRateRecalculated(station: Station, rateCards: RateCard[] = []): boole
     station.ratePrice > 0;
   return (
     !hasSnapshot &&
-    resolvePriceInfo(station.billing, undefined, rateCards, 1, undefined, station.type).price != null
+    resolvePriceInfo(station.billing, undefined, rateCards, 1, undefined, station.type).price !=
+      null
   );
 }
 
@@ -1190,7 +1205,8 @@ function Dashboard({
 
   // Link this device to the signed-in user/tenant for push targeting.
   useEffect(() => {
-    if (authUser?.id) identifyPushUser(authUser.id, authProfile?.tenant_id ?? null, authProfile?.role ?? null);
+    if (authUser?.id)
+      identifyPushUser(authUser.id, authProfile?.tenant_id ?? null, authProfile?.role ?? null);
   }, [authUser?.id, authProfile?.tenant_id, authProfile?.role]);
 
   // First-login welcome dialog (once per user).
@@ -1296,10 +1312,20 @@ function Dashboard({
   // Load stations (+ active sessions) from Supabase; fall back to mock data on any failure.
   const [deviceTypeNames, setDeviceTypeNames] = useState<string[] | null>(null);
 
+  // Only the newest refetch may write: an older, slower response used to land
+  // last and put back a station state (or session id) that had since changed.
+  const fetchSeq = useRef(0);
   const refetchStations = useCallback(async () => {
+    const seq = ++fetchSeq.current;
     try {
       const { stations: dbStations, sessions } = await fetchStationsWithSessions();
+      if (seq !== fetchSeq.current) return;
       const byStation = new Map(sessions.map((s) => [String(s.station_id), s]));
+      // Rebuilt from the server every time (audit M6): a session another device
+      // closed must not stay mapped here, or pause/bill hit a finished session.
+      const nextIds: Record<string, string> = {};
+      for (const [stationId, sess] of byStation) nextIds[stationId] = String(sess.id);
+      sessionIds.current = nextIds;
       const mapped: Station[] = dbStations.map((s, i) => {
         const rawType: string = s.device_type?.name ?? "PC";
         const type: DeviceType = /ps5|console|playstation/i.test(rawType)
@@ -1309,7 +1335,6 @@ function Dashboard({
             : "PC";
         const id = String(s.id ?? i);
         const active = byStation.get(id);
-        if (active) sessionIds.current[id] = String(active.id);
         const occupied = Boolean(active) || String(s.status).toLowerCase() === "occupied";
         // An open (unresumed) pause record, if any -- restores the "paused since"
         // timestamp so the timer stays frozen across a reload instead of quietly
@@ -1339,9 +1364,14 @@ function Dashboard({
       guests.hydrate(byStation);
       setStationsError(null);
     } catch (err: any) {
+      if (seq !== fetchSeq.current) return;
       console.warn("[Supabase] Station fetch failed:", err?.message);
       setStations([]);
       setStationsError("Could not load stations. Please check your connection and refresh.");
+    } finally {
+      // "Loaded" means the first answer arrived (audit M8) -- not a fixed 300 ms,
+      // which showed "No stations yet" on slow connections.
+      if (seq === fetchSeq.current) setBooted(true);
     }
   }, []);
 
@@ -1474,34 +1504,38 @@ function Dashboard({
       );
   }, []);
 
-  const handleAssignPlan = (customerId: string, planId: string | null) => {
+  /** Server first (audit M4): the screen changes only once the membership is saved. */
+  const handleAssignPlan = async (customerId: string, planId: string | null): Promise<boolean> => {
+    if (!planId) {
+      // There is no server call to end a membership yet; the old "None" only
+      // changed the screen.
+      toast.error("Removing a membership isn't available yet", {
+        description: "The plan stays active until it expires.",
+      });
+      return false;
+    }
     const plan = plans.find((p) => p.id === planId) ?? null;
-    setCustomers((prev) =>
-      prev.map((c) =>
-        c.id === customerId
-          ? {
-              ...c,
-              active_membership_id: planId,
-              plan_name: plan?.name ?? null,
-            }
-          : c,
-      ),
-    );
-    if (planId) {
-      assignMembership(customerId, planId)
-        .then((result) => {
-          const inv = result?.invoice;
-          track("membership_assigned", {
-            plan_name: plan?.name,
-            invoice_number: inv?.invoice_number,
-          });
-          toast.success("Membership assigned", {
-            description: inv?.invoice_number
-              ? `Invoice ${inv.invoice_number} generated`
-              : `${plan?.name ?? "Plan"} activated`,
-          });
-        })
-        .catch((err) => console.warn("[Supabase] Membership assign failed:", err?.message));
+    try {
+      const result = await assignMembership(customerId, planId);
+      setCustomers((prev) =>
+        prev.map((c) =>
+          c.id === customerId
+            ? { ...c, active_membership_id: planId, plan_name: plan?.name ?? null }
+            : c,
+        ),
+      );
+      const inv = result?.invoice;
+      track("membership_assigned", { plan_name: plan?.name, invoice_number: inv?.invoice_number });
+      toast.success(`${plan?.name ?? "Plan"} assigned`, {
+        description: inv?.invoice_number ? `Invoice ${inv.invoice_number} generated` : undefined,
+      });
+      return true;
+    } catch (err) {
+      console.warn("[Supabase] Membership assign failed:", (err as Error)?.message);
+      toast.error("Couldn't assign the membership", {
+        description: (err as Error)?.message || "Nothing was changed. Please try again.",
+      });
+      return false;
     }
   };
 
@@ -1575,15 +1609,20 @@ function Dashboard({
     persistModules(DEFAULT_MODULES);
   };
 
-  const handleStart = (
+  /**
+   * Server first (audit H2): the station shows occupied only once the session
+   * row exists. A failed start used to leave a running timer on screen for a
+   * session that didn't exist -- unbillable, and free on every other device.
+   * Resolves true when started (the form closes), false to keep the form open.
+   */
+  const handleStart = async (
     stationId: string,
     customer: string,
     phone: string,
     billingLabel: string,
     stationName: string,
     found?: CustomerRecord | null,
-  ) => {
-    // Snapshot the price we are about to persist so the optimistic UI matches the DB row.
+  ): Promise<boolean> => {
     const stationRow = stations.find((s) => s.id === stationId);
     const stationBillingMode = stationRow?.billingMode ?? "time";
     const isServiceMode = stationBillingMode === "service";
@@ -1602,80 +1641,55 @@ function Dashboard({
         ? startRatePriceRaw
         : undefined;
 
-    // Link the session to a known customer, or create one — every session must resolve
-    // to a real `customers` row so the Members tab and loyalty/points stay populated.
+    // Every session should link to a real customers row (members, loyalty). A
+    // failure here doesn't block play: the session still records the name.
     let linked: CustomerRecord | null = found ?? null;
-    if (!linked) {
-      linked = {
-        id: `cust-${Date.now()}`,
-        customer_name_enc: customer,
-        customer_phone_enc: phone || null,
-        total_sessions: 0,
-        total_spent: 0,
-        loyalty_points: 0,
-        last_visit: "Just now",
-        active_membership_id: null,
-        plan_name: null,
-      };
-      setCustomers((prev) => [linked as CustomerRecord, ...prev]);
-    }
-    setSessionCustomers((prev) => ({ ...prev, [stationId]: linked as CustomerRecord }));
-
-    const startWithCustomerId = async (customerId: string | undefined) => {
+    if (!found?.id) {
       try {
-        const row: any = await startSession({
-          station_id: stationId,
-          billing_mode: stationBillingMode,
-          rate_card_id: isServiceMode ? undefined : startRateCard?.id,
-          rate_label: isServiceMode ? undefined : billingLabel,
-          rate_price: startRatePrice,
-          customer_name: customer,
-          customer_id: customerId,
-        });
-        if (row?.id) sessionIds.current[stationId] = String(row.id);
-        // Reconcile the optimistic price with what the DB actually stored.
-        const stored = row?.rate_price;
-        if (stored != null && Number.isFinite(Number(stored))) {
-          setStations((prev) =>
-            prev.map((s) => (s.id === stationId ? { ...s, ratePrice: Number(stored) } : s)),
-          );
+        const created: any = await createCustomer(customer, phone || undefined);
+        if (created?.id) {
+          linked = {
+            id: String(created.id),
+            customer_name_enc: customer,
+            customer_phone_enc: phone || null,
+            total_sessions: 0,
+            total_spent: 0,
+            loyalty_points: 0,
+            last_visit: "Just now",
+            active_membership_id: null,
+            plan_name: null,
+          };
+          setCustomers((prev) => [linked as CustomerRecord, ...prev]);
         }
-        await setStationStatus(stationId, "occupied");
       } catch (err) {
-        console.warn(
-          "[Supabase] Session start failed, continuing with local state:",
-          (err as Error)?.message,
-        );
+        console.warn("[Supabase] Customer create failed:", (err as Error)?.message);
       }
-    };
-
-    if (found?.id) {
-      // Already a known customer — start immediately with the real id.
-      void startWithCustomerId(found.id);
-    } else {
-      // New customer: create the row first so the session can carry a real customer_id,
-      // then patch the optimistic local record's synthetic id with the real one.
-      void createCustomer(customer, phone || undefined)
-        .then((created: any) => {
-          if (created?.id) {
-            setCustomers((prev) =>
-              prev.map((c) => (c.id === linked!.id ? { ...c, id: created.id } : c)),
-            );
-            setSessionCustomers((prev) => {
-              const current = prev[stationId];
-              return current && current.id === linked!.id
-                ? { ...prev, [stationId]: { ...current, id: created.id } }
-                : prev;
-            });
-          }
-          return startWithCustomerId(created?.id);
-        })
-        .catch((err) => {
-          console.warn("[Supabase] Customer create failed:", (err as Error)?.message);
-          void startWithCustomerId(undefined);
-        });
     }
 
+    let row: any;
+    try {
+      row = await startSession({
+        station_id: stationId,
+        billing_mode: stationBillingMode,
+        rate_card_id: isServiceMode ? undefined : startRateCard?.id,
+        rate_label: isServiceMode ? undefined : billingLabel,
+        rate_price: startRatePrice,
+        customer_name: customer,
+        customer_id: linked?.id,
+      });
+      if (!row?.id) throw new Error("The server didn't return the new session.");
+    } catch (err) {
+      console.warn("[Supabase] Session start failed:", (err as Error)?.message);
+      toast.error(`Couldn't start the session on ${stationName}`, {
+        description: sessionActionError(err),
+      });
+      void refetchStations();
+      return false;
+    }
+
+    sessionIds.current[stationId] = String(row.id);
+    if (linked) setSessionCustomers((prev) => ({ ...prev, [stationId]: linked as CustomerRecord }));
+    const stored = Number(row.rate_price);
     setStations((prev) =>
       prev.map((s) =>
         s.id === stationId
@@ -1684,28 +1698,38 @@ function Dashboard({
               status: "Occupied",
               customer,
               phone: phone || undefined,
-              startedAt: Date.now(),
+              // The server's clock, so every device shows the same elapsed time.
+              startedAt: row.started_at ? new Date(row.started_at).getTime() : Date.now(),
               billing: billingLabel,
-              ratePrice: startRatePrice,
+              ratePrice:
+                row.rate_price != null && Number.isFinite(stored) ? stored : startRatePrice,
+              isPaused: false,
+              pausedAt: null,
+              totalPausedSeconds: 0,
+              fnb: undefined,
             }
           : s,
       ),
     );
+    setStationStatus(stationId, "occupied").catch((err) =>
+      console.warn("[Supabase] Station status update failed:", (err as Error)?.message),
+    );
     setSelected(null);
+    const memberPlan = planForCustomer(linked, plans);
     track("session_started", {
       station_id: stationId,
       station_name: stationName,
-      device_type: stations.find((s) => s.id === stationId)?.type,
+      device_type: stationRow?.type,
       billing_type: billingLabel,
       customer_name: customer,
-      member_plan: planForCustomer(linked, plans)?.name ?? null,
+      member_plan: memberPlan?.name ?? null,
     });
-    const memberPlan = planForCustomer(linked, plans);
     toast.success("Session started", {
       description: `${stationName} · ${customer} · ${billingLabel}${
         memberPlan ? ` · ${memberPlan.name} member` : ""
       }`,
     });
+    return true;
   };
 
   const clearStation = (stationId: string) => {
@@ -1729,49 +1753,46 @@ function Dashboard({
     );
   };
 
-  const handlePause = (stationId: string) => {
+  // Server first (audit H3): the screen used to pause even when the server
+  // didn't, so the bill and the screen disagreed about paused time.
+  const pendingPauseToggle = useRef(new Set<string>());
+  const togglePause = async (stationId: string, action: "pause" | "resume") => {
+    if (pendingPauseToggle.current.has(stationId)) return;
+    pendingPauseToggle.current.add(stationId);
     const sessionId = sessionIdFor(sessionIds.current, stationId);
     try {
-      supabase
-        .rpc("pause_session", { p_session_id: sessionId })
-        .then(({ error }: { error: unknown }) => {
-          if (error) console.warn("[Supabase] pause_session failed, using local state:", error);
-        });
+      const { error } = await supabase.rpc(
+        action === "pause" ? "pause_session" : "resume_session",
+        { p_session_id: sessionId },
+      );
+      if (error) throw error;
     } catch (err) {
-      console.warn("[Supabase] pause_session failed, using local state:", err);
+      console.warn(`[Supabase] ${action}_session failed:`, err);
+      toast.error(`Couldn't ${action} this session`, { description: sessionActionError(err) });
+      void refetchStations();
+      return;
+    } finally {
+      pendingPauseToggle.current.delete(stationId);
     }
-    setStations((prev) =>
-      prev.map((s) => (s.id === stationId ? { ...s, isPaused: true, pausedAt: new Date() } : s)),
-    );
-    setSelected((prev) =>
-      prev && prev.id === stationId ? { ...prev, isPaused: true, pausedAt: new Date() } : prev,
-    );
-    toast.success("Session paused");
+    const apply = (st: Station): Station =>
+      action === "pause"
+        ? { ...st, isPaused: true, pausedAt: new Date() }
+        : {
+            ...st,
+            isPaused: false,
+            pausedAt: null,
+            totalPausedSeconds: pausedSecondsAfterResume(
+              st.totalPausedSeconds,
+              st.pausedAt,
+              Date.now(),
+            ),
+          };
+    setStations((prev) => prev.map((st) => (st.id === stationId ? apply(st) : st)));
+    setSelected((prev) => (prev && prev.id === stationId ? apply(prev) : prev));
+    toast.success(action === "pause" ? "Session paused" : "Session resumed");
   };
-
-  const handleResume = (stationId: string) => {
-    const sessionId = sessionIdFor(sessionIds.current, stationId);
-    try {
-      supabase
-        .rpc("resume_session", { p_session_id: sessionId })
-        .then(({ error }: { error: unknown }) => {
-          if (error) console.warn("[Supabase] resume_session failed, using local state:", error);
-        });
-    } catch (err) {
-      console.warn("[Supabase] resume_session failed, using local state:", err);
-    }
-    const resume = (s: Station): Station => {
-      return {
-        ...s,
-        isPaused: false,
-        pausedAt: null,
-        totalPausedSeconds: pausedSecondsAfterResume(s.totalPausedSeconds, s.pausedAt, Date.now()),
-      };
-    };
-    setStations((prev) => prev.map((s) => (s.id === stationId ? resume(s) : s)));
-    setSelected((prev) => (prev && prev.id === stationId ? resume(prev) : prev));
-    toast.success("Session resumed");
-  };
+  const handlePause = (stationId: string) => void togglePause(stationId, "pause");
+  const handleResume = (stationId: string) => void togglePause(stationId, "resume");
 
   const handleAddPlayer = (stationId: string, player: Player) => {
     guests.addGuest(stationId, player);
@@ -1854,7 +1875,7 @@ function Dashboard({
       clientTaxAmount?: number;
       paymentReference?: string;
     },
-  ) => {
+  ): Promise<boolean> => {
     const billed = stations.find((s) => s.id === stationId);
     const sessionId = sessionIdFor(sessionIds.current, stationId);
 
@@ -1883,8 +1904,8 @@ function Dashboard({
       });
     } catch (err) {
       console.error("[Supabase] Session stop failed:", err);
-      toast.error("Could not stop session. Please try again.");
-      return; // Don't proceed to invoice if stop failed.
+      toast.error("Couldn't bill this session", { description: sessionActionError(err) });
+      return false; // Don't proceed to invoice if stop failed; the dialog stays open.
     }
 
     // The server computes every figure independently -- it never trusts the
@@ -1984,15 +2005,25 @@ function Dashboard({
             : c,
         ),
       );
-      if (redeemed > 0) {
-        redeemPointsApi(cust.id, redeemed).catch((err) =>
-          console.warn("[Supabase] Redeem points failed:", err?.message),
-        );
-      }
-      if (earned > 0) {
-        awardPoints(cust.id, earned, "session", sessionId).catch((err) =>
-          console.warn("[Supabase] Award points failed:", err?.message),
-        );
+      // The bill is already saved, so these can't block it -- but a failure must
+      // be seen (audit M3): an unrecorded redemption is a discount given for free.
+      const loyaltyCalls: Promise<unknown>[] = [];
+      if (redeemed > 0) loyaltyCalls.push(redeemPointsApi(cust.id, redeemed));
+      if (earned > 0) loyaltyCalls.push(awardPoints(cust.id, earned, "session", sessionId));
+      if (loyaltyCalls.length > 0) {
+        void Promise.allSettled(loyaltyCalls).then((results) => {
+          const failed = results.filter((r) => r.status === "rejected");
+          if (failed.length === 0) return;
+          console.warn("[Supabase] Loyalty update failed:", failed);
+          const parts = [
+            redeemed > 0 ? `take off ${redeemed} redeemed` : "",
+            earned > 0 ? `add ${earned} earned` : "",
+          ].filter(Boolean);
+          toast.warning("Bill saved, but loyalty points weren't updated", {
+            description: `Please ${parts.join(" and ")} points for ${cust.customer_name_enc}.`,
+            duration: 20000,
+          });
+        });
       }
       setSessionCustomers((prev) => {
         const next = { ...prev };
@@ -2025,6 +2056,7 @@ function Dashboard({
       const detail = await fetchInvoiceDetail(created.invoice_id);
       return normalizeInvoice(detail, shape);
     });
+    return true;
   };
 
   const occupiedCount = stations.filter((s) => s.status === "Occupied").length;
@@ -2096,11 +2128,6 @@ function Dashboard({
       $current_url: typeof window !== "undefined" ? window.location.href : undefined,
     });
   }, [activeNav]);
-
-  useEffect(() => {
-    const t = setTimeout(() => setBooted(true), 300);
-    return () => clearTimeout(t);
-  }, []);
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
@@ -2198,6 +2225,11 @@ function Dashboard({
                     rateCards={rateCards}
                     graceMinutes={cafeProfile.gracePeriodMinutes}
                     playerCount={1 + (sessionPlayers[s.id]?.length ?? 0)}
+                    taxLabel={
+                      cafeProfile.taxEnabled && Number(cafeProfile.taxRate) > 0
+                        ? cafeProfile.taxLabel || "tax"
+                        : undefined
+                    }
                     onClick={() => {
                       setDetailsInitialView("details");
                       setSelected(s);
@@ -2262,18 +2294,18 @@ function Dashboard({
             </div>
             <div className="flex items-center gap-2">
               <WelcomeDialog
-            open={welcomeOpen}
-            onClose={() => setWelcomeOpen(false)}
-            onPrimary={() => {
-              setWelcomeOpen(false);
-              setActiveNav("stations");
-            }}
-            onSecondary={() => {
-              setWelcomeOpen(false);
-              setActiveNav("settings");
-            }}
-          />
-          <BookingBell userId={authUser?.id} />
+                open={welcomeOpen}
+                onClose={() => setWelcomeOpen(false)}
+                onPrimary={() => {
+                  setWelcomeOpen(false);
+                  setActiveNav("stations");
+                }}
+                onSecondary={() => {
+                  setWelcomeOpen(false);
+                  setActiveNav("settings");
+                }}
+              />
+              <BookingBell userId={authUser?.id} />
               <ConcurrentLogins userId={authUser?.id} />
               <Button
                 variant="ghost"
@@ -2297,14 +2329,14 @@ function Dashboard({
                         />
                       )}
                       <AvatarFallback className="text-xs">
-                        {authUser ? authInitialsOf(authUser) : "WG"}
+                        {authUser ? authInitialsOf(authUser) : "?"}
                       </AvatarFallback>
                     </Avatar>
                   </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-56">
                   <DropdownMenuLabel className="truncate">
-                    {displayNameOf(authUser) || "WAGMI Gaming"}
+                    {displayNameOf(authUser) || "Account"}
                     {authUser?.email && displayNameOf(authUser) !== authUser.email && (
                       <div className="truncate text-xs font-normal text-muted-foreground">
                         {authUser.email}
@@ -2405,6 +2437,7 @@ function Dashboard({
                       customers={customers}
                       plans={plans}
                       onAssignPlan={handleAssignPlan}
+                      canExport={["owner", "manager"].includes(authProfile?.role ?? "")}
                     />
                   </MotionWrapper>
                 ) : activeNav === "settings" ? (
@@ -2453,12 +2486,19 @@ function Dashboard({
                     <RewardsView
                       plans={plans}
                       loyalty={loyalty}
-                      onSaveLoyalty={(next) => {
-                        setLoyalty(next);
-                        settingsApi.saveLoyaltySettings(next).catch((err) => {
-                          console.warn("[Supabase] Loyalty settings save failed:", err?.message);
-                          toast.error(err?.message || "Could not save loyalty settings");
-                        });
+                      onSaveLoyalty={async (next) => {
+                        try {
+                          await settingsApi.saveLoyaltySettings(next);
+                          setLoyalty(next);
+                          return true;
+                        } catch (err) {
+                          console.warn(
+                            "[Supabase] Loyalty settings save failed:",
+                            (err as Error)?.message,
+                          );
+                          toast.error((err as Error)?.message || "Could not save loyalty settings");
+                          return false;
+                        }
                       }}
                       onCreatePlan={async (plan) => {
                         const row = await createMembershipPlan(plan);
@@ -2535,8 +2575,9 @@ function Dashboard({
                   if (await handleEnd(selected.id, selected.name)) setSelected(null);
                 }}
                 onBill={async (amount, method, meta) => {
-                  await handleBill(selected.id, selected.name, amount, method, meta);
-                  setSelected(null);
+                  // Stay open when billing failed, so staff can retry (audit M5).
+                  if (await handleBill(selected.id, selected.name, amount, method, meta))
+                    setSelected(null);
                 }}
               />
             ) : null}
@@ -2894,15 +2935,6 @@ function StationStatBar({
           <ArrowLeftRight className="h-3.5 w-3.5" />
           Transfer
         </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-8 gap-1.5 rounded-full text-xs"
-          onClick={() => toast("Reset All coming soon")}
-        >
-          <RotateCcw className="h-3.5 w-3.5" />
-          Reset All
-        </Button>
       </div>
 
       <AddonsDialog
@@ -3089,7 +3121,7 @@ function AddonsDialog({
                   <p className="text-xs text-muted-foreground">
                     Customer: {linkedCustomer.customer_name_enc}
                     {linkedCustomer.customer_phone_enc
-                      ? ` · ${linkedCustomer.customer_phone_enc}`
+                      ? ` · ${maskPhone(linkedCustomer.customer_phone_enc)}`
                       : ""}
                     {linkedCustomer.plan_name ? ` · ${linkedCustomer.plan_name}` : ""}
                   </p>
@@ -3176,7 +3208,8 @@ function RewardsView({
 }: {
   plans: MembershipPlan[];
   loyalty: LoyaltySettings;
-  onSaveLoyalty: (next: LoyaltySettings) => void;
+  /** Resolves true once saved. */
+  onSaveLoyalty: (next: LoyaltySettings) => Promise<boolean>;
   onCreatePlan: (plan: Omit<MembershipPlan, "id">) => Promise<void>;
   onUpdatePlan: (plan: MembershipPlan) => Promise<void>;
   onDeletePlan: (id: string) => Promise<void>;
@@ -3294,6 +3327,7 @@ function RewardsView({
                         variant="ghost"
                         className="text-destructive"
                         onClick={async () => {
+                          if (!window.confirm(`Delete the ${p.name} plan?`)) return;
                           try {
                             await onDeletePlan(p.id);
                             toast.success(`${p.name} removed`);
@@ -3418,16 +3452,22 @@ function RewardsView({
                   <span className="font-medium text-foreground">
                     {Math.floor(500 * draft.pointsPerRupee)} pts
                   </span>{" "}
-                  (worth ₹{Math.round(500 * draft.pointsPerRupee * draft.pointValue)}). Gold members
-                  earn 2x.
+                  (worth ₹{Math.round(500 * draft.pointsPerRupee * draft.pointValue)}).
+                  {(() => {
+                    const best = [...plans].sort(
+                      (a, b) => b.points_multiplier - a.points_multiplier,
+                    )[0];
+                    return best && best.points_multiplier > 1
+                      ? ` ${best.name} members earn ${best.points_multiplier}x.`
+                      : "";
+                  })()}
                 </p>
               </div>
 
               <div className="flex justify-end">
                 <Button
-                  onClick={() => {
-                    onSaveLoyalty(draft);
-                    toast.success("Loyalty settings saved");
+                  onClick={async () => {
+                    if (await onSaveLoyalty(draft)) toast.success("Loyalty settings saved");
                   }}
                 >
                   Save settings
@@ -3479,15 +3519,15 @@ function FnbQuickSalePanel({
 
   const occupied = stations.filter((s) => s.status === "Occupied");
   const attachedStation = occupied.find((s) => s.id === attachTo);
-  const used = usedStock(stations);
 
   const categories: ("All" | MenuCategory)[] = [
     "All",
     ...Array.from(new Set(menu.map((m) => m.category))),
   ];
 
-  const availableFor = (name: string) =>
-    Math.max(0, menuStock(name) - (used[name] ?? 0) - (cart[name] ?? 0));
+  // menuStock is the database's remaining stock, already net of every open tab;
+  // only this cart is still unsaved (audit M9: open tabs used to be subtracted twice).
+  const availableFor = (name: string) => Math.max(0, menuStock(name) - (cart[name] ?? 0));
 
   const visible = soldOutLast(
     menu.filter(
@@ -3495,7 +3535,6 @@ function FnbQuickSalePanel({
         (category === "All" || m.category === category) &&
         m.name.toLowerCase().includes(query.trim().toLowerCase()),
     ),
-    used,
   );
 
   const cartLines = Object.entries(cart)
@@ -3825,7 +3864,7 @@ function FnbQuickSalePanel({
             {visible.map((m, index) => {
               const inCart = cart[m.name] ?? 0;
               const left = availableFor(m.name);
-              const soldOut = menuStock(m.name) - (used[m.name] ?? 0) <= 0;
+              const soldOut = menuStock(m.name) <= 0;
               const maxedInCart = !soldOut && left <= 0;
               const disabled = soldOut || maxedInCart;
               const lowStock = !disabled && left <= 3;
@@ -5317,6 +5356,7 @@ function StartSessionForm({
   station: Station;
   rateCards?: RateCard[];
   onCancel: () => void;
+  /** Resolves true once the session exists on the server. */
   onStart: (
     id: string,
     customer: string,
@@ -5324,9 +5364,10 @@ function StartSessionForm({
     billingLabel: string,
     stationName: string,
     found?: CustomerRecord | null,
-  ) => void;
+  ) => Promise<boolean>;
   plans?: MembershipPlan[];
 }) {
+  const [starting, setStarting] = useState(false);
   const isService = station.billingMode === "service";
   const isRig = !isService && station.type === "Racing Rig";
 
@@ -5472,7 +5513,10 @@ function StartSessionForm({
       label = billingLabel!;
     }
 
-    onStart(station.id, name.trim(), phone.trim(), label, station.name, foundCustomer);
+    setStarting(true);
+    void onStart(station.id, name.trim(), phone.trim(), label, station.name, foundCustomer).finally(
+      () => setStarting(false),
+    );
   };
 
   return (
@@ -5527,7 +5571,7 @@ function StartSessionForm({
                       <span className="min-w-0">
                         <span className="block truncate font-medium">{row.customer_name_enc}</span>
                         <span className="block truncate text-xs text-muted-foreground">
-                          {row.customer_phone_enc ?? "—"}
+                          {maskPhone(row.customer_phone_enc)}
                         </span>
                       </span>
                       <span className="flex shrink-0 items-center gap-1.5">
@@ -5569,7 +5613,9 @@ function StartSessionForm({
                 <span>{maskPhone(foundCustomer.customer_phone_enc)}</span>
                 <span>{foundCustomer.loyalty_points ?? 0} pts</span>
                 <span>{foundCustomer.total_sessions ?? 0} visits</span>
-                {foundCustomer.last_visit && <span>Last: {foundCustomer.last_visit}</span>}
+                {foundCustomer.last_visit && (
+                  <span>Last: {formatLastVisit(foundCustomer.last_visit)}</span>
+                )}
               </div>
               {memberPlan && memberPlan.discount_percent > 0 && (
                 <p className="mt-1 text-xs text-emerald-600 dark:text-emerald-400">
@@ -5623,7 +5669,7 @@ function StartSessionForm({
                     <span className="min-w-0">
                       <span className="block truncate font-medium">{row.customer_name_enc}</span>
                       <span className="block truncate text-xs text-muted-foreground">
-                        {row.customer_phone_enc ?? "—"}
+                        {maskPhone(row.customer_phone_enc)}
                       </span>
                     </span>
                     <span className="flex shrink-0 items-center gap-1.5">
@@ -5736,13 +5782,15 @@ function StartSessionForm({
         <Button variant="ghost" onClick={onCancel}>
           Cancel
         </Button>
-        <Button onClick={submit}>Start Session</Button>
+        <Button onClick={submit} disabled={starting}>
+          {starting ? "Starting…" : "Start Session"}
+        </Button>
       </DialogFooter>
     </>
   );
 }
 
-type PayMethod = "Cash" | "UPI" | "Free" | "Split";
+type PayMethod = "Cash" | "UPI" | "Card" | "Free" | "Split";
 
 type SplitPayment = { method: "cash" | "upi" | "card"; amount: number };
 
@@ -5817,11 +5865,10 @@ function SessionDetails({
 
   const items = station.fnb ?? [];
 
-  /** Units still available for this session (stock minus other sessions' usage). */
+  /** Most of an item this tab can hold: what it has plus the stock left (already net of every tab). */
   const availableFor = (name: string) => {
     const mine = items.find((i) => i.name === name)?.qty ?? 0;
-    const elsewhere = (fnbUsed[name] ?? 0) - mine;
-    return Math.max(0, menuStock(name) - elsewhere);
+    return mine + Math.max(0, menuStock(name));
   };
 
   const setQty = (name: string, qty: number) => {
@@ -5859,8 +5906,14 @@ function SessionDetails({
     void addSessionOrder(sessionId, itemId, 1)
       .then(() => {
         const existing = items.find((i) => i.name === name);
-        if (existing) setQty(name, existing.qty + 1);
+        if (existing)
+          onUpdateFnb(
+            items.map((i) =>
+              i.name === name ? { ...i, qty: i.qty + 1, price: unitPrice(i) * (i.qty + 1) } : i,
+            ),
+          );
         else onUpdateFnb([...items, { name, qty: 1, price: menu.unit }]);
+        void loadFnbMenu(); // refresh "left" counts from the database
         toast.success(`${name} added`);
       })
       .catch((err: Error) => {
@@ -5992,35 +6045,31 @@ function SessionDetails({
     : 0;
   const total = sessionCharge + fnbCharge;
 
-  const discountPercent =
-    discountMode === "percent" ? Math.max(0, Math.min(100, Number(discount) || 0)) : 0;
-  const discountValue =
-    discountMode === "percent"
-      ? Math.round(((sessionCharge * discountPercent) / 100) * 100) / 100
-      : Math.max(0, Math.min(total, Number(discount) || 0));
-
-  // Membership & loyalty are additive discount lines; base math above is unchanged.
   const pointsBalance = customer?.loyalty_points ?? 0;
-  const memberDiscount = plan?.discount_percent
-    ? Math.round((total * plan.discount_percent) / 100)
-    : 0;
-  const redeemPoints =
-    redeemOn && customer
-      ? Math.max(0, Math.min(pointsBalance, Math.floor(Number(redeemPts) || 0)))
-      : 0;
-  const redeemValue = Math.round(redeemPoints * loyalty.pointValue);
-  /** Pre-tax amount owed after all discounts. */
-  const netAmount = Math.max(0, total - discountValue - memberDiscount - redeemValue);
+  // Discounts, points and tax in the server's order; see bill-math.ts for the two
+  // money fixes (member F&B %, points capped at the bill).
+  const {
+    discountPercent,
+    discountValue,
+    memberDiscount,
+    redeemPoints,
+    redeemValue,
+    netAmount,
+    taxAmount,
+    finalAmount,
+    totalDiscountAmount,
+  } = computeBill({
+    sessionCharge,
+    fnbCharge,
+    discountMode,
+    discountInput: Number(discount) || 0,
+    plan,
+    redeemRequested: redeemOn && customer ? Number(redeemPts) || 0 : 0,
+    pointsBalance,
+    pointValue: loyalty.pointValue,
+    taxRate,
+  });
   const effectiveTaxRate = Math.max(0, Number(taxRate) || 0);
-  const taxAmount = Math.round(((netAmount * effectiveTaxRate) / 100) * 100) / 100;
-  /** What the customer actually pays — tax inclusive. */
-  const finalAmount = Math.round((netAmount + taxAmount) * 100) / 100;
-  /** Combined discount across manual/membership/points sources — this is what
-   *  the server needs to charge the same total it's showing on screen; it used
-   *  to be dropped entirely, so a discounted total shown here still billed the
-   *  full undiscounted amount server-side. */
-  const totalDiscountAmount =
-    Math.round((discountValue + memberDiscount + redeemValue) * 100) / 100;
   const discountReason = (() => {
     const parts: string[] = [];
     if (discountValue > 0) {
@@ -6030,7 +6079,7 @@ function SessionDetails({
           : `Manual ₹${discountValue} off`,
       );
     }
-    if (memberDiscount > 0 && plan) parts.push(`${plan.name} member (${plan.discount_percent}%)`);
+    if (memberDiscount > 0 && plan) parts.push(`${plan.name} member discount`);
     if (redeemValue > 0) parts.push(`${redeemPoints} pts redeemed (₹${redeemValue})`);
     return parts.length > 0 ? parts.join("; ") : undefined;
   })();
@@ -6270,7 +6319,7 @@ function SessionDetails({
                                 className="h-7 w-7"
                                 disabled={left <= 0}
                                 aria-label={`Increase ${item.name}`}
-                                onClick={() => setQty(item.name, item.qty + 1)}
+                                onClick={() => addMenuItem(item.name)}
                               >
                                 <Plus className="h-3.5 w-3.5" />
                               </Button>
@@ -6315,7 +6364,7 @@ function SessionDetails({
                   <SelectValue placeholder="Add an item…" />
                 </SelectTrigger>
                 <SelectContent>
-                  {soldOutLast(FNB_MENU, fnbUsed).map((m) => {
+                  {soldOutLast(FNB_MENU).map((m) => {
                     const left =
                       availableFor(m.name) - (items.find((i) => i.name === m.name)?.qty ?? 0);
                     return (
@@ -6397,11 +6446,12 @@ function SessionDetails({
           <div className="space-y-5 py-4">
             <div className="space-y-2">
               <Label>Payment method</Label>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-4 gap-2">
                 {(
                   [
                     { key: "Cash", icon: Banknote },
                     { key: "UPI", icon: Smartphone },
+                    { key: "Card", icon: CreditCard },
                     { key: "Split", icon: Scissors },
                   ] as const
                 ).map(({ key, icon: Icon }) => {
@@ -6589,7 +6639,11 @@ function SessionDetails({
                           onChange={(e) => setRedeemPts(e.target.value)}
                           className="h-8 w-28"
                         />
-                        <span className="text-xs text-muted-foreground">= ₹{redeemValue} off</span>
+                        <span className="text-xs text-muted-foreground">
+                          = ₹{redeemValue} off
+                          {redeemPoints < (Number(redeemPts) || 0) &&
+                            ` · ${redeemPoints} pts covers this bill`}
+                        </span>
                       </div>
                     )}
                   </div>
@@ -6609,9 +6663,7 @@ function SessionDetails({
                 </div>
                 {memberDiscount > 0 && (
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">
-                      Member discount ({plan?.discount_percent}%)
-                    </span>
+                    <span className="text-muted-foreground">{plan?.name ?? "Member"} discount</span>
                     <span className="tabular-nums">−₹{memberDiscount}</span>
                   </div>
                 )}
@@ -6625,7 +6677,7 @@ function SessionDetails({
                 )}
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">
-                    Discount{discountMode === "percent" ? ` (${discountPercent}%)` : ""}
+                    Discount{discountMode === "percent" ? ` (${discountPercent}% of session)` : ""}
                   </span>
                   <span className="tabular-nums">−₹{discountValue}</span>
                 </div>
@@ -6752,20 +6804,38 @@ function AddItemsModal({
 
   const availableFor = (name: string) => {
     const mine = items.find((i) => i.name === name)?.qty ?? 0;
-    const elsewhere = (fnbUsed[name] ?? 0) - mine;
-    return Math.max(0, menuStock(name) - elsewhere);
+    return mine + Math.max(0, menuStock(name));
   };
 
-  const persist = (name: string, qty: number) => {
+  // Server first: the tab only grows once the order is saved (it used to show
+  // the item immediately and keep it on screen, unbilled, if the save failed).
+  const [adding, setAdding] = useState<string | null>(null);
+  const addOne = async (name: string) => {
     const itemId = menuItemId(name);
     if (!itemId) {
       toast.error(`${name} is missing from the menu`);
       return;
     }
-    void addSessionOrder(sessionId, itemId, qty).catch((err: Error) => {
+    if (adding) return;
+    setAdding(name);
+    try {
+      await addSessionOrder(sessionId, itemId, 1);
+      const existing = items.find((i) => i.name === name);
+      const unit = menu.find((m) => m.name === name)?.unit ?? 0;
+      onUpdateFnb(
+        existing
+          ? items.map((i) =>
+              i.name === name ? { ...i, qty: i.qty + 1, price: unitPrice(i) * (i.qty + 1) } : i,
+            )
+          : [...items, { name, qty: 1, price: unit }],
+      );
+      void reload();
+    } catch (err) {
       console.error("[Supabase] add_session_order failed:", err);
-      toast.error(err?.message || `Could not add ${name}`);
-    });
+      toast.error((err as Error)?.message || `Could not add ${name}`);
+    } finally {
+      setAdding(null);
+    }
   };
 
   const setQty = (name: string, qty: number) => {
@@ -6789,7 +6859,6 @@ function AddItemsModal({
       const unit = menu.find((m) => m.name === name)?.unit ?? 0;
       onUpdateFnb([...items, { name, qty: capped, price: unit * capped }]);
     }
-    if (capped > (existing?.qty ?? 0)) persist(name, 1);
   };
 
   const visible = soldOutLast(
@@ -6798,7 +6867,6 @@ function AddItemsModal({
         (category === "All" || m.category === category) &&
         m.name.toLowerCase().includes(query.trim().toLowerCase()),
     ),
-    fnbUsed,
   );
   const modalCategories: ("All" | MenuCategory)[] = [
     "All",
@@ -6904,9 +6972,9 @@ function AddItemsModal({
                     variant="outline"
                     size="icon"
                     className="h-7 w-7"
-                    disabled={left <= 0}
+                    disabled={left <= 0 || adding !== null}
                     aria-label={`Add ${m.name}`}
-                    onClick={() => setQty(m.name, inTab + 1)}
+                    onClick={() => void addOne(m.name)}
                   >
                     <Plus className="h-3.5 w-3.5" />
                   </Button>
@@ -7077,6 +7145,7 @@ function StationCard({
   rateCards = [],
   graceMinutes = 0,
   playerCount = 1,
+  taxLabel,
   onClick,
   onBill,
   onPause,
@@ -7089,6 +7158,8 @@ function StationCard({
   rateCards?: RateCard[];
   graceMinutes?: number;
   playerCount?: number;
+  /** Set when the venue charges tax: the running total is before it. */
+  taxLabel?: string;
   onClick: () => void;
   onBill: () => void;
   onPause?: () => void;
@@ -7212,7 +7283,7 @@ function StationCard({
             </span>
             <span className="text-right">
               <span className="block text-[10px] uppercase tracking-wide text-muted-foreground">
-                Running total
+                Running total{taxLabel ? ` · before ${taxLabel}` : ""}
               </span>
               <span className="block font-mono text-sm font-semibold tabular-nums text-foreground">
                 ₹{liveTotal}
@@ -7362,6 +7433,8 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
   const [lockRemaining, setLockRemaining] = useState(0);
   const [pinError, setPinError] = useState<string | null>(null);
   const [pinBusy, setPinBusy] = useState(false);
+  // Email to prefill on Sign In after "I've verified" finds no session in this browser.
+  const [prefillEmail, setPrefillEmail] = useState<string | null>(null);
 
   useEffect(() => {
     if (!lockedUntil) return;
@@ -7436,7 +7509,7 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
       onAuthed(false);
     } catch (err) {
       console.warn("[Supabase] Email auth failed:", (err as Error)?.message ?? "");
-      toast.error("Invalid email or password");
+      toast.error(signInErrorMessage((err as Error)?.message ?? ""));
     }
   };
 
@@ -7452,7 +7525,15 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
         track("user_logged_in", { method: "email" });
         onAuthed(true);
       } else {
-        toast.error("Not verified yet — click the link in your email, then try again");
+        // Confirming the email in another browser or on a phone signs in *there*,
+        // not here -- so send them to Sign In instead of a dead end (reported
+        // 2026-09-27). Not confirmed yet? Sign In will say so.
+        setPrefillEmail(pendingEmail);
+        setPendingEmail(null);
+        setMode("signin");
+        toast.info("Confirmed on another device? Sign in here with your password.", {
+          duration: 8000,
+        });
       }
     } finally {
       setCheckingVerification(false);
@@ -7747,10 +7828,12 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
                     <div className="space-y-1.5">
                       <Label htmlFor="email">Email</Label>
                       <Input
+                        key={prefillEmail ?? "email"}
                         id="email"
                         type="email"
                         autoComplete="email"
                         placeholder="you@cafe.com"
+                        defaultValue={prefillEmail ?? undefined}
                         required
                       />
                     </div>
@@ -8133,6 +8216,19 @@ const WIZ_COUNTRIES = [
 ] as const;
 
 const WIZ_CURRENCIES = ["INR", "USD", "GBP", "AED", "SGD", "AUD", "CAD", "EUR", "JPY", "BRL"];
+/** tenants.currency holds the symbol the app prints (default "₹"). */
+const CURRENCY_SYMBOLS: Record<string, string> = {
+  INR: "₹",
+  USD: "$",
+  GBP: "£",
+  AED: "AED",
+  SGD: "S$",
+  AUD: "A$",
+  CAD: "C$",
+  EUR: "€",
+  JPY: "¥",
+  BRL: "R$",
+};
 const WIZ_LANGUAGES = ["English", "Hindi", "Arabic", "German", "Japanese", "Portuguese"];
 
 const WIZ_STEPS = [
@@ -8265,10 +8361,12 @@ function OnboardingWizard({ onDone }: { onDone: () => void }) {
           userId: authUser.id,
           businessName: bizName.trim(),
           businessType: bizKey ?? "other",
-          city: countryInfo.label,
+          // The country used to be saved as the city ("India").
+          city: null,
           billingMode: biz?.billingMode === "service" ? "service" : "time",
         });
         await refreshProfile();
+        await saveWizardSettings();
       }
       setStep(4);
     } catch (err) {
@@ -8296,6 +8394,33 @@ function OnboardingWizard({ onDone }: { onDone: () => void }) {
       }
     } finally {
       setCreating(false);
+    }
+  };
+
+  /**
+   * Save what steps 1 and 3 ask for (audit H4). Currency, tax rate/label and the
+   * owner's phone used to be collected and dropped, so every venue billed in ₹
+   * at 18% GST whatever it chose. The business already exists by now, so a
+   * failure here only warns.
+   */
+  const saveWizardSettings = async () => {
+    try {
+      const tenant = await settingsApi.fetchTenant();
+      if (!tenant) return;
+      const rate = Math.max(0, Number(taxRate) || 0);
+      await settingsApi.saveTenantProfile({
+        ...settingsApi.tenantToProfile(tenant, DEFAULT_CAFE_PROFILE),
+        currency: CURRENCY_SYMBOLS[currency] ?? currency,
+        taxEnabled: rate > 0,
+        taxRate: rate,
+        taxLabel: taxLabel.trim() || "Tax",
+        contactPhone: phone ? `+91 ${phone}` : "",
+      });
+    } catch (err) {
+      console.warn("[Onboarding] Saving tax/currency failed:", (err as Error)?.message);
+      toast.warning("Your business is set up, but tax and currency weren't saved", {
+        description: "Please set them in Settings → Business Profile.",
+      });
     }
   };
 
@@ -8826,8 +8951,7 @@ function InvoiceReceipt({ invoice, onClose }: { invoice: InvoiceRecord; onClose:
         <div className="space-y-0.5 text-xs">
           <div className="font-semibold">INVOICE: {invoice.invoice_number}</div>
           <div className="text-neutral-600">
-            Date:{" "}
-            {formatDate(issued)}, {formatTime(issued)}
+            Date: {formatDate(issued)}, {formatTime(issued)}
           </div>
           <div className="text-neutral-600">Customer: {invoice.customer_name}</div>
         </div>
@@ -9335,10 +9459,14 @@ function CustomerLookupView({
   customers,
   plans,
   onAssignPlan,
+  canExport = false,
 }: {
   customers: CustomerRecord[];
   plans: MembershipPlan[];
-  onAssignPlan: (customerId: string, planId: string | null) => void;
+  /** Resolves true once the server has saved the change. */
+  onAssignPlan: (customerId: string, planId: string | null) => Promise<boolean>;
+  /** Owners and managers only: the export has every customer's full phone number. */
+  canExport?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<CustomerRecord | null>(null);
@@ -9379,9 +9507,6 @@ function CustomerLookupView({
     );
   };
 
-  /** CSV-escape a single field: wrap in quotes and double up any embedded quotes. */
-  const csvField = (value: unknown): string => `"${String(value ?? "").replace(/"/g, '""')}"`;
-
   const downloadAllCustomersCsv = () => {
     const rows = customers.map((c) => {
       const plan = planForCustomer(c, plans);
@@ -9404,7 +9529,9 @@ function CustomerLookupView({
       "Membership Plan",
       "Last Visit",
     ];
-    const csv = [header, ...rows].map((row) => row.map(csvField).join(",")).join("\r\n");
+    // toCsv quotes every cell and neutralises spreadsheet formulas (names come
+    // from the public booking page).
+    const csv = toCsv([header, ...rows]);
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -9431,15 +9558,17 @@ function CustomerLookupView({
             </p>
           </div>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={customers.length === 0}
-          onClick={downloadAllCustomersCsv}
-        >
-          <Download className="mr-2 h-4 w-4" />
-          Download all customers
-        </Button>
+        {canExport && (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={customers.length === 0}
+            onClick={downloadAllCustomersCsv}
+          >
+            <Download className="mr-2 h-4 w-4" />
+            Download all customers
+          </Button>
+        )}
       </div>
 
       <div className="relative max-w-sm">
@@ -9519,7 +9648,7 @@ function CustomerLookupView({
                           {c.loyalty_points ?? 0}
                         </TableCell>
                         <TableCell className="whitespace-nowrap px-3 py-2 text-muted-foreground">
-                          {c.last_visit ?? "—"}
+                          {formatLastVisit(c.last_visit)}
                         </TableCell>
                       </TableRow>
                     ))}
@@ -9542,7 +9671,7 @@ function CustomerLookupView({
                 <div className="grid grid-cols-2 gap-3 text-sm">
                   {[
                     ["Phone", maskPhone(selected.customer_phone_enc)],
-                    ["Last visit", selected.last_visit ?? "—"],
+                    ["Last visit", formatLastVisit(selected.last_visit)],
                     ["Total visits", String(selected.total_sessions ?? 0)],
                     ["Total spent", `₹${selected.total_spent ?? 0}`],
                     ["Loyalty points", `${selected.loyalty_points ?? 0} pts`],
@@ -9561,13 +9690,9 @@ function CustomerLookupView({
                     <Button
                       size="sm"
                       variant={selected.active_membership_id ? "outline" : "default"}
-                      onClick={() => {
-                        onAssignPlan(selected.id, null);
-                        setSelected({
-                          ...selected,
-                          active_membership_id: null,
-                          plan_name: null,
-                        });
+                      onClick={async () => {
+                        if (await onAssignPlan(selected.id, null))
+                          setSelected({ ...selected, active_membership_id: null, plan_name: null });
                       }}
                     >
                       None
@@ -9577,14 +9702,13 @@ function CustomerLookupView({
                         key={p.id}
                         size="sm"
                         variant={selected.plan_name === p.name ? "default" : "outline"}
-                        onClick={() => {
-                          onAssignPlan(selected.id, p.id);
-                          setSelected({
-                            ...selected,
-                            active_membership_id: p.id,
-                            plan_name: p.name,
-                          });
-                          toast.success(`${p.name} assigned to ${selected.customer_name_enc}`);
+                        onClick={async () => {
+                          if (await onAssignPlan(selected.id, p.id))
+                            setSelected({
+                              ...selected,
+                              active_membership_id: p.id,
+                              plan_name: p.name,
+                            });
                         }}
                       >
                         {p.name}

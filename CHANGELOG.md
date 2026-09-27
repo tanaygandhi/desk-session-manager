@@ -14,6 +14,31 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-27 — index.tsx audit fixes (server first, money, onboarding)
+
+Full audit in `docs/audits/2026-09-27-index-tsx.md`. Fixed in this change:
+- **Server first** for session start, pause/resume, F&B "+" (Session Details and Add Items) and membership
+  assignment: the screen changes only after the server confirms; failures say why (`sessionActionError`). A
+  failed start no longer leaves a running timer for a session that doesn't exist.
+- **Bill dialog stays open** when billing fails; loyalty redeem/award failures after billing now warn staff.
+- **Money:** member discounts use the plan's own F&B % (was: session % on F&B too); point redemption is capped at
+  the bill (was: all selected points deducted even past ₹0) — `src/features/billing/bill-math.ts` (+ tests).
+- **Onboarding** now saves the tax rate/label, currency and owner phone it asks for (every venue used to get
+  ₹/18% GST), stops saving the country as the city, and shows its Stations/Summary steps (they were skipped).
+- **Board:** station list responses can't overwrite newer ones; session ids are rebuilt from the server (stale ids
+  hit "Session is not active"); "loaded" means loaded (no more "No stations yet" flash); F&B stock "left" no
+  longer double-counts open tabs.
+- **Receipts:** GST shown once (server tax line dropped from items), repeated items merged, whole minutes.
+- **Privacy/safety:** customer export only for owners/managers and formula-injection safe; phones masked in search
+  dropdowns and the add-on dialog; phone mask fixed ("+90 0xx xx901"); localStorage can't crash the app.
+- **Sign-in:** real error reasons (unconfirmed email ≠ wrong password); "I've verified" on another device now
+  leads to Sign In with the email filled in.
+- Smaller: "last visit" formatted, running total labelled "before GST", Card on the bill screen, "Reset All"
+  (did nothing) removed, plan delete asks first, loyalty "saved" only when saved, no hard-coded "Gold 2x", no
+  "WAGMI Gaming"/"WG" fallback in the account menu, `demoAuthed` removed.
+Still open (decisions): F&B −/remove/Clear all (need a server remove function), discount limits, login-page
+testimonial, Terms for Google sign-up, Incident #8.
+
 ## 2026-09-27 — Password-reset links must set a new password (Incident #9)
 
 A reset link signed the user in and the app then opened the dashboard like a normal login. The reset link's

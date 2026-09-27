@@ -248,7 +248,7 @@ export function avatarUrlOf(user: User | null) {
 
 export function initialsOf(user: User | null) {
   const label = displayNameOf(user);
-  if (!label) return "WG";
+  if (!label) return "?"; // was "WG" (WAGMI Gaming) for every venue
   const parts = label
     .replace(/@.*/, "")
     .split(/[\s._-]+/)

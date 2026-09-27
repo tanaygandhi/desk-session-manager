@@ -4,6 +4,7 @@ import {
   hasErrors,
   isValidEmail,
   normalizeDetails,
+  signInErrorMessage,
   signupErrorMessage,
   validateDetails,
   validatePasswordStep,
@@ -84,5 +85,15 @@ describe("signupErrorMessage", () => {
 
   it("falls back to a generic message", () => {
     expect(signupErrorMessage("").message).toBe("Could not create account");
+  });
+});
+
+describe("signInErrorMessage", () => {
+  it("tells an unconfirmed account to confirm, not that the password is wrong", () => {
+    expect(signInErrorMessage("Email not confirmed")).toMatch(/confirm your email/);
+    expect(signInErrorMessage("Invalid login credentials")).toBe("Invalid email or password");
+    expect(signInErrorMessage("Failed to fetch")).toMatch(/No connection/);
+    expect(signInErrorMessage("Request rate limit reached")).toMatch(/Too many/);
+    expect(signInErrorMessage("something else")).toMatch(/Couldn't sign in/);
   });
 });
