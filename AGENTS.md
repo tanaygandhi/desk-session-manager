@@ -8,3 +8,5 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+- Keep the sign-in product showcase as illustrative, labeled sample-data screenshots stored through project assets; this preserves a reliable visual preview without implying access to a customer's real workspace.

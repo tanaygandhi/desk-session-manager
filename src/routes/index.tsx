@@ -35,7 +35,6 @@ import {
   PanelLeftOpen,
   Receipt,
   RefreshCw,
-  MapPin,
   Eye,
   EyeOff,
   ChevronDown,
@@ -7359,7 +7358,8 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
   }, [lockedUntil]);
 
   useEffect(() => {
-    const id = setInterval(() => setSlide((s) => (s + 1) % LOGIN_FEATURES.length), 5000);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const id = setInterval(() => setSlide((s) => (s + 1) % LOGIN_FEATURES.length), 7000);
     return () => clearInterval(id);
   }, []);
 

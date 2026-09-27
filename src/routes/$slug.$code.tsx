@@ -15,6 +15,11 @@ export const Route = createFileRoute("/$slug/$code")({
   head: () => ({
     meta: [
       { title: "Book a session" },
+      { name: "description", content: "Book a session at a BYOB-powered venue." },
+      { property: "og:title", content: "Book a session | BYOB" },
+      { property: "og:description", content: "Book a session at a BYOB-powered venue." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex, nofollow" },
       { name: "referrer", content: "no-referrer" },
     ],
