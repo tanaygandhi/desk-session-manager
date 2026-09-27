@@ -14,6 +14,15 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-27 — Station transfer actually saves (Incident #7)
+
+Transfer had never reached the server: since 2026-08-21 the client sent a `p_from_station_id` argument that
+`transfer_station` doesn't take, so every call was a 404 while the board moved the customer anyway
+(`station_transfers` had 0 rows ever). The call now sends only the function's real arguments, the board moves
+only after the server confirms, and failures are shown instead of hidden.
+Files: `src/features/stations/transfer.ts` (+ tests), `src/features/stations/api.ts`,
+`src/components/transfer-station-modal.tsx`, `src/routes/index.tsx`. Live once `main` is published.
+
 ## 2026-09-23 — "Cancel Session (no charge)" really is no charge (Incident #6)
 
 The cancel button used to call the billing function with payment "other" -- storing the full price as revenue

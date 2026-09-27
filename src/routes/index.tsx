@@ -208,6 +208,7 @@ import { EmptyStationsState, StationSetupStep } from "@/features/onboarding/stat
 
 import { loginWithPin, PIN_MAX_ATTEMPTS, PIN_LOCKOUT_SECONDS } from "@/features/auth/pin-login";
 import { cancelSessionNoCharge } from "@/features/stations/cancel-session";
+import { transferSession } from "@/features/stations/transfer";
 import {
   fetchStationsWithSessions,
   voidSession,
@@ -2023,20 +2024,20 @@ function Dashboard({
     );
   }, [occupiedCount, shift?.startedAt]);
 
-  const handleTransfer = (fromId: string, toId: string, reason: string) => {
+  /** Moves the board only after transfer_station confirms (Incident #7). */
+  const handleTransfer = async (fromId: string, toId: string, reason: string) => {
     const src = stations.find((s) => s.id === fromId);
     const dest = stations.find((s) => s.id === toId);
     if (!src || !dest) return;
-    transferStationRpc({
-      sessionId: sessionIdFor(sessionIds.current, fromId),
-      fromStationId: fromId,
-      toStationId: toId,
-      reason,
-    })
-      .then(() => refetchStations())
-      .catch((err: any) =>
-        console.warn("[Supabase] transfer_station failed, using local state:", err?.message),
-      );
+    const result = await transferSession(
+      { sessionId: sessionIdFor(sessionIds.current, fromId), toStationId: toId, reason },
+      transferStationRpc,
+    );
+    if (!result.ok) {
+      toast.error("Couldn't transfer this session", { description: result.message });
+      void refetchStations();
+      return;
+    }
     setStations((prev) =>
       prev.map((s) => {
         if (s.id === fromId)
@@ -2071,6 +2072,7 @@ function Dashboard({
       return next;
     });
     setTransferOpen(false);
+    void refetchStations();
     toast.success(
       `Transferred ${src.customer ?? "session"} from ${src.name} to ${dest.name}`,
       reason ? { description: reason } : undefined,

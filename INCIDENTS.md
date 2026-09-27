@@ -586,3 +586,53 @@ invisible: a failing billing call turned into a successful-looking free close.
   `total_charged > 0`, no invoice and no `payment_reference`.
 - Needs a staff login on Test Cafe to click-test the cancel button end to end
   (not done: no staff credentials for automated tests yet).
+
+---
+
+## Incident #7 — Station transfer never reaches the server (all venues)
+
+| | |
+|---|---|
+| **Date** | 2026-09-23 (found in the E2E walkthrough on a fresh test venue); broken since 2026-08-21 (commit `34dd564`) |
+| **Severity** | Medium — no money lost (billing follows the session, not the station), but the station board is wrong after any transfer. |
+| **Tenant(s) affected** | Every venue that has used Transfer. `station_transfers` has **0 rows ever**, so no transfer has ever been saved. |
+| **Reported by** | Found by Claude, not by a tenant |
+| **Status** | **Fixed in code 2026-09-27** (`src/features/stations/transfer.ts`); live once `main` is published. Verified: the new call resolves on prod's API (old shape: PGRST202), and a replayed transfer as a venue owner moved the session, freed/occupied the right stations and wrote a `station_transfers` row. Not yet click-tested in the app (needs a staff login). |
+
+### Symptom
+
+Staff tap Transfer, pick the session and the new station, and the board moves the
+customer. On the server nothing changes: the session keeps its old `station_id`, no
+`station_transfers` row is written, and on the next refresh (or on any other
+device) the customer is back on the old station while the new one shows free.
+
+### Root cause
+
+`transferStationRpc` (`src/features/stations/api.ts`) calls
+`transfer_station(p_session_id, p_from_station_id, p_to_station_id, p_reason)`.
+The database function (migration `011_transfer_station`, 2026-08-14) is
+`transfer_station(p_session_id, p_to_station_id, p_reason)`: it has no
+`p_from_station_id` and derives the source from the session. PostgREST finds no
+function with that argument set and returns **404 PGRST202**. `handleTransfer`
+logs "transfer_station failed, using local state" and moves the customer on
+screen anyway.
+
+### Fix
+
+- `transferRpcArgs()` sends exactly `p_session_id`, `p_to_station_id`,
+  `p_reason`; a test pins the key set so an extra argument fails CI, not prod.
+- `handleTransfer` awaits the server. Only on success does the board move; on
+  failure the board stays as it was, the dialog stays open, and staff see why
+  ("PC 1 already has a session running", "This session has already ended", "No
+  connection. Nothing was moved"). The Transfer button shows "Transferring…"
+  and can't be double-tapped.
+- The database function was already correct and is unchanged.
+
+### Why didn't this get caught earlier
+
+1. **Optimistic UI with a silent fallback** again ("using local state"), the same
+   pattern behind Incidents #2 and #6.
+2. **Nothing checks client RPC calls against the database's signatures.** The
+   2026-09-23 prod check compared function *names* the app calls with the DB, not
+   their arguments.
+3. **No end-to-end walkthrough** of staff flows on a real venue until today.

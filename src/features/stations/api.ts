@@ -1,5 +1,7 @@
 import { supabase } from "@/lib/supabase";
 
+import { transferRpcArgs } from "./transfer";
+
 /** Raw shapes as returned by Supabase (loosely typed on purpose). */
 export interface DbDeviceType {
   id: string;
@@ -108,16 +110,10 @@ export async function voidSession(sessionId: string, stationId: string) {
 
 export async function transferStationRpc(params: {
   sessionId: string;
-  fromStationId: string;
   toStationId: string;
   reason?: string;
 }) {
-  const { error } = await supabase.rpc("transfer_station", {
-    p_session_id: params.sessionId,
-    p_from_station_id: params.fromStationId,
-    p_to_station_id: params.toStationId,
-    p_reason: params.reason ?? null,
-  });
+  const { error } = await supabase.rpc("transfer_station", transferRpcArgs(params));
   if (error) throw error;
 }
 

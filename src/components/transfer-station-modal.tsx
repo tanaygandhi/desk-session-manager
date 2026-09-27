@@ -40,11 +40,13 @@ export function TransferStationModal({
   onOpenChange: (o: boolean) => void;
   stations: TransferStation[];
   now: number;
-  onTransfer: (fromId: string, toId: string, reason: string) => void;
+  /** Resolves once the server has answered; the parent closes the dialog on success. */
+  onTransfer: (fromId: string, toId: string, reason: string) => Promise<void>;
 }) {
   const [fromId, setFromId] = useState<string | null>(null);
   const [toId, setToId] = useState<string | null>(null);
   const [reason, setReason] = useState("");
+  const [moving, setMoving] = useState(false);
 
   useEffect(() => {
     if (!open) {
@@ -86,9 +88,7 @@ export function TransferStationModal({
                 >
                   <div>
                     <p className="text-sm font-semibold">{s.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {s.customer ?? "Walk-in"}
-                    </p>
+                    <p className="text-xs text-muted-foreground">{s.customer ?? "Walk-in"}</p>
                   </div>
                   <span className="text-xs tabular-nums text-muted-foreground">
                     {elapsedLabel(s.startedAt, now)}
@@ -153,12 +153,18 @@ export function TransferStationModal({
             Cancel
           </Button>
           <Button
-            disabled={!from || !to}
-            onClick={() => {
-              if (from && to) onTransfer(from.id, to.id, reason.trim());
+            disabled={!from || !to || moving}
+            onClick={async () => {
+              if (!from || !to) return;
+              setMoving(true);
+              try {
+                await onTransfer(from.id, to.id, reason.trim());
+              } finally {
+                setMoving(false);
+              }
             }}
           >
-            Transfer
+            {moving ? "Transferring…" : "Transfer"}
           </Button>
         </DialogFooter>
       </DialogContent>
