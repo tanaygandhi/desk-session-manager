@@ -320,6 +320,14 @@ import { initPostHog, track, resetAnalytics } from "../lib/posthog";
 import { GoogleGlyph } from "@/features/auth/google-glyph";
 import { SignupForm } from "@/features/auth/signup-form";
 import { signInErrorMessage } from "@/features/auth/signup-flow";
+import {
+  OWNER_MFA_REQUIRED_FROM,
+  mfaStep,
+  readSnooze,
+  snooze,
+  useMfaState,
+} from "@/features/auth/mfa";
+import { MfaEnrollScreen, MfaSettingsCard, MfaVerifyScreen } from "@/features/auth/mfa-screens";
 
 initPostHog();
 
@@ -717,6 +725,8 @@ function writeLocal(key: string, value: string | null): void {
 function RouteRoot() {
   const {
     user,
+    session,
+    profile,
     loading: authLoading,
     signOut: ctxSignOut,
     isNewUser,
@@ -755,6 +765,22 @@ function RouteRoot() {
 
   const userId = user?.id;
 
+  // Two-factor state for this session (reloaded whenever the session token changes).
+  const mfa = useMfaState(user ? (session?.access_token ?? null) : null);
+  const [snoozeTick, setSnoozeTick] = useState(0);
+  const step =
+    userId && mfa.state
+      ? mfaStep({
+          state: mfa.state,
+          role: profile?.role,
+          now: new Date(),
+          snoozedUntil: snoozeTick >= 0 ? readSnooze(userId) : null,
+        })
+      : "ok";
+  // With 2FA on but not yet passed, the database hides the venue -- including
+  // the user's own profile -- so "no profile" must not read as "new user".
+  const mfaPending = step === "verify" || (Boolean(userId) && !mfa.state && !mfa.error);
+
   // Onboarding is needed when:
   // 1. User is authenticated (has a user object)
   // 2. Profile check is complete (profileLoading = false)
@@ -765,7 +791,7 @@ function RouteRoot() {
 
   // The real signal: authenticated but no profile row, and hasn't completed onboarding locally
   const needsOnboarding =
-    Boolean(userId) && !profileLoading && isNewUser && !onboardingDoneInBrowser;
+    Boolean(userId) && !profileLoading && !mfaPending && isNewUser && !onboardingDoneInBrowser;
 
   const authed = Boolean(user);
 
@@ -809,6 +835,33 @@ function RouteRoot() {
       />
     );
 
+  const signOutEverywhere = () => {
+    void ctxSignOut();
+    signOut().catch(() => {});
+    resetAnalytics();
+  };
+
+  // 2FA comes before anything that needs the venue (onboarding, dashboard).
+  if (!wizardOpen && !mfa.state && !mfa.error)
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background">
+        <div
+          role="status"
+          aria-label="Loading"
+          className="h-8 w-8 animate-spin rounded-full border-2 border-muted border-t-foreground"
+        />
+      </div>
+    );
+  if (step === "verify" && mfa.state?.factorId)
+    return (
+      <MfaVerifyScreen
+        factorId={mfa.state.factorId}
+        email={user?.email}
+        onVerified={() => mfa.refresh()}
+        onSignOut={signOutEverywhere}
+      />
+    );
+
   if (needsOnboarding || wizardOpen)
     return (
       <OnboardingWizard
@@ -819,14 +872,27 @@ function RouteRoot() {
       />
     );
 
+  // Owners: set up 2FA (suggested until OWNER_MFA_REQUIRED_FROM, then required).
+  if ((step === "enroll-required" || step === "enroll-suggested") && userId)
+    return (
+      <MfaEnrollScreen
+        required={step === "enroll-required"}
+        requiredFrom={OWNER_MFA_REQUIRED_FROM}
+        onDone={() => mfa.refresh()}
+        onSkip={() => {
+          snooze(userId);
+          setSnoozeTick((t) => t + 1);
+        }}
+        onSignOut={signOutEverywhere}
+      />
+    );
+
   return (
     <Dashboard
       dark={dark}
       onToggleDark={toggleDark}
       onLogout={() => {
-        void ctxSignOut();
-        signOut().catch(() => {});
-        resetAnalytics();
+        signOutEverywhere();
         track("user_logged_out");
       }}
     />
@@ -5176,6 +5242,7 @@ function SettingsPage({
           <TabsTrigger value="fnb">Menu Items</TabsTrigger>
           <TabsTrigger value="staff">Staff</TabsTrigger>
           <TabsTrigger value="business">Business Profile</TabsTrigger>
+          <TabsTrigger value="security">Security</TabsTrigger>
         </TabsList>
 
         <TabsContent value="modules" className="mt-0">
@@ -5339,8 +5406,33 @@ function SettingsPage({
         <TabsContent value="business" className="mt-0">
           <BusinessProfileTab profile={cafeProfile} setProfile={setCafeProfile} />
         </TabsContent>
+        <TabsContent value="security" className="mt-0">
+          <SecuritySettings />
+        </TabsContent>
       </Tabs>
     </div>
+  );
+}
+
+/** Settings → Security: this account's two-factor authentication. */
+function SecuritySettings() {
+  const { session, profile } = useAuth();
+  const mfa = useMfaState(session?.access_token ?? null);
+  const isOwner = profile?.role === "owner";
+  if (!mfa.state)
+    return mfa.error ? (
+      <p className="text-sm text-destructive">{mfa.error}</p>
+    ) : (
+      <div className="h-32 max-w-lg animate-pulse rounded-xl bg-muted" />
+    );
+  return (
+    <MfaSettingsCard
+      enabled={mfa.state.hasVerifiedFactor}
+      factorId={mfa.state.factorId}
+      onChanged={() => mfa.refresh()}
+      // Owners can't switch it off once it's required for them.
+      canRemove={!isOwner || Date.now() < OWNER_MFA_REQUIRED_FROM.getTime()}
+    />
   );
 }
 

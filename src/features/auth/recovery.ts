@@ -39,8 +39,8 @@ function store(): StorageLike | null {
   }
 }
 
-/** The `session_id` claim of a Supabase access token, or null. */
-export function sessionIdOf(accessToken: string | null | undefined): string | null {
+/** A string claim of a Supabase access token (e.g. "session_id", "aal"), or null. */
+export function tokenClaim(accessToken: string | null | undefined, name: string): string | null {
   try {
     const part = accessToken?.split(".")[1];
     if (!part) return null;
@@ -48,11 +48,16 @@ export function sessionIdOf(accessToken: string | null | undefined): string | nu
       .replace(/-/g, "+")
       .replace(/_/g, "/")
       .padEnd(Math.ceil(part.length / 4) * 4, "=");
-    const claims = JSON.parse(atob(b64)) as { session_id?: unknown };
-    return typeof claims.session_id === "string" ? claims.session_id : null;
+    const value = (JSON.parse(atob(b64)) as Record<string, unknown>)[name];
+    return typeof value === "string" ? value : null;
   } catch {
     return null;
   }
+}
+
+/** The `session_id` claim of a Supabase access token, or null. */
+export function sessionIdOf(accessToken: string | null | undefined): string | null {
+  return tokenClaim(accessToken, "session_id");
 }
 
 /** The access token in a reset-link redirect URL's hash (implicit flow), if any. */

@@ -12,7 +12,13 @@ import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import { fetchTenant } from "@/features/settings/api";
 import { identify, group, track } from "@/lib/posthog";
-import { clearRecovery, inRecovery, markRecovery, sessionIdOf } from "@/features/auth/recovery";
+import {
+  clearRecovery,
+  inRecovery,
+  markRecovery,
+  sessionIdOf,
+  tokenClaim,
+} from "@/features/auth/recovery";
 
 export interface AuthProfile {
   id: string;
@@ -59,45 +65,54 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState<AuthProfile | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
-  const [profileChecked, setProfileChecked] = useState(false);
+  // The user id + 2FA level the profile was last looked up at. With 2FA on, a
+  // session that hasn't passed the code can't see its own profile (the
+  // database hides the venue), so "no profile" only means "new user" when it
+  // was looked up at the session's current level.
+  const [profileCheckedKey, setProfileCheckedKey] = useState<string | null>(null);
   // Bumped when the recovery mark changes, so `recovering` is re-read.
   const [, setRecoveryTick] = useState(0);
 
   const userId = session?.user?.id ?? null;
+  const aal = tokenClaim(session?.access_token, "aal") ?? "aal1";
+  const profileKey = userId ? `${userId}:${aal}` : null;
   // Tracks the last user id we already fired user_logged_in for, so a
   // tab-focus-triggered SIGNED_IN re-emit for the same already-signed-in user
   // (a known supabase-js behavior — SIGNED_IN isn't reserved for genuine new
   // logins) doesn't get counted as another login.
   const lastTrackedLoginUserId = useRef<string | null>(null);
 
-  const loadProfile = useCallback(async (uid: string | null): Promise<AuthProfile | null> => {
-    if (!uid) {
-      setProfile(null);
-      setProfileChecked(false);
-      return null;
-    }
-    setProfileLoading(true);
-    try {
-      const { data, error } = await supabase
-        .from("profiles")
-        .select("id, tenant_id, role, display_name, created_at")
-        .eq("id", uid)
-        .maybeSingle();
-      if (error) throw error;
-      const profile = (data as AuthProfile | null) ?? null;
-      setProfile(profile);
-      setProfileChecked(true);
-      return profile;
-    } catch (err) {
-      console.warn("[Auth] Profile lookup failed:", (err as Error)?.message);
-      setProfile(null);
-      // Unreachable backend must not force onboarding — leave detection unresolved.
-      setProfileChecked(false);
-      return null;
-    } finally {
-      setProfileLoading(false);
-    }
-  }, []);
+  const loadProfile = useCallback(
+    async (uid: string | null, key: string | null): Promise<AuthProfile | null> => {
+      if (!uid) {
+        setProfile(null);
+        setProfileCheckedKey(null);
+        return null;
+      }
+      setProfileLoading(true);
+      try {
+        const { data, error } = await supabase
+          .from("profiles")
+          .select("id, tenant_id, role, display_name, created_at")
+          .eq("id", uid)
+          .maybeSingle();
+        if (error) throw error;
+        const profile = (data as AuthProfile | null) ?? null;
+        setProfile(profile);
+        setProfileCheckedKey(key);
+        return profile;
+      } catch (err) {
+        console.warn("[Auth] Profile lookup failed:", (err as Error)?.message);
+        setProfile(null);
+        // Unreachable backend must not force onboarding — leave detection unresolved.
+        setProfileCheckedKey(null);
+        return null;
+      } finally {
+        setProfileLoading(false);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     let active = true;
@@ -162,9 +177,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // Reloaded when the user or the 2FA level changes (passing the code reveals the profile).
   useEffect(() => {
-    void loadProfile(userId);
-  }, [userId, loadProfile]);
+    void loadProfile(userId, profileKey);
+  }, [userId, profileKey, loadProfile]);
 
   // Single, authoritative place PostHog identity is set — covers Google, email, and
   // PIN sign-in alike (all three produce a real Supabase session), keyed on the
@@ -206,9 +222,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     loading,
     profile,
     profileLoading,
-    isNewUser: Boolean(userId) && profileChecked && !profile,
+    isNewUser: Boolean(userId) && profileCheckedKey === profileKey && !profile,
     refreshProfile: async () => {
-      return loadProfile(userId);
+      return loadProfile(userId, profileKey);
     },
     recovering: inRecovery(sessionIdOf(session?.access_token)),
     endRecovery: () => {
@@ -224,7 +240,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       setSession(null);
       setProfile(null);
-      setProfileChecked(false);
+      setProfileCheckedKey(null);
     },
   };
 

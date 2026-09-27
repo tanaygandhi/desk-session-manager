@@ -14,6 +14,19 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-27 — Two-factor authentication (authenticator app)
+
+- **Database-enforced** (migration `20260927_mfa_enforcement.sql`, live): once a user has 2FA, a session that
+  hasn't passed the code gets no venue at all (`get_my_tenant_id()` → NULL). Nobody is enrolled yet, so nothing
+  changed for anyone on apply; smoke test passed right after.
+- **App:** code prompt after sign-in (`MfaVerifyScreen`), set-up flow with QR code and manual key
+  (`MfaEnrollScreen`), Settings → Security card. Owners are asked to set it up at sign-in — "Not now" allowed
+  until 2026-10-12, required after. The reset-password page asks for the code first. `src/features/auth/mfa.ts`
+  (+ tests), `mfa-screens.tsx`.
+- The profile is re-read when the session's 2FA level changes, so a not-yet-verified session can't be mistaken
+  for a brand-new user (which would have offered onboarding to an existing owner).
+- See SECURITY.md → "Two-factor authentication" for recovery.
+
 ## 2026-09-27 — F&B removal billed correctly, Terms for Google sign-ups, Incident #8 fix (deploy pending)
 
 - **F&B −/remove/Clear all now change the bill** (audit H1). New server function `remove_session_order`

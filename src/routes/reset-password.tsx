@@ -4,6 +4,8 @@ import { Loader2, Eye, EyeOff, Receipt } from "lucide-react";
 import { toast } from "sonner";
 
 import { useAuth } from "@/features/auth/auth-provider";
+import { useMfaState } from "@/features/auth/mfa";
+import { MfaVerifyScreen } from "@/features/auth/mfa-screens";
 import { updatePassword } from "@/lib/supabase";
 import { isPasswordStrong } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -29,6 +31,10 @@ function ResetPasswordPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  // An email reset link must not get round 2FA: with it on, the code comes first.
+  const mfa = useMfaState(session?.access_token ?? null);
+  const needsCode =
+    mfa.state?.nextLevel === "aal2" && mfa.state.currentLevel !== "aal2" && mfa.state.factorId;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -53,6 +59,19 @@ function ResetPasswordPage() {
       setSubmitting(false);
     }
   };
+
+  if (session && needsCode && mfa.state?.factorId)
+    return (
+      <MfaVerifyScreen
+        factorId={mfa.state.factorId}
+        email={session.user?.email}
+        onVerified={() => mfa.refresh()}
+        onSignOut={async () => {
+          await signOut();
+          navigate({ to: "/" });
+        }}
+      />
+    );
 
   return (
     <div className="flex min-h-screen w-full items-center justify-center bg-background px-6 py-10 text-foreground">

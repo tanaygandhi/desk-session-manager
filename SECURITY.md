@@ -61,3 +61,23 @@ S1=<station id of a throwaway tenant> S2=<another> OTHER_TENANT_STATION=<a stati
 ```
 Enable the throwaway tenant first (`booking_enabled`, `booking_slug`, `booking_code`), and delete its
 test bookings afterwards.
+
+## Two-factor authentication (2026-09-27)
+
+**What:** authenticator-app codes (TOTP, Supabase Auth MFA) for email/Google accounts. Staff PIN logins
+(shared counter devices) are not affected.
+
+**Enforced by the database, not the screen.** `get_my_tenant_id()` — used by every tenant RLS policy (109)
+and SECURITY DEFINER function (48) — returns NULL for a user who has a verified factor but whose session
+hasn't passed a code (`aal1`). No venue means no rows and every tenant RPC refuses. Users without a factor,
+PIN sessions and service-role callers are unaffected (`public.mfa_satisfied()`, migration
+`20260927_mfa_enforcement.sql`). Verified on prod in a rolled-back replay: enrolled + aal1 → no venue;
+aal2 → full access; other users unaffected; no measurable query cost.
+
+**Who must enrol:** owners. Until `OWNER_MFA_REQUIRED_FROM` (2026-10-12, `src/features/auth/mfa.ts`) they
+can press "Not now" (24 h); from then on the dashboard doesn't open until 2FA is set up, and owners can't
+turn it off. Managers can opt in (Settings → Security). A password-reset link asks for the code before the
+new password can be set.
+
+**Recovery:** Supabase has no backup codes. Owners should add the authenticator on a second device; a lost
+device needs a support reset (delete the user's row in `auth.mfa_factors` — only after verifying identity).
