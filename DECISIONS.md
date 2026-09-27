@@ -92,3 +92,8 @@ tenant-agnostic audit were each scoped before building.
 **Revisit when**: Lovable credit exhaustion becomes a recurring blocker
 even when funded properly, or when Project Earth is actually scoped and
 someone commits to owning the Nitro/Vercel config rewrite.
+
+**Update 2026-09-27 — Earth scoped, premise corrected**: the preset lock
+applies only inside Lovable's own build sandbox, so this repo very likely
+builds on Vercel unchanged and no eject is needed. Details, plan and the
+go/no-go are in [EARTH.md](EARTH.md).
