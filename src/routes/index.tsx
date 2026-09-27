@@ -7537,7 +7537,7 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
   };
 
   const showcase = (
-    <div className="login-showcase flex w-full flex-1 flex-col bg-showcase text-showcase-foreground">
+    <div className="login-showcase flex w-full flex-col bg-showcase text-showcase-foreground lg:h-[min(850px,calc(100vh-64px))]">
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="grid size-9 shrink-0 place-items-center rounded-md bg-showcase-accent text-showcase-foreground">
@@ -7618,7 +7618,7 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
         {showcase}
       </div>
       {/* LEFT — showcase */}
-      <div className="hidden w-[56%] min-w-0 flex-col bg-showcase p-8 lg:flex xl:p-12">
+      <div className="hidden w-[56%] min-w-0 flex-col justify-center bg-showcase p-8 lg:flex xl:p-12">
         {showcase}
       </div>
 
