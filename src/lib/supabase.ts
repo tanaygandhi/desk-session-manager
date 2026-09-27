@@ -1,8 +1,22 @@
 import { createClient } from "@supabase/supabase-js";
 
+import {
+  accessTokenInUrl,
+  isRecoveryUrl,
+  markRecovery,
+  sessionIdOf,
+} from "@/features/auth/recovery";
+
 export const supabaseUrl = "https://kjiyjftxchvzjqcvyefz.supabase.co";
 export const supabaseAnonKey =
   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtqaXlqZnR4Y2h2empxY3Z5ZWZ6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUyNDgyNjksImV4cCI6MjEwMDgyNDI2OX0.Aq0UDvdt45RUrWMsd_80wCMYZPYlZKKjyNxil08fXQ0";
+
+// A password-reset link lands here already signed in. Remember that before the
+// client below consumes the URL, so the app asks for a new password instead of
+// just opening the dashboard (see src/features/auth/recovery.ts).
+if (typeof window !== "undefined" && isRecoveryUrl(window.location.href)) {
+  markRecovery(sessionIdOf(accessTokenInUrl(window.location.href)));
+}
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {

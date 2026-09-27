@@ -14,6 +14,20 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-27 — Password-reset links must set a new password (Incident #9)
+
+A reset link signed the user in and the app then opened the dashboard like a normal login. The reset link's
+session is now marked as a recovery session (by its session id) and the app shows only "Set a new password"
+until one is saved or the user signs out ("Cancel and sign out" added). Files: `src/features/auth/recovery.ts`
+(+ tests), `src/lib/supabase.ts`, `src/features/auth/auth-provider.tsx`, `src/routes/index.tsx`,
+`src/routes/reset-password.tsx`.
+
+## 2026-09-27 — Incident #6 sessions flagged, not corrected
+
+New private table `data_flags` (migration `20260927_data_flags.sql`, service role only) marks the 25 sessions
+the old "no charge" cancel recorded as revenue (₹9,010.80) without changing them. Incident #8 (checkout reads
+the billing block from the rate card's name, under-billing WAGMI's new 30-min cards) logged, fix pending.
+
 ## 2026-09-27 — Station transfer actually saves (Incident #7)
 
 Transfer had never reached the server: since 2026-08-21 the client sent a `p_from_station_id` argument that

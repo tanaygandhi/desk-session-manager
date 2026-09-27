@@ -575,7 +575,14 @@ invisible: a failing billing call turned into a successful-looking free close.
 
 ### Follow-up (not yet done)
 
-- **Correct the 19 rows (founder decision).** Proposed: set them to what the
+- **Flagged, not corrected (founder decision, 2026-09-27).** The books are left as
+  they are for now. Each affected session is marked in the private `data_flags`
+  table (`incident = 'INC-6'`, service role only, invisible to venues): 25
+  sessions, ₹9,010.80 (WAGMI GAMING 20 / ₹6,143.40, including 6 more between
+  2026-09-23 and the 2026-09-27 publish; dormant "WAGMI Gaming" 5 / ₹2,867.40).
+  The 4 same-instant closes carry a "confirm with the venue" note. Query:
+  `SELECT * FROM data_flags WHERE incident = 'INC-6' AND resolved_at IS NULL;`
+- **Correct the 19 rows (founder decision) — superseded by the line above; kept for the proposal.** Proposed: set them to what the
   button promised -- `total_charged/subtotal/tax_amount = 0`,
   `payment_method = 'free'`, `discount_reason = 'Ended without billing
   (corrected, Incident #6)'` -- write an audit row per session, then re-run the
@@ -636,3 +643,67 @@ screen anyway.
    2026-09-23 prod check compared function *names* the app calls with the DB, not
    their arguments.
 3. **No end-to-end walkthrough** of staff flows on a real venue until today.
+
+---
+
+## Incident #8 — Checkout picks the billing block from the rate card's *name*, not its unit (WAGMI)
+
+| | |
+|---|---|
+| **Date** | 2026-09-27 (found in the code audit) |
+| **Severity** | Medium — live under-billing on WAGMI; staff see a "Billed ₹X, but the screen showed ₹Y" warning and the invoice uses the lower, wrong figure. |
+| **Tenant(s) affected** | WAGMI GAMING (cards added 2026-09-26/27): "sim racing" ₹150, "vr" ₹250, "sim plus vr" ₹350, all *per 30 min*, billed per hour. So far: 2 "sim racing" sessions (152 min) billed ₹450 instead of about ₹900. Also mis-set: "Regular 30" ₹50 marked *per hour* but billed in 30-min blocks. Latent elsewhere: WAGMI Repair's and Bold Base's *fixed* cards would be billed per hour. |
+| **Reported by** | Found by Claude, not by a tenant |
+| **Status** | **Open** — founder chose to finish the `index.tsx` audit first (2026-09-27). |
+
+### Root cause
+
+`supabase/functions/stop-session/index.ts` decides the block size from the label:
+`label.startsWith("Rig ")` → flat, `label.includes("30")` → 30-min blocks, else
+60-min. It never reads `rate_cards.unit`. The screen's `blockMinutesFor()`
+(`src/routes/index.tsx`) reads the unit first and only falls back to the label, so
+the two disagree for any card whose name doesn't match its unit. The client/server
+cross-check tests cover price and grace math but not block-size selection.
+
+### Fix (proposed)
+
+Move `blockMinutesFor` into the shared pure billing module, have stop-session
+select `unit` and use it, and add block-size cases to
+`src/lib/billing.cross-check.test.ts`. Redeploy stop-session; verify with a
+rolled-back replay on WAGMI's actual cards.
+
+---
+
+## Incident #9 — A password-reset link logs you straight in, without setting a new password
+
+| | |
+|---|---|
+| **Date** | 2026-09-27 (reported by the founder after testing a reset on the live site) |
+| **Severity** | High (security) — anyone who can open the reset email gets a full signed-in session and is never made to change the password; the dashboard opens as if it were a normal login. |
+| **Tenant(s) affected** | Every email/password account. |
+| **Reported by** | Founder |
+| **Status** | **Fixed in code 2026-09-27**, live once `main` is published. To confirm on the live site: request a reset, open the link, then try to open the home page — it must send you back to "Set a new password". |
+
+### Root cause
+
+Supabase's recovery link signs the user in with a normal session (by design) and
+redirects to `/reset-password`, which asks for a new password. Nothing else in the
+app knew the session came from a reset: the home route treated it as an ordinary
+login, so opening (or going back to) the site showed the dashboard. The redirect
+allow-list is fine (verified: `/reset-password` is accepted as a return URL).
+
+### Fix
+
+`src/features/auth/recovery.ts` (+ 9 tests) marks the reset link's session —
+by its `session_id` claim — as a recovery session, from the URL at client start
+(`src/lib/supabase.ts`) and from the `PASSWORD_RECOVERY` auth event
+(`auth-provider.tsx`). While marked, the home route redirects to
+`/reset-password`; the mark is cleared only when the new password is saved or the
+user signs out (new "Cancel and sign out" button). Tying the mark to the session
+id means a later ordinary login is never mistaken for a recovery.
+
+### Why didn't this get caught earlier
+
+1. The reset flow was only tested as "does the link open the reset page", not "can
+   the link be used to get in without resetting".
+2. No test covered what the app does with a recovery session outside `/reset-password`.

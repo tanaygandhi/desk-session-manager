@@ -1,7 +1,7 @@
 import { BookingBell } from "@/features/booking-notifications/booking-bell";
 import { ConcurrentLogins } from "@/features/logins/concurrent-logins";
 import { loginEnd, loginKeyFor } from "@/features/logins/api";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Navigate } from "@tanstack/react-router";
 import {
   useCallback,
   useEffect,
@@ -678,7 +678,14 @@ export const Route = createFileRoute("/")({
 const THEME_KEY = "byob_theme";
 
 function RouteRoot() {
-  const { user, loading: authLoading, signOut: ctxSignOut, isNewUser, profileLoading } = useAuth();
+  const {
+    user,
+    loading: authLoading,
+    signOut: ctxSignOut,
+    isNewUser,
+    profileLoading,
+    recovering,
+  } = useAuth();
   const [demoAuthed, setDemoAuthed] = useState(false);
   // Lives above the login/logout branch (and is read from localStorage, not
   // reset to a default) specifically so a purposely-chosen theme survives a
@@ -748,6 +755,10 @@ function RouteRoot() {
         />
       </div>
     );
+
+  // Signed in by a password-reset link: only the set-new-password screen, never
+  // the dashboard, until a new password is saved or the user signs out.
+  if (user && recovering) return <Navigate to="/reset-password" replace />;
 
   if (!authed)
     return (

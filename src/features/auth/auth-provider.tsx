@@ -12,6 +12,7 @@ import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import { fetchTenant } from "@/features/settings/api";
 import { identify, group, track } from "@/lib/posthog";
+import { clearRecovery, inRecovery, markRecovery, sessionIdOf } from "@/features/auth/recovery";
 
 export interface AuthProfile {
   id: string;
@@ -31,6 +32,13 @@ export interface AuthContextValue {
   profileLoading: boolean;
   refreshProfile: () => Promise<AuthProfile | null>;
   signOut: () => Promise<void>;
+  /**
+   * Signed in by a password-reset link and no new password set yet. The app
+   * must show only the set-new-password screen (src/features/auth/recovery.ts).
+   */
+  recovering: boolean;
+  /** Call once the new password is saved. */
+  endRecovery: () => void;
 }
 
 const AuthCtx = createContext<AuthContextValue>({
@@ -42,8 +50,9 @@ const AuthCtx = createContext<AuthContextValue>({
   profileLoading: false,
   refreshProfile: async () => null,
   signOut: async () => {},
+  recovering: false,
+  endRecovery: () => {},
 });
-
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
@@ -51,6 +60,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<AuthProfile | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileChecked, setProfileChecked] = useState(false);
+  // Bumped when the recovery mark changes, so `recovering` is re-read.
+  const [, setRecoveryTick] = useState(0);
 
   const userId = session?.user?.id ?? null;
   // Tracks the last user id we already fired user_logged_in for, so a
@@ -98,6 +109,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         data: { subscription },
       } = supabase.auth.onAuthStateChange((_event, next) => {
         if (!active) return;
+        const nextSessionId = sessionIdOf(next?.access_token);
+        if (_event === "PASSWORD_RECOVERY") {
+          markRecovery(nextSessionId);
+        } else if (_event === "SIGNED_OUT") {
+          clearRecovery();
+        } else if (nextSessionId && inRecovery(nextSessionId)) {
+          // Pin a "pending" mark (set from the URL before the session existed)
+          // to the reset link's real session id.
+          markRecovery(nextSessionId);
+        }
+        setRecoveryTick((t) => t + 1);
         setSession(next);
         setLoading(false);
         // Google is a redirect flow — this listener firing SIGNED_IN is the only
@@ -188,7 +210,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     refreshProfile: async () => {
       return loadProfile(userId);
     },
+    recovering: inRecovery(sessionIdOf(session?.access_token)),
+    endRecovery: () => {
+      clearRecovery();
+      setRecoveryTick((t) => t + 1);
+    },
     signOut: async () => {
+      clearRecovery();
       try {
         await supabase.auth.signOut();
       } catch (err) {
@@ -200,7 +228,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
   };
 
-
   return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>;
 }
 
@@ -211,18 +238,24 @@ export function useAuth() {
 /** Display helpers for the top nav. */
 export function displayNameOf(user: User | null) {
   const meta = (user?.user_metadata ?? {}) as Record<string, string | undefined>;
-  return meta['full_name'] || meta['name'] || user?.email || "";
+  return meta["full_name"] || meta["name"] || user?.email || "";
 }
 
 export function avatarUrlOf(user: User | null) {
   const meta = (user?.user_metadata ?? {}) as Record<string, string | undefined>;
-  return meta['avatar_url'] || meta['picture'] || "";
+  return meta["avatar_url"] || meta["picture"] || "";
 }
 
 export function initialsOf(user: User | null) {
   const label = displayNameOf(user);
   if (!label) return "WG";
-  const parts = label.replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean);
-  const letters = parts.slice(0, 2).map((p) => p[0] ?? "").join("");
+  const parts = label
+    .replace(/@.*/, "")
+    .split(/[\s._-]+/)
+    .filter(Boolean);
+  const letters = parts
+    .slice(0, 2)
+    .map((p) => p[0] ?? "")
+    .join("");
   return (letters || label.slice(0, 2)).toUpperCase();
 }

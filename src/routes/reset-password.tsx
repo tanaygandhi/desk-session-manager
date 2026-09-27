@@ -21,7 +21,7 @@ export const Route = createFileRoute("/reset-password")({
  * here, `useAuth()` already reflects whether the link was valid.
  */
 function ResetPasswordPage() {
-  const { session, loading } = useAuth();
+  const { session, loading, endRecovery, signOut } = useAuth();
   const navigate = useNavigate();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -44,6 +44,7 @@ function ResetPasswordPage() {
     setSubmitting(true);
     try {
       await updatePassword(password);
+      endRecovery();
       setDone(true);
       toast.success("Password updated");
     } catch (err) {
@@ -159,6 +160,18 @@ function ResetPasswordPage() {
               <Button type="submit" className="w-full min-h-12 text-base" disabled={submitting}>
                 {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 {submitting ? "Updating…" : "Update password"}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                className="w-full"
+                disabled={submitting}
+                onClick={async () => {
+                  await signOut();
+                  navigate({ to: "/" });
+                }}
+              >
+                Cancel and sign out
               </Button>
             </form>
           </>
