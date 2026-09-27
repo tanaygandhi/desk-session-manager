@@ -2,6 +2,16 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { Receipt } from "lucide-react";
 
 export const Route = createFileRoute("/terms")({
+  head: () => ({
+    meta: [
+      { title: "Terms & Conditions | BYOB" },
+      { name: "description", content: "Read the terms and conditions for using BYOB billing and session management." },
+      { property: "og:title", content: "Terms & Conditions | BYOB" },
+      { property: "og:description", content: "Read the terms and conditions for using BYOB billing and session management." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
   component: TermsPage,
 });
 

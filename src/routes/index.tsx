@@ -2,6 +2,9 @@ import { BookingBell } from "@/features/booking-notifications/booking-bell";
 import { ConcurrentLogins } from "@/features/logins/concurrent-logins";
 import { loginEnd, loginKeyFor } from "@/features/logins/api";
 import { createFileRoute } from "@tanstack/react-router";
+import stationsPreview from "@/assets/byob-preview-stations.png.asset.json";
+import sessionsPreview from "@/assets/byob-preview-sessions.png.asset.json";
+import analyticsPreview from "@/assets/byob-preview-analytics.png.asset.json";
 import {
   useCallback,
   useEffect,
@@ -32,7 +35,6 @@ import {
   PanelLeftOpen,
   Receipt,
   RefreshCw,
-  MapPin,
   Eye,
   EyeOff,
   ChevronDown,
@@ -7297,33 +7299,24 @@ function StationCard({
 }
 
 const LOGIN_FEATURES: {
-  icon: ComponentType<{ className?: string }>;
   title: string;
   subtitle: string;
+  image: string;
 }[] = [
   {
-    icon: LayoutGrid,
-    title: "Real-Time Station Dashboard",
-    subtitle:
-      "Monitor all your gaming stations at a glance. PS5, PC, Racing Rigs — see who's playing, for how long, and what they owe.",
+    title: "Every station, in view.",
+    subtitle: "Live sessions, availability, and running totals in one place.",
+    image: stationsPreview.url,
   },
   {
-    icon: Receipt,
-    title: "Smart Billing Engine",
-    subtitle:
-      "Block-based pricing that handles regular sessions, happy hours, and racing rig slots automatically. No manual math.",
+    title: "A clear record of every session.",
+    subtitle: "Track completed visits and payments without losing the detail.",
+    image: sessionsPreview.url,
   },
   {
-    icon: BarChart3,
-    title: "Analytics That Drive Decisions",
-    subtitle:
-      "Revenue trends, peak hour heatmaps, device utilization — know exactly how your cafe performs.",
-  },
-  {
-    icon: MapPin,
-    title: "Multi-Location Ready",
-    subtitle:
-      "One dashboard for all your outlets. Manage staff, rates, and inventory across locations.",
+    title: "Know how the day is going.",
+    subtitle: "Understand revenue, utilization, and your busiest hours.",
+    image: analyticsPreview.url,
   },
 ];
 
@@ -7365,7 +7358,10 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
   }, [lockedUntil]);
 
   useEffect(() => {
-    const id = setInterval(() => setSlide((s) => (s + 1) % LOGIN_FEATURES.length), 5000);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const id = setInterval(() =>
+      setSlide((s) => ((s >= 0 && s < LOGIN_FEATURES.length ? s : 0) + 1) % LOGIN_FEATURES.length),
+    7000);
     return () => clearInterval(id);
   }, []);
 
@@ -7542,98 +7538,99 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
     }
   };
 
-  return (
-    <div className="flex min-h-screen w-full bg-background text-foreground">
-      {/* LEFT — showcase */}
-      <div className="relative hidden w-[55%] flex-col overflow-hidden byob-animated-gradient p-10 text-white lg:flex">
-        <div className="pointer-events-none absolute -left-24 -top-24 h-96 w-96 rounded-full bg-indigo-500/30 blur-3xl byob-blob-a" />
-        <div className="pointer-events-none absolute bottom-0 right-0 h-96 w-96 rounded-full bg-blue-500/30 blur-3xl byob-blob-b" />
-        <div
-          className="pointer-events-none absolute top-1/3 right-1/4 h-72 w-72 rounded-full bg-violet-500/20 blur-3xl byob-blob-a"
-          style={{ animationDelay: "-4s" }}
-        />
+  // React can preserve a carousel index from an older feature list during a live update.
+  const activeSlide = slide >= 0 && slide < LOGIN_FEATURES.length ? slide : 0;
+  const activeFeature = LOGIN_FEATURES[activeSlide];
 
-        <div className="relative flex items-center gap-2">
-          <div className="grid h-9 w-9 place-items-center rounded-lg bg-white/10 backdrop-blur">
-            <Receipt className="h-5 w-5" />
+  const showcase = (
+    <div className="login-showcase flex w-full flex-col bg-showcase text-showcase-foreground lg:h-[min(850px,calc(100vh-64px))]">
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="grid size-9 shrink-0 place-items-center rounded-md bg-showcase-accent text-showcase-foreground">
+            <Receipt className="size-5" />
           </div>
           <div className="leading-tight">
-            <div className="text-lg font-bold tracking-tight">BYOB</div>
-            <div className="text-[10px] uppercase tracking-widest text-white/60">
-              Build Your Own Billing
+            <div className="font-login-display text-xl font-bold">BYOB</div>
+            <div className="text-[10px] uppercase text-showcase-soft">Build Your Own Billing</div>
+          </div>
+        </div>
+        <span className="hidden text-xs text-showcase-soft sm:block">Product preview</span>
+      </div>
+
+      <div className="mt-5 min-w-0 lg:mt-auto">
+        <div className="overflow-hidden rounded-md border border-showcase-line bg-showcase-frame shadow-[0_28px_60px_-30px_var(--showcase-shadow)]">
+          <div className="flex h-7 items-center justify-between border-b border-showcase-line px-3">
+            <div className="flex gap-1.5" aria-hidden="true">
+              <span className="size-1.5 rounded-full bg-showcase-coral" />
+              <span className="size-1.5 rounded-full bg-showcase-lime" />
+              <span className="size-1.5 rounded-full bg-showcase-accent" />
             </div>
+            <span className="text-[10px] text-showcase-soft">BYOB / Workspace</span>
           </div>
-        </div>
-
-        <div className="relative flex flex-1 items-center">
-          <div className="w-full max-w-lg">
-            {LOGIN_FEATURES.map((f, i) => {
-              const Icon = f.icon;
-              const active = i === slide;
-              return (
-                <div
-                  key={f.title}
-                  className={cn(
-                    "transition-opacity duration-700 ease-out",
-                    active ? "relative opacity-100" : "pointer-events-none absolute opacity-0",
-                  )}
-                  aria-hidden={!active}
-                >
-                  <div className="mb-6 grid h-14 w-14 place-items-center rounded-2xl bg-white/10 ring-1 ring-white/15 backdrop-blur">
-                    <Icon className="h-7 w-7" />
-                  </div>
-                  <h2 className="text-3xl font-semibold leading-tight tracking-tight">{f.title}</h2>
-                  <p className="mt-4 max-w-md text-base leading-relaxed text-white/70">
-                    {f.subtitle}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="relative">
-          <div className="mb-8 flex gap-2">
-            {LOGIN_FEATURES.map((_, i) => (
-              <button
-                key={i}
-                onClick={() => setSlide(i)}
-                aria-label={`Show feature ${i + 1}`}
+          <div className="relative h-40 w-full overflow-hidden sm:h-56 lg:h-auto lg:aspect-[960/620]">
+            {LOGIN_FEATURES.map((feature, index) => (
+              <img
+                key={feature.title}
+                src={feature.image}
+                alt={`${feature.title} — illustrative BYOB interface with sample data`}
                 className={cn(
-                  "h-1.5 rounded-full transition-all",
-                  i === slide ? "w-8 bg-white" : "w-4 bg-white/25 hover:bg-white/40",
+                  "absolute inset-0 h-full w-full object-cover object-top transition-opacity duration-500 motion-reduce:transition-none",
+                  activeSlide === index ? "opacity-100" : "opacity-0",
                 )}
+                aria-hidden={activeSlide !== index}
               />
             ))}
           </div>
-          <blockquote className="max-w-md text-sm text-white/60">
-            <p className="italic">
-              "BYOB cut our billing errors to zero and saved us 2 hours daily."
-            </p>
-            <footer className="mt-2 text-xs text-white/50">— Tanay G., Cafe Owner</footer>
-          </blockquote>
         </div>
+        <p className="mt-2 text-right text-[10px] text-showcase-soft">Illustrative interface · sample data</p>
+      </div>
+
+      <div className="mt-3 flex items-end justify-between gap-4 lg:mt-8">
+        <div className="max-w-md min-w-0">
+          <div className="mb-2 h-0.5 w-7 bg-showcase-lime" aria-hidden="true" />
+          <h2 className="font-login-display text-xl font-semibold leading-tight sm:text-2xl lg:text-3xl">
+            {activeFeature.title}
+          </h2>
+          <p className="mt-1.5 hidden text-sm leading-relaxed text-showcase-soft sm:block">
+            {activeFeature.subtitle}
+          </p>
+        </div>
+        <div className="flex shrink-0 gap-1.5 pb-1" aria-label="Product previews">
+          {LOGIN_FEATURES.map((feature, index) => (
+            <Button
+              key={feature.title}
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => setSlide(index)}
+              aria-label={`Show ${feature.title}`}
+              aria-pressed={activeSlide === index}
+              className={cn(
+                "h-7 w-7 rounded-sm p-0 hover:bg-showcase-line hover:text-showcase-foreground",
+                activeSlide === index ? "text-showcase-lime" : "text-showcase-soft",
+              )}
+            >
+              <span className={cn("h-1 w-4 rounded-full bg-current", activeSlide !== index && "opacity-50")} />
+            </Button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="login-screen flex min-h-screen w-full flex-col bg-background font-login-body text-foreground lg:flex-row">
+      <div className="block w-full bg-showcase px-5 pb-5 pt-5 sm:px-8 lg:hidden">
+        {showcase}
+      </div>
+      {/* LEFT — showcase */}
+      <div className="hidden w-[56%] min-w-0 flex-col justify-center bg-showcase p-8 lg:flex xl:p-12">
+        {showcase}
       </div>
 
       {/* RIGHT — auth */}
-      <div className="flex w-full flex-col items-center justify-center overflow-y-auto bg-background px-6 py-10 sm:px-10 lg:w-[45%]">
+      <div className="flex w-full flex-col items-center justify-center bg-background px-6 py-8 sm:px-10 lg:min-h-screen lg:w-[44%] lg:overflow-y-auto lg:py-10">
         <div className="w-full max-w-sm animate-fade-in">
-          {/* Mobile brand — mini animated hero */}
-          <div className="relative mb-8 overflow-hidden rounded-2xl byob-animated-gradient p-5 text-white shadow-lg lg:hidden">
-            <div className="pointer-events-none absolute -top-10 -right-10 h-40 w-40 rounded-full bg-blue-500/30 blur-2xl byob-blob-a" />
-            <div className="pointer-events-none absolute -bottom-10 -left-10 h-40 w-40 rounded-full bg-indigo-500/30 blur-2xl byob-blob-b" />
-            <div className="relative flex items-center gap-3">
-              <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white/10 ring-1 ring-white/15 backdrop-blur">
-                <Receipt className="h-5 w-5" />
-              </div>
-              <div className="min-w-0 leading-tight">
-                <div className="text-xl font-bold tracking-tight">BYOB</div>
-                <div className="text-[11px] uppercase tracking-widest text-white/70">
-                  Build Your Own Billing
-                </div>
-              </div>
-            </div>
-          </div>
 
           {mode === "signup" && pendingEmail ? (
             <div className="animate-fade-in py-4 text-center">

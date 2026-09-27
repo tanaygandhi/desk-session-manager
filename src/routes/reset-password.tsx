@@ -11,6 +11,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 export const Route = createFileRoute("/reset-password")({
+  head: () => ({
+    meta: [
+      { title: "Reset your password | BYOB" },
+      { name: "description", content: "Set a new password for your BYOB account." },
+      { property: "og:title", content: "Reset your password | BYOB" },
+      { property: "og:description", content: "Set a new password for your BYOB account." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
   component: ResetPasswordPage,
 });
 
