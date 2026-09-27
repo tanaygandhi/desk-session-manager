@@ -21,7 +21,7 @@ decision and the Mercury/Venus/Earth naming convention.
   changed for anyone on apply; smoke test passed right after.
 - **App:** code prompt after sign-in (`MfaVerifyScreen`), set-up flow with QR code and manual key
   (`MfaEnrollScreen`), Settings → Security card. Owners are asked to set it up at sign-in — "Not now" allowed
-  until 2026-10-12, required after. The reset-password page asks for the code first. `src/features/auth/mfa.ts`
+  through 15 Oct 2026, required from 16 Oct. The reset-password page asks for the code first. `src/features/auth/mfa.ts`
   (+ tests), `mfa-screens.tsx`.
 - The profile is re-read when the session's 2FA level changes, so a not-yet-verified session can't be mistaken
   for a brand-new user (which would have offered onboarding to an existing owner).

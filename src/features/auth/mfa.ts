@@ -16,7 +16,8 @@ import { supabase } from "@/lib/supabase";
  * before the dashboard opens. Gives live venues (WAGMI) time to enrol from the
  * owner's phone instead of being locked out at the counter.
  */
-export const OWNER_MFA_REQUIRED_FROM = new Date("2026-10-12T00:00:00+05:30");
+// "Not now" works through 15 Oct 2026 (India time); required from 16 Oct.
+export const OWNER_MFA_REQUIRED_FROM = new Date("2026-10-16T00:00:00+05:30");
 
 /** How long "Not now" hides the set-up prompt. */
 export const SNOOZE_MS = 24 * 60 * 60 * 1000;

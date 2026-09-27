@@ -261,10 +261,13 @@ export function MfaEnrollScreen({
   onSkip: () => void;
   onSignOut: () => void;
 }) {
-  const deadline = requiredFrom.toLocaleDateString("en-IN", {
+  // Last day "Not now" still works: the day before it becomes required.
+  const lastOptionalDay = new Date(requiredFrom.getTime() - 24 * 60 * 60 * 1000);
+  const deadline = lastOptionalDay.toLocaleDateString("en-IN", {
     day: "numeric",
     month: "short",
     year: "numeric",
+    timeZone: "Asia/Kolkata",
   });
   return (
     <Shell>
@@ -275,7 +278,7 @@ export function MfaEnrollScreen({
       <p className="mt-1 text-sm text-muted-foreground">
         {required
           ? "Owner accounts need two-factor authentication. It takes a minute and keeps your prices, revenue and customers safe even if your password leaks."
-          : `Owner accounts will need two-factor authentication from ${deadline}. Set it up now — it takes a minute.`}
+          : `Owner accounts will need two-factor authentication after ${deadline}. Set it up now — it takes a minute.`}
       </p>
       <div className="mt-6">
         <EnrollFlow
