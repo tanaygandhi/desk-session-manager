@@ -7359,7 +7359,9 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
 
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const id = setInterval(() => setSlide((s) => (s + 1) % LOGIN_FEATURES.length), 7000);
+    const id = setInterval(() =>
+      setSlide((s) => ((s >= 0 && s < LOGIN_FEATURES.length ? s : 0) + 1) % LOGIN_FEATURES.length),
+    7000);
     return () => clearInterval(id);
   }, []);
 
@@ -7536,6 +7538,10 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
     }
   };
 
+  // React can preserve a carousel index from an older feature list during a live update.
+  const activeSlide = slide >= 0 && slide < LOGIN_FEATURES.length ? slide : 0;
+  const activeFeature = LOGIN_FEATURES[activeSlide];
+
   const showcase = (
     <div className="login-showcase flex w-full flex-col bg-showcase text-showcase-foreground lg:h-[min(850px,calc(100vh-64px))]">
       <div className="flex items-center justify-between gap-4">
@@ -7569,9 +7575,9 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
                 alt={`${feature.title} — illustrative BYOB interface with sample data`}
                 className={cn(
                   "absolute inset-0 h-full w-full object-cover object-top transition-opacity duration-500 motion-reduce:transition-none",
-                  slide === index ? "opacity-100" : "opacity-0",
+                  activeSlide === index ? "opacity-100" : "opacity-0",
                 )}
-                aria-hidden={slide !== index}
+                aria-hidden={activeSlide !== index}
               />
             ))}
           </div>
@@ -7583,10 +7589,10 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
         <div className="max-w-md min-w-0">
           <div className="mb-2 h-0.5 w-7 bg-showcase-lime" aria-hidden="true" />
           <h2 className="font-login-display text-xl font-semibold leading-tight sm:text-2xl lg:text-3xl">
-            {LOGIN_FEATURES[slide].title}
+            {activeFeature.title}
           </h2>
           <p className="mt-1.5 hidden text-sm leading-relaxed text-showcase-soft sm:block">
-            {LOGIN_FEATURES[slide].subtitle}
+            {activeFeature.subtitle}
           </p>
         </div>
         <div className="flex shrink-0 gap-1.5 pb-1" aria-label="Product previews">
@@ -7598,13 +7604,13 @@ function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => void }) {
               size="icon"
               onClick={() => setSlide(index)}
               aria-label={`Show ${feature.title}`}
-              aria-pressed={slide === index}
+              aria-pressed={activeSlide === index}
               className={cn(
                 "h-7 w-7 rounded-sm p-0 hover:bg-showcase-line hover:text-showcase-foreground",
-                slide === index ? "text-showcase-lime" : "text-showcase-soft",
+                activeSlide === index ? "text-showcase-lime" : "text-showcase-soft",
               )}
             >
-              <span className={cn("h-1 w-4 rounded-full bg-current", slide !== index && "opacity-50")} />
+              <span className={cn("h-1 w-4 rounded-full bg-current", activeSlide !== index && "opacity-50")} />
             </Button>
           ))}
         </div>
