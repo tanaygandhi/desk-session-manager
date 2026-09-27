@@ -1,0 +1,2 @@
+- [ ] Refine the BYOB sign-in showcase into a sophisticated, dynamic design using actual product UI screenshots.
+- [ ] Keep existing sign-in and sign-up behavior intact; verify desktop and mobile presentation.
