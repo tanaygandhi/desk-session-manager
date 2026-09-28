@@ -11,6 +11,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { useNow } from "@/lib/use-now";
 
 export interface TransferStation {
   id: string;
@@ -33,16 +34,15 @@ export function TransferStationModal({
   open,
   onOpenChange,
   stations,
-  now,
   onTransfer,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   stations: TransferStation[];
-  now: number;
   /** Resolves once the server has answered; the parent closes the dialog on success. */
   onTransfer: (fromId: string, toId: string, reason: string) => Promise<void>;
 }) {
+  const now = useNow();
   const [fromId, setFromId] = useState<string | null>(null);
   const [toId, setToId] = useState<string | null>(null);
   const [reason, setReason] = useState("");

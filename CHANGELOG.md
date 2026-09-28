@@ -14,6 +14,27 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-28 — index.tsx split up, lazy loading, one shared clock (audit structure)
+
+- **Split:** `src/routes/index.tsx` went from 9,885 lines to ~220. Every component and helper moved, unchanged,
+  into `src/features/*` — `dashboard/` (dashboard, nav, nav-config, motion, placeholder), `stations/`
+  (model, station-card, station-stat-bar), `sessions/` (session-details, start-session-form, players-modal,
+  session-history-view), `fnb/` (quick-sale-panel, add-items-modal, tab-actions), `invoices/` (model,
+  invoice-receipt, invoices-view), `analytics/` (analytics-view, ranges), `staff/staff-view`,
+  `settings/settings-page`, `membership/` (model, rewards-view), `customers/customer-lookup-view`,
+  `onboarding/onboarding-wizard`, `auth/login-screen`, `services/addons-dialog`, `lib/local-storage`.
+  Verified line-for-line against the old file (only imports/`export` differ).
+- **Lazy loading** (`src/lib/lazy-screen.tsx`): the sign-in page no longer downloads the dashboard
+  (~0.55 MB → ~0.28 MB gzipped); the dashboard prefetches 3 s after the sign-in page shows. Analytics
+  (charts), Staff, Settings, Rewards, Customers, History, Invoices, Bookings and F&B load when opened. If a
+  screen's file can't load (offline, or a new deploy), that screen shows a "Refresh" card — never a blank page
+  and never an automatic reload.
+- **One clock** (`src/lib/use-now.ts`, + test): the dashboard no longer re-renders everything every second;
+  only station cards, session details and the transfer dialog tick.
+- **Venue settings load failure is visible** (audit M10): if prices or tax/venue settings fail to load, a
+  warning with Retry shows above the stations instead of silently using 18% GST / no rate cards.
+- Removed the fake local invoice counter (`INV-0042`…) and the "Demo Cafe" fallback name (audit L16).
+
 ## 2026-09-27 — Two-factor authentication (authenticator app)
 
 - **Database-enforced** (migration `20260927_mfa_enforcement.sql`, live): once a user has 2FA, a session that
