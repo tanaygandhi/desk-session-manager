@@ -14,6 +14,25 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-29 — India only, analytics on India time, starter prices, profile lock-down
+
+- **India only for now:** onboarding shows "India · ₹ INR · India time (IST)" instead of country / currency /
+  language pickers (the app runs on India time and +91 phones; the language picker had no translations).
+- **Analytics on India time** (migration `20260929_analytics_india_days.sql`, live): the rollups cut days at
+  UTC midnight and labelled hours in UTC, so every venue's heatmap / peak hours were 5.5 h early (WAGMI's
+  real 3-7 PM peak showed around noon) and 00:00-05:30 sessions counted on the previous day. Rollups,
+  `get_heatmap` and both cron jobs now use the venue's (India) day; all history recomputed. Backups of the
+  four metrics tables are in `backup.*_20260929` (not exposed). Checked: every venue's analytics revenue equals
+  its completed sessions (WAGMI ₹62,004.56 both); smoke test #143 passed.
+- **Starter prices for new venues** (migration `20260929_seed_starter_prices.sql`, live): replaced placeholder
+  49/99 prices (30 min cost more than 60) with Indian-market starters -- gaming: Regular ₹150/hr, ₹80/30 min,
+  Happy Hour ₹100/hr (a real weekday 10AM-1PM card), rig slots ₹150/250/350/450; plus salon, co-working, spa
+  and repair services. Existing venues untouched.
+- **Profiles lock-down** (migration `20260929_profiles_column_grants.sql`, live): users can edit only their
+  own name and photo -- see SECURITY.md.
+- **Split payment** says "Still to collect ₹X" / "Over by ₹X" and warns when the split lines don't equal the
+  bill (it showed "Total ₹52.48" under lines adding to ₹120).
+
 ## 2026-09-29 — QA fixes: currency, receipt layout, names, friendlier errors
 
 From a full sign-up → onboarding → bill run-through on a new test venue (Germany/EUR).

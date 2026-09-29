@@ -81,3 +81,17 @@ new password can be set.
 
 **Recovery:** Supabase has no backup codes. Owners should add the authenticator on a second device; a lost
 device needs a support reset (delete the user's row in `auth.mfa_factors` — only after verifying identity).
+
+## Profiles: users edit only their name and photo (2026-09-29)
+
+`profiles` drives every permission check (`get_my_tenant_id()`, `get_my_role()`), so the columns that grant
+access must not be user-editable. Before this, `profiles_update` let a signed-in user change any column of
+their own row. Attaching yourself to another venue was already blocked (the SELECT policy rejects the new row,
+verified with a rolled-back test), but changing your own `role` within your venue was not. Every account was an
+owner at the time (staff sign in with PINs), so nothing was exposed.
+
+Migration `20260929_profiles_column_grants.sql`: `authenticated` may UPDATE only `display_name` and
+`avatar_url`; INSERT/UPDATE revoked otherwise (and from `anon`). Profiles are created by `handle_new_user`
+and venues/roles set by `create_tenant_with_owner`, both SECURITY DEFINER -- unaffected (sign-up and
+onboarding verified with rolled-back tests). Any future "change a staff member's role" feature must be a
+SECURITY DEFINER function that checks the caller is the venue's owner.

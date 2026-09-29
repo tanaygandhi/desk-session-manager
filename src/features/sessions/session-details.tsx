@@ -848,8 +848,11 @@ export function SessionDetails({
                         : "text-muted-foreground",
                     )}
                   >
-                    Remaining: {cur}
-                    {splitRemaining}
+                    {splitRemaining > 0
+                      ? `Still to collect: ${cur}${splitRemaining.toFixed(2)}`
+                      : splitRemaining < 0
+                        ? `Over by ${cur}${Math.abs(splitRemaining).toFixed(2)} — lower a line`
+                        : "Split adds up to the bill"}
                   </span>
                 </div>
               </div>
@@ -1042,12 +1045,19 @@ export function SessionDetails({
                       </div>
                     ))}
                     <div className="flex justify-between border-t border-border pt-1 font-semibold">
-                      <span>Total</span>
+                      <span>Bill total</span>
                       <span className="tabular-nums">
                         {cur}
                         {finalAmount}
                       </span>
                     </div>
+                    {/* The lines used to add up to more (or less) than "Total" with no word about it. */}
+                    {splitRemaining !== 0 && (
+                      <p className="text-xs font-medium text-amber-700 dark:text-amber-300">
+                        Split lines add up to {cur}
+                        {splitTotal.toFixed(2)} — they must equal the bill.
+                      </p>
+                    )}
                   </div>
                 ) : (
                   <div className="mt-1 text-3xl font-bold tabular-nums">

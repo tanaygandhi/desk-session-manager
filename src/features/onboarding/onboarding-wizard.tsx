@@ -25,7 +25,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { APP_TIME_ZONE } from "@/lib/time";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/features/auth/auth-provider";
 import { provisionTenant } from "@/features/onboarding/provision";
@@ -157,83 +156,16 @@ const BIZ_TYPES: BizType[] = [
   },
 ];
 
+// India only for now (2026-09-29): the app runs on India time and +91 phones.
 const WIZ_COUNTRIES = [
   {
     code: "IN",
     label: "India",
     currency: "INR",
-    language: "English",
     taxRate: "18",
     taxLabel: "GST",
   },
-  {
-    code: "US",
-    label: "United States",
-    currency: "USD",
-    language: "English",
-    taxRate: "0",
-    taxLabel: "Sales Tax",
-  },
-  {
-    code: "UK",
-    label: "United Kingdom",
-    currency: "GBP",
-    language: "English",
-    taxRate: "20",
-    taxLabel: "VAT",
-  },
-  { code: "AE", label: "UAE", currency: "AED", language: "Arabic", taxRate: "5", taxLabel: "VAT" },
-  {
-    code: "SG",
-    label: "Singapore",
-    currency: "SGD",
-    language: "English",
-    taxRate: "9",
-    taxLabel: "GST",
-  },
-  {
-    code: "AU",
-    label: "Australia",
-    currency: "AUD",
-    language: "English",
-    taxRate: "10",
-    taxLabel: "GST",
-  },
-  {
-    code: "CA",
-    label: "Canada",
-    currency: "CAD",
-    language: "English",
-    taxRate: "5",
-    taxLabel: "GST",
-  },
-  {
-    code: "DE",
-    label: "Germany",
-    currency: "EUR",
-    language: "German",
-    taxRate: "19",
-    taxLabel: "VAT",
-  },
-  {
-    code: "JP",
-    label: "Japan",
-    currency: "JPY",
-    language: "Japanese",
-    taxRate: "10",
-    taxLabel: "Consumption Tax",
-  },
-  {
-    code: "BR",
-    label: "Brazil",
-    currency: "BRL",
-    language: "Portuguese",
-    taxRate: "17",
-    taxLabel: "ICMS",
-  },
 ] as const;
-
-const WIZ_CURRENCIES = ["INR", "USD", "GBP", "AED", "SGD", "AUD", "CAD", "EUR", "JPY", "BRL"];
 
 /** tenants.currency holds the symbol the app prints (default "₹"). */
 const CURRENCY_SYMBOLS: Record<string, string> = {
@@ -248,8 +180,6 @@ const CURRENCY_SYMBOLS: Record<string, string> = {
   JPY: "¥",
   BRL: "R$",
 };
-
-const WIZ_LANGUAGES = ["English", "Hindi", "Arabic", "German", "Japanese", "Portuguese"];
 
 const WIZ_STEPS = [
   { n: 1, label: "You" },
@@ -302,7 +232,6 @@ export function OnboardingWizard({ onDone }: { onDone: () => void }) {
   // Step 3 — customization (defaults: India)
   const [country, setCountry] = useState("IN");
   const [currency, setCurrency] = useState("INR");
-  const [language, setLanguage] = useState("English");
   const [taxRate, setTaxRate] = useState("18");
   const [taxLabel, setTaxLabel] = useState("GST");
   const [slug, setSlug] = useState("");
@@ -315,7 +244,6 @@ export function OnboardingWizard({ onDone }: { onDone: () => void }) {
   const countryInfo = WIZ_COUNTRIES.find((c) => c.code === country) ?? WIZ_COUNTRIES[0];
   const pct = (step / WIZ_STEPS.length) * 100;
   const firstName = ownerName.trim().split(/\s+/)[0] || "there";
-  const timezone = APP_TIME_ZONE;
 
   // Prefill identity from the signed-in Google account when available.
   useEffect(() => {
@@ -343,7 +271,6 @@ export function OnboardingWizard({ onDone }: { onDone: () => void }) {
     const info = WIZ_COUNTRIES.find((c) => c.code === code) ?? WIZ_COUNTRIES[0];
     setCountry(info.code);
     setCurrency(info.currency);
-    setLanguage(info.language);
     setTaxRate(info.taxRate);
     setTaxLabel(info.taxLabel);
   };
@@ -476,7 +403,7 @@ export function OnboardingWizard({ onDone }: { onDone: () => void }) {
 
   const finish = () => {
     toast.success(`Welcome to BYOB, ${bizName}!`, {
-      description: `${countryInfo.label} · ${currency} · ${timezone}`,
+      description: `${countryInfo.label} · ₹ ${currency} · India time`,
     });
     onDone();
   };
@@ -727,52 +654,12 @@ export function OnboardingWizard({ onDone }: { onDone: () => void }) {
               </div>
 
               <div className="mt-8 space-y-4">
-                <div className="space-y-1.5">
-                  <Label>Country / region</Label>
-                  <Select value={country} onValueChange={applyCountry}>
-                    <SelectTrigger className="h-11">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {WIZ_COUNTRIES.map((c) => (
-                        <SelectItem key={c.code} value={c.code}>
-                          {c.label} ({c.currency})
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label>Currency</Label>
-                    <Select value={currency} onValueChange={setCurrency}>
-                      <SelectTrigger className="h-11">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {WIZ_CURRENCIES.map((c) => (
-                          <SelectItem key={c} value={c}>
-                            {c}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label>Language</Label>
-                    <Select value={language} onValueChange={setLanguage}>
-                      <SelectTrigger className="h-11">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {WIZ_LANGUAGES.map((l) => (
-                          <SelectItem key={l} value={l}>
-                            {l}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                {/* India only for now: the app runs on India time, bills in ₹ and
+                    validates +91 numbers. Other countries come back when that's supported. */}
+                <div className="rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-sm">
+                  <div className="font-medium">India · ₹ INR · India time (IST)</div>
+                  <div className="mt-0.5 text-xs text-muted-foreground">
+                    BYOB currently supports businesses in India.
                   </div>
                 </div>
 
