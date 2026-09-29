@@ -31,6 +31,7 @@ import {
   typeAccent,
 } from "@/features/stations/model";
 import { useNow } from "@/lib/use-now";
+import { useCurrency } from "@/lib/currency";
 
 export function StationCardSkeleton() {
   return (
@@ -76,6 +77,7 @@ export function StationCard({
   onAddItem?: () => void;
   onAddPlayers?: () => void;
 }) {
+  const cur = useCurrency();
   const now = useNow();
   const accent = typeAccent(station.type);
   const Icon = accent.icon;
@@ -196,7 +198,8 @@ export function StationCard({
                 Running total{taxLabel ? ` · before ${taxLabel}` : ""}
               </span>
               <span className="block font-mono text-sm font-semibold tabular-nums text-foreground">
-                ₹{liveTotal}
+                {cur}
+                {liveTotal}
               </span>
             </span>
           </div>

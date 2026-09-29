@@ -34,6 +34,7 @@ import * as settingsApi from "@/features/settings/api";
 import { type Service } from "@/features/services/types";
 import { Dashboard } from "@/features/dashboard/dashboard";
 import { type Station } from "@/features/stations/model";
+import { ownerStepError, type OwnerField } from "./validate";
 
 // ============ Onboarding Wizard ============
 
@@ -282,7 +283,12 @@ export function OnboardingWizard({ onDone }: { onDone: () => void }) {
   const [avatarUrl, setAvatarUrl] = useState("");
   const [authProvider, setAuthProvider] = useState<string>("email");
   const [phone, setPhone] = useState("");
-  const [ownerError, setOwnerError] = useState("");
+  // Step 1 problem, shown under the field it belongs to.
+  const [ownerError, setOwnerErrorState] = useState<{ field: OwnerField; message: string } | null>(
+    null,
+  );
+  const clearOwnerError = (field: OwnerField) =>
+    setOwnerErrorState((e) => (e?.field === field ? null : e));
   // Google sign-ups never saw the sign-up form's Terms checkbox, yet creating
   // the business records terms_accepted_at -- so they accept here, first.
   const [termsAccepted, setTermsAccepted] = useState(false);
@@ -344,19 +350,9 @@ export function OnboardingWizard({ onDone }: { onDone: () => void }) {
 
   const goNext = () => {
     if (step === 1) {
-      if (!ownerName.trim()) {
-        setOwnerError("Your name is required");
-        return;
-      }
-      if (!/^\d{10}$/.test(phone)) {
-        setOwnerError("Enter a valid 10-digit phone number");
-        return;
-      }
-      if (needsTerms && !termsAccepted) {
-        setOwnerError("Please accept the Terms & Conditions to continue");
-        return;
-      }
-      setOwnerError("");
+      const problem = ownerStepError({ name: ownerName, phone, needsTerms, termsAccepted });
+      setOwnerErrorState(problem);
+      if (problem) return;
       setStep(2);
       return;
     }
@@ -392,6 +388,7 @@ export function OnboardingWizard({ onDone }: { onDone: () => void }) {
           city: null,
           billingMode: biz?.billingMode === "service" ? "service" : "time",
         });
+        await saveOwnerName(authUser.id);
         await refreshProfile();
         await saveWizardSettings();
       }
@@ -422,6 +419,26 @@ export function OnboardingWizard({ onDone }: { onDone: () => void }) {
     } finally {
       setCreating(false);
     }
+  };
+
+  /**
+   * Step 1's "Your name" (QA 2026-09-29): it was collected and never saved, so
+   * the avatar and Staff page kept the sign-up / Google name. Saved on the
+   * profile (Staff page) and the login account (avatar, account menu). The
+   * business already exists by now, so a failure here only logs.
+   */
+  const saveOwnerName = async (userId: string) => {
+    const name = ownerName.trim();
+    if (!name) return;
+    const [profileRes, accountRes] = await Promise.all([
+      supabase.from("profiles").update({ display_name: name }).eq("id", userId),
+      supabase.auth.updateUser({ data: { full_name: name } }),
+    ]);
+    if (profileRes.error || accountRes.error)
+      console.warn(
+        "[Onboarding] Saving the owner's name failed:",
+        profileRes.error?.message ?? accountRes.error?.message,
+      );
   };
 
   /**
@@ -551,11 +568,18 @@ export function OnboardingWizard({ onDone }: { onDone: () => void }) {
                   <Input
                     id="owner-name"
                     value={ownerName}
-                    onChange={(e) => setOwnerName(e.target.value)}
+                    onChange={(e) => {
+                      setOwnerName(e.target.value);
+                      clearOwnerError("name");
+                    }}
                     maxLength={80}
                     className="h-11"
                     placeholder="Full name"
+                    aria-invalid={ownerError?.field === "name"}
                   />
+                  {ownerError?.field === "name" && (
+                    <p className="text-xs text-destructive">{ownerError.message}</p>
+                  )}
                 </div>
 
                 <div className="space-y-1.5">
@@ -569,11 +593,18 @@ export function OnboardingWizard({ onDone }: { onDone: () => void }) {
                       value={phone}
                       inputMode="numeric"
                       maxLength={10}
-                      onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
+                      onChange={(e) => {
+                        setPhone(e.target.value.replace(/\D/g, "").slice(0, 10));
+                        clearOwnerError("phone");
+                      }}
                       className="h-11"
                       placeholder="9876543210"
+                      aria-invalid={ownerError?.field === "phone"}
                     />
                   </div>
+                  {ownerError?.field === "phone" && (
+                    <p className="text-xs text-destructive">{ownerError.message}</p>
+                  )}
                 </div>
 
                 {needsTerms && (
@@ -583,7 +614,7 @@ export function OnboardingWizard({ onDone }: { onDone: () => void }) {
                       checked={termsAccepted}
                       onCheckedChange={(v) => {
                         setTermsAccepted(v === true);
-                        if (ownerError) setOwnerError("");
+                        clearOwnerError("terms");
                       }}
                       className="mt-0.5"
                     />
@@ -604,7 +635,9 @@ export function OnboardingWizard({ onDone }: { onDone: () => void }) {
                   </div>
                 )}
 
-                {ownerError && <p className="text-xs text-destructive">{ownerError}</p>}
+                {ownerError?.field === "terms" && (
+                  <p className="text-xs text-destructive">{ownerError.message}</p>
+                )}
               </div>
             </div>
           )}
@@ -810,8 +843,8 @@ export function OnboardingWizard({ onDone }: { onDone: () => void }) {
                 {biz?.tagline ?? "Your workspace is ready."}
               </p>
 
-              <div className="mx-auto mt-8 max-w-md rounded-xl border border-border bg-card p-5 text-left shadow-sm">
-                <div className="grid grid-cols-2 gap-4 text-sm">
+              <div className="mx-auto mt-8 max-w-md rounded-xl border border-border bg-card p-5 text-left shadow-sm [overflow-wrap:anywhere]">
+                <div className="grid grid-cols-2 gap-4 text-sm [&>div]:min-w-0">
                   <div>
                     <div className="text-xs uppercase tracking-wide text-muted-foreground">
                       Owner
@@ -862,8 +895,9 @@ export function OnboardingWizard({ onDone }: { onDone: () => void }) {
               </div>
 
               <p className="mx-auto mt-4 max-w-md text-xs leading-relaxed text-muted-foreground">
-                Stations, rate cards, and modules have been pre-configured for your business type.
-                You can customize everything in Settings.
+                We've added starter rate cards and station types for your business type — check the
+                prices in Settings → Rate Cards before your first session. Food &amp; drinks and
+                other modules can be switched on in Settings → Modules.
               </p>
 
               <Button onClick={finish} className="mt-8 h-11 w-full max-w-xs text-base">

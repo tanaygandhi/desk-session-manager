@@ -14,10 +14,11 @@ import {
   type PinStatus,
 } from "@/features/staff/api";
 import { RANGE_LABEL, RANGE_OPTIONS, type RangeKey } from "@/features/analytics/ranges";
+import { currencySymbol } from "@/lib/currency";
 
 // ---------------------------------------------------------------- Staff view
 
-const staffMoney = (v: number) => `₹${Math.round(v).toLocaleString("en-IN")}`;
+const staffMoney = (v: number) => `${currencySymbol()}${Math.round(v).toLocaleString("en-IN")}`;
 
 function staffDuration(min: number | null) {
   if (min == null) return "—";

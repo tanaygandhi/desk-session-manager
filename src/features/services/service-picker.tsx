@@ -10,6 +10,7 @@ import {
   type ServiceCategory,
   type SessionService,
 } from "./types";
+import { useCurrency } from "@/lib/currency";
 
 /** Category tabs + searchable list of active services with an Add button. */
 export function ServicePicker({
@@ -23,6 +24,7 @@ export function ServicePicker({
   deviceType?: string;
   onAdd: (service: Service) => void;
 }) {
+  const cur = useCurrency();
   const [category, setCategory] = useState<string>("all");
   const [query, setQuery] = useState("");
 
@@ -86,7 +88,8 @@ export function ServicePicker({
               <div className="min-w-0">
                 <div className="truncate text-sm font-medium">{s.name}</div>
                 <div className="text-xs text-muted-foreground">
-                  ₹{s.price}
+                  {cur}
+                  {s.price}
                   {s.estimatedMinutes ? ` · ${s.estimatedMinutes} min` : ""}
                 </div>
               </div>
@@ -112,6 +115,7 @@ export function SelectedServices({
   onRemove: (serviceId: string) => void;
   emptyLabel?: string;
 }) {
+  const cur = useCurrency();
   if (items.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-border py-5 text-center text-sm text-muted-foreground">
@@ -129,10 +133,16 @@ export function SelectedServices({
           <span className="min-w-0 truncate">
             {l.quantity > 1 && <span className="mr-1 font-medium">{l.quantity}x</span>}
             {l.serviceName}
-            <span className="ml-1 text-xs text-muted-foreground">₹{l.unitPrice} ea</span>
+            <span className="ml-1 text-xs text-muted-foreground">
+              {cur}
+              {l.unitPrice} ea
+            </span>
           </span>
           <span className="flex shrink-0 items-center gap-2">
-            <span className="tabular-nums">₹{l.lineTotal}</span>
+            <span className="tabular-nums">
+              {cur}
+              {l.lineTotal}
+            </span>
             <Button
               type="button"
               variant="ghost"
@@ -148,7 +158,10 @@ export function SelectedServices({
       ))}
       <div className="flex items-center justify-between bg-muted/40 px-3 py-2 text-sm font-semibold">
         <span>Total</span>
-        <span className="tabular-nums">₹{servicesTotal(items)}</span>
+        <span className="tabular-nums">
+          {cur}
+          {servicesTotal(items)}
+        </span>
       </div>
     </div>
   );

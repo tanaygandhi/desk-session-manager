@@ -1,7 +1,8 @@
 import { type RateCard, type CafeProfile } from "@/components/settings-tabs";
 import { formatDate, formatDateTime, istDateKey } from "@/lib/time";
-import { receiptLines } from "@/features/invoices/receipt-lines";
+import { paymentLabel, receiptLines } from "@/features/invoices/receipt-lines";
 import { type Station, calcCharge, effectiveStart } from "@/features/stations/model";
+import { currencySymbol } from "@/lib/currency";
 
 export type InvoiceStatus = "paid" | "issued" | "void";
 
@@ -50,7 +51,7 @@ export const EMPTY_INVOICE: InvoiceRecord = {
 };
 
 export function money(n: number): string {
-  return `₹${n.toFixed(2)}`;
+  return `${currencySymbol()}${n.toFixed(2)}`;
 }
 
 export function invoiceStatusClass(status: InvoiceStatus): string {
@@ -91,7 +92,10 @@ export function normalizeInvoice(raw: any, fallback: InvoiceRecord): InvoiceReco
     tax: Number(row.tax ?? row.tax_amount ?? fallback.tax),
     tax_label: String(row.tax_label ?? fallback.tax_label),
     total: Number(row.total ?? row.total_amount ?? fallback.total),
-    payment_method: String(row.payment_method ?? fallback.payment_method),
+    payment_method: paymentLabel(
+      String(row.payment_method ?? fallback.payment_method),
+      row.payment_reference ?? fallback.payment_reference,
+    ),
     payment_reference: row.payment_reference ?? fallback.payment_reference,
     status: (String(row.status ?? fallback.status).toLowerCase() as InvoiceStatus) ?? "paid",
   };

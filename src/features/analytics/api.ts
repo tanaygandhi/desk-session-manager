@@ -9,6 +9,7 @@
 import { supabase } from "@/lib/supabase";
 import { getCurrentUserContext } from "@/lib/tenant-context";
 import { istDayOfWeek, istHour, istMidnightUtc, istStartOfDay, istWallClockNow } from "@/lib/time";
+import { currencySymbol } from "@/lib/currency";
 
 export type AnalyticsRange = "1d" | "7d" | "30d" | "90d";
 
@@ -75,7 +76,7 @@ function pctChange(current: number, prior: number): number | null {
 }
 
 function fmtMoney(v: number) {
-  return `₹${Math.round(v).toLocaleString("en-IN")}`;
+  return `${currencySymbol()}${Math.round(v).toLocaleString("en-IN")}`;
 }
 
 function fmtDuration(minutes: number) {
@@ -105,16 +106,16 @@ function aggregate(rows: Row[]): Totals {
   let serviceRevenue = 0;
 
   for (const r of rows) {
-    const s = num(r['total_sessions']);
-    revenue += num(r['total_revenue']);
+    const s = num(r["total_sessions"]);
+    revenue += num(r["total_revenue"]);
     sessions += s;
-    durationWeighted += num(r['avg_session_duration']) * s;
-    if (r['avg_occupancy_rate'] != null) {
-      occupancySum += num(r['avg_occupancy_rate']);
+    durationWeighted += num(r["avg_session_duration"]) * s;
+    if (r["avg_occupancy_rate"] != null) {
+      occupancySum += num(r["avg_occupancy_rate"]);
       occupancyCount += 1;
     }
-    newCustomers += num(r['new_customers']);
-    serviceRevenue += num(r['service_revenue']);
+    newCustomers += num(r["new_customers"]);
+    serviceRevenue += num(r["service_revenue"]);
   }
 
   return {
@@ -197,8 +198,8 @@ export async function fetchAnalytics(range: AnalyticsRange): Promise<AnalyticsDa
     const daily = (dailyRaw ?? []) as Row[];
     const curStartISO = toISODate(startDate);
     const priorEndISO = toISODate(priorEnd);
-    const curDaily = daily.filter((r) => String(r['metric_date']) >= curStartISO);
-    const priorDaily = daily.filter((r) => String(r['metric_date']) <= priorEndISO);
+    const curDaily = daily.filter((r) => String(r["metric_date"]) >= curStartISO);
+    const priorDaily = daily.filter((r) => String(r["metric_date"]) <= priorEndISO);
 
     const cur = aggregate(curDaily);
     const prior = priorDaily.length > 0 ? aggregate(priorDaily) : null;
@@ -216,10 +217,8 @@ export async function fetchAnalytics(range: AnalyticsRange): Promise<AnalyticsDa
       const byHour = new Map<number, number>();
       for (const r of (hourlyRaw ?? []) as Row[]) {
         const h =
-          r['hour_of_day'] != null
-            ? Number(r['hour_of_day'])
-            : istHour(String(r['metric_hour']));
-        byHour.set(h, (byHour.get(h) ?? 0) + num(r['revenue']));
+          r["hour_of_day"] != null ? Number(r["hour_of_day"]) : istHour(String(r["metric_hour"]));
+        byHour.set(h, (byHour.get(h) ?? 0) + num(r["revenue"]));
       }
       trend = Array.from({ length: 24 }, (_, h) => ({
         label: hourLabel(h),
@@ -227,7 +226,7 @@ export async function fetchAnalytics(range: AnalyticsRange): Promise<AnalyticsDa
       }));
     } else {
       const byDate = new Map<string, number>();
-      for (const r of curDaily) byDate.set(String(r['metric_date']), num(r['total_revenue']));
+      for (const r of curDaily) byDate.set(String(r["metric_date"]), num(r["total_revenue"]));
       trend = Array.from({ length: days }, (_, i) => {
         const d = addDays(startDate, i);
         const iso = toISODate(d);
@@ -250,8 +249,8 @@ export async function fetchAnalytics(range: AnalyticsRange): Promise<AnalyticsDa
 
     const byType = new Map<string, number>();
     for (const r of (stationRaw ?? []) as Row[]) {
-      const type = String(r['station_type'] ?? "Other");
-      byType.set(type, (byType.get(type) ?? 0) + num(r['session_count']));
+      const type = String(r["station_type"] ?? "Other");
+      byType.set(type, (byType.get(type) ?? 0) + num(r["session_count"]));
     }
     const deviceMix = Array.from(byType.entries())
       .map(([device, sessions]) => ({ device, sessions }))
@@ -330,16 +329,14 @@ export async function fetchAnalyticsExtras(range: AnalyticsRange): Promise<Analy
       startDate.getMonth(),
       startDate.getDate(),
     );
-    const endExclusive = istMidnightUtc(
-      today.getFullYear(),
-      today.getMonth(),
-      today.getDate() + 1,
-    );
+    const endExclusive = istMidnightUtc(today.getFullYear(), today.getMonth(), today.getDate() + 1);
 
     // ---- hourly rows drive both the heatmap and peak hours
     const { data: hourlyRaw, error: hourlyErr } = await supabase
       .from("hourly_metrics")
-      .select("metric_hour, day_of_week, hour_of_day, session_count, occupied_minutes, available_minutes")
+      .select(
+        "metric_hour, day_of_week, hour_of_day, session_count, occupied_minutes, available_minutes",
+      )
       .eq("tenant_id", tenantId)
       .gte("metric_hour", startOfStart.toISOString())
       .lt("metric_hour", endExclusive.toISOString())
@@ -359,22 +356,22 @@ export async function fetchAnalyticsExtras(range: AnalyticsRange): Promise<Analy
     const peakCount = new Map<number, number>();
 
     for (const r of hourly) {
-      const when = r['metric_hour'] ? new Date(String(r['metric_hour'])) : null;
-      const hour = r['hour_of_day'] != null ? Number(r['hour_of_day']) : when ? istHour(when) : NaN;
+      const when = r["metric_hour"] ? new Date(String(r["metric_hour"])) : null;
+      const hour = r["hour_of_day"] != null ? Number(r["hour_of_day"]) : when ? istHour(when) : NaN;
       const hi = HEATMAP_HOURS.indexOf(hour);
       if (hi === -1) continue;
 
       const dow =
-        r['day_of_week'] != null ? Number(r['day_of_week']) : when ? istDayOfWeek(when) : null;
+        r["day_of_week"] != null ? Number(r["day_of_week"]) : when ? istDayOfWeek(when) : null;
       if (dow != null && Number.isFinite(dow)) {
         const di = dowToRowIndex(dow);
-        const available = num(r['available_minutes']);
-        const occupancy = available > 0 ? (num(r['occupied_minutes']) / available) * 100 : 0;
+        const available = num(r["available_minutes"]);
+        const occupancy = available > 0 ? (num(r["occupied_minutes"]) / available) * 100 : 0;
         heatSum[di][hi] += Math.max(0, Math.min(100, occupancy));
         heatCount[di][hi] += 1;
       }
 
-      peakSum.set(hour, (peakSum.get(hour) ?? 0) + num(r['session_count']));
+      peakSum.set(hour, (peakSum.get(hour) ?? 0) + num(r["session_count"]));
       peakCount.set(hour, (peakCount.get(hour) ?? 0) + 1);
     }
 
@@ -406,13 +403,13 @@ export async function fetchAnalyticsExtras(range: AnalyticsRange): Promise<Analy
     const byMethod = new Map<string, number>();
 
     for (const r of sessionRows) {
-      const cid = r['customer_id'] ? String(r['customer_id']) : null;
-      const charged = num(r['total_charged']);
+      const cid = r["customer_id"] ? String(r["customer_id"]) : null;
+      const charged = num(r["total_charged"]);
       if (cid) {
         const prev = byCustomer.get(cid) ?? { sessions: 0, spent: 0 };
         byCustomer.set(cid, { sessions: prev.sessions + 1, spent: prev.spent + charged });
       }
-      const method = String(r['payment_method'] ?? "other").toLowerCase();
+      const method = String(r["payment_method"] ?? "other").toLowerCase();
       byMethod.set(method, (byMethod.get(method) ?? 0) + charged);
     }
 
@@ -429,8 +426,8 @@ export async function fetchAnalyticsExtras(range: AnalyticsRange): Promise<Analy
       });
       if (custErr) throw custErr;
       for (const c of (custRaw ?? []) as Row[]) {
-        const name = String(c['name'] ?? "").trim();
-        if (name) names.set(String(c['id']), name);
+        const name = String(c["name"] ?? "").trim();
+        if (name) names.set(String(c["id"]), name);
       }
     }
 

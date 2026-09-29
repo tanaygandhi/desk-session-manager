@@ -127,6 +127,7 @@ import {
 import { StationCard, StationCardSkeleton } from "@/features/stations/station-card";
 import { StationStatBar } from "@/features/stations/station-stat-bar";
 import { lazyScreen } from "@/lib/lazy-screen";
+import { setCurrencySymbol, useCurrency } from "@/lib/currency";
 
 // Side screens load when first opened (audit structure #2); the station grid,
 // session details and checkout stay in this file's bundle.
@@ -161,6 +162,7 @@ export function Dashboard({
   onToggleDark: () => void;
   onLogout: () => void;
 }) {
+  const cur = useCurrency();
   const { user: authUser, profile: authProfile } = useAuth();
   const [stations, setStations] = useState<Station[]>([]);
   const [stationsError, setStationsError] = useState<string | null>(null);
@@ -393,6 +395,7 @@ export function Dashboard({
           // The bill reads tax/grace/currency from cafeProfile. It used to keep the
           // built-in default (tax ON, 18%) until Settings was opened, so a venue with
           // GST switched off still saw 18% on every bill after a page load.
+          setCurrencySymbol(t.currency);
           setCafeProfile((prev) => settingsApi.tenantToProfile(t, prev));
           setLoyalty({
             enabled: t.loyalty_enabled ?? DEFAULT_LOYALTY.enabled,
@@ -412,6 +415,12 @@ export function Dashboard({
   useEffect(() => {
     void loadVenueSettings();
   }, [loadVenueSettings]);
+
+  // Every amount on screen follows the venue's currency (Settings can change it).
+  useEffect(() => {
+    setCurrencySymbol(cafeProfile.currency);
+  }, [cafeProfile.currency]);
+  useEffect(() => () => setCurrencySymbol(null), []);
 
   // Today's revenue (toolbar badge) from real completed sessions; refreshes periodically.
   const [todayRevenue, setTodayRevenue] = useState<number | null>(null);
@@ -929,7 +938,7 @@ export function Dashboard({
     // is only used when the server gave none.
     const finalAmount = settledAmount(amount, serverTotal);
     if (mismatch.total) {
-      toast.warning(`Billed ₹${finalAmount}, but the screen showed ₹${amount}`, {
+      toast.warning(`Billed ${cur}${finalAmount}, but the screen showed ${cur}${amount}`, {
         description: "The invoice uses the billed amount. Please check with the customer.",
         duration: 15000,
       });
@@ -1013,7 +1022,7 @@ export function Dashboard({
 
     guests.clearGuests(stationId);
     clearStation(stationId);
-    toast.success(`Session ended. ₹${finalAmount} collected via ${method}`, {
+    toast.success(`Session ended. ${cur}${finalAmount} collected via ${method}`, {
       description:
         meta && meta.pointsEarned > 0
           ? `${stationName} is now available · +${meta.pointsEarned} loyalty points`

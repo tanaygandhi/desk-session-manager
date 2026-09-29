@@ -59,7 +59,7 @@ import {
   type DbShift,
   type ShiftSummaryPayload,
 } from "@/features/shifts/api";
-
+import { useCurrency } from "@/lib/currency";
 
 export interface ShiftState {
   startedAt: number;
@@ -78,12 +78,7 @@ export interface ShiftSummary extends ShiftState {
 }
 
 export type BookingStatus =
-  | "pending"
-  | "confirmed"
-  | "checked_in"
-  | "completed"
-  | "cancelled"
-  | "no_show";
+  "pending" | "confirmed" | "checked_in" | "completed" | "cancelled" | "no_show";
 
 export interface Booking {
   id: string;
@@ -115,11 +110,9 @@ function todayISO(): string {
 }
 
 const STATUS_CLASS: Record<BookingStatus, string> = {
-  pending:
-    "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400",
+  pending: "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400",
   confirmed: "border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-blue-400",
-  checked_in:
-    "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+  checked_in: "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
   completed: "border-border bg-muted/60 text-muted-foreground",
   cancelled: "border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400",
   no_show: "border-orange-500/30 bg-orange-500/10 text-orange-600 dark:text-orange-400",
@@ -194,8 +187,10 @@ export function ShiftSidebar({
   }, [open]);
 
   const staffName =
-    profile?.display_name || (user?.user_metadata as { full_name?: string })?.full_name ||
-    user?.email || "Staff";
+    profile?.display_name ||
+    (user?.user_metadata as { full_name?: string })?.full_name ||
+    user?.email ||
+    "Staff";
 
   const canAssignOthers = profile?.role === "owner" || profile?.role === "manager";
 
@@ -376,7 +371,6 @@ export function ShiftSidebar({
                     onAddBooking={onAddBooking}
                     active={open}
                   />
-
                 )}
               </div>
             </motion.aside>
@@ -411,8 +405,6 @@ export function ShiftSidebar({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-
-
     </>
   );
 }
@@ -438,6 +430,7 @@ function StatTile({
 }
 
 function PaymentBar({ cash, upi, card }: { cash: number; upi: number; card: number }) {
+  const cur = useCurrency();
   const total = cash + upi + card;
   const pct = (n: number) => (total > 0 ? (n / total) * 100 : 0);
   return (
@@ -463,7 +456,10 @@ function PaymentBar({ cash, upi, card }: { cash: number; upi: number; card: numb
           <div key={r.label} className="flex items-center gap-1.5">
             <span className={cn("h-2 w-2 rounded-full", r.dot)} />
             <span className="text-muted-foreground">{r.label}</span>
-            <span className="ml-auto font-semibold tabular-nums">₹{r.value}</span>
+            <span className="ml-auto font-semibold tabular-nums">
+              {cur}
+              {r.value}
+            </span>
           </div>
         ))}
       </div>
@@ -504,6 +500,7 @@ function ShiftTab({
   onAssignedStaffChange?: (id: string | null) => void;
   selfLabel?: string;
 }) {
+  const cur = useCurrency();
   if (loading) {
     return (
       <div className="space-y-3">
@@ -545,7 +542,7 @@ function ShiftTab({
             </p>
             <div className="mt-3 grid grid-cols-2 gap-2">
               <StatTile icon={Users} label="Sessions" value={String(summary.sessions)} />
-              <StatTile icon={IndianRupee} label="Revenue" value={`₹${summary.revenue}`} />
+              <StatTile icon={IndianRupee} label="Revenue" value={`${cur}${summary.revenue}`} />
               <StatTile
                 icon={Timer}
                 label="Avg duration"
@@ -622,7 +619,7 @@ function ShiftTab({
       <div className="grid grid-cols-2 gap-2">
         <StatTile icon={Clock} label="Duration" value={fmtMins(elapsed)} />
         <StatTile icon={Users} label="Sessions" value={String(shift.sessions)} />
-        <StatTile icon={IndianRupee} label="Revenue" value={`₹${shift.revenue}`} />
+        <StatTile icon={IndianRupee} label="Revenue" value={`${cur}${shift.revenue}`} />
         <StatTile icon={Timer} label="Avg duration" value={fmtMins(avg)} />
         <StatTile icon={Activity} label="Peak occupancy" value={String(shift.peakOccupancy)} />
       </div>
@@ -635,7 +632,6 @@ function ShiftTab({
     </div>
   );
 }
-
 
 function nextSlot(): string {
   // Next half-hour boundary on India's clock (an "HH:MM" wall-clock string).
@@ -793,9 +789,7 @@ function BookingsTab({
                       )}
                     </p>
                     {b.device_type_preference && (
-                      <p className="text-xs text-muted-foreground">
-                        {b.device_type_preference}
-                      </p>
+                      <p className="text-xs text-muted-foreground">{b.device_type_preference}</p>
                     )}
                   </div>
                   <span
@@ -941,12 +935,9 @@ export function AddBookingModal({
     setPhoneError("");
   };
 
-  const deviceName =
-    deviceTypes.find((d) => d.id === deviceTypeId)?.name ?? null;
+  const deviceName = deviceTypes.find((d) => d.id === deviceTypeId)?.name ?? null;
   const stationChoices =
-    deviceTypeId === "none"
-      ? stations
-      : stations.filter((s) => s.device_type_id === deviceTypeId);
+    deviceTypeId === "none" ? stations : stations.filter((s) => s.device_type_id === deviceTypeId);
 
   const submit = async () => {
     if (!customer.trim()) {

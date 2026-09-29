@@ -10,6 +10,7 @@ import { addSessionOrder } from "@/features/fnb/api";
 import { addToTab } from "@/features/fnb/tab";
 import { removeFromSessionTab } from "@/features/fnb/tab-actions";
 import { type FnbItem, type Station, menuStock, sessionFnbTotal } from "@/features/stations/model";
+import { useCurrency } from "@/lib/currency";
 
 export function AddItemsModal({
   station,
@@ -24,6 +25,7 @@ export function AddItemsModal({
   onDone: () => void;
   sessionId: string;
 }) {
+  const cur = useCurrency();
   const { menu, loading: menuLoading, error: menuError, reload } = useFnbMenu();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<"All" | MenuCategory>("All");
@@ -155,7 +157,8 @@ export function AddItemsModal({
                           : "text-muted-foreground",
                     )}
                   >
-                    ₹{m.unit} ·{" "}
+                    {cur}
+                    {m.unit} ·{" "}
                     {left <= 0 ? "Out of stock" : left <= 3 ? `Only ${left} left` : `${left} left`}
                   </div>
                 </div>
@@ -193,7 +196,9 @@ export function AddItemsModal({
           })}
           {visible.length === 0 && (
             <div className="rounded-lg border border-dashed border-border py-6 text-center text-sm text-muted-foreground">
-              No items match your search.
+              {menu.length === 0
+                ? "No food & drink items yet. Add them in Settings → Menu Items."
+                : "No items match your search."}
             </div>
           )}
         </div>
@@ -210,7 +215,8 @@ export function AddItemsModal({
                     {i.name} <span className="text-muted-foreground">x{i.qty}</span>
                   </span>
                   <span className="flex items-center gap-2 tabular-nums">
-                    ₹{i.price}
+                    {cur}
+                    {i.price}
                     <Button
                       type="button"
                       variant="ghost"
@@ -227,7 +233,10 @@ export function AddItemsModal({
               ))}
               <div className="flex items-center justify-between border-t border-border pt-2 font-medium">
                 <span>Tab total</span>
-                <span className="tabular-nums">₹{tabTotal}</span>
+                <span className="tabular-nums">
+                  {cur}
+                  {tabTotal}
+                </span>
               </div>
             </div>
           ) : (

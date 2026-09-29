@@ -59,6 +59,15 @@ export function AddStationForm({
   const addType = async () => {
     const label = newType.trim();
     if (!label) return;
+    // Already there (e.g. "Racing Rig" is a default): just pick it.
+    const existing = types.find((t) => t.name.trim().toLowerCase() === label.toLowerCase());
+    if (existing) {
+      setTypeId(existing.id);
+      setNewType("");
+      setShowNewType(false);
+      toast.info(`"${existing.name}" already exists, so it's selected`);
+      return;
+    }
     try {
       const created = await createDeviceType(label);
       onTypesChange([...types, created]);
@@ -122,7 +131,7 @@ export function AddStationForm({
             className="text-xs font-medium text-primary hover:underline"
             onClick={() => setShowNewType((v) => !v)}
           >
-            + Add type
+            {showNewType && types.length > 0 ? "Choose existing type" : "+ Add type"}
           </button>
         </div>
         {showNewType ? (
@@ -182,7 +191,8 @@ function StationRow({
 }: {
   station: SettingsStation;
   canDelete: boolean;
-  onRename: (name: string) => Promise<void>;
+  /** Resolves false when the rename was refused (the field goes back). */
+  onRename: (name: string) => Promise<boolean>;
   onDelete: () => Promise<void>;
 }) {
   const [value, setValue] = useState(station.name);
@@ -196,7 +206,7 @@ function StationRow({
       setValue(station.name);
       return;
     }
-    await onRename(next);
+    if (!(await onRename(next))) setValue(station.name);
   };
 
   return (
@@ -218,12 +228,7 @@ function StationRow({
       </Badge>
       {confirming ? (
         <div className="flex shrink-0 items-center gap-1">
-          <Button
-            size="sm"
-            variant="destructive"
-            className="h-8"
-            onClick={() => void onDelete()}
-          >
+          <Button size="sm" variant="destructive" className="h-8" onClick={() => void onDelete()}>
             Remove?
           </Button>
           <Button size="sm" variant="ghost" className="h-8" onClick={() => setConfirming(false)}>
@@ -277,14 +282,16 @@ export function StationSetupStep({ onContinue }: { onContinue: () => void }) {
     void load();
   }, [load]);
 
-  const rename = async (id: string, name: string) => {
+  const rename = async (id: string, name: string): Promise<boolean> => {
     try {
       await updateStationRow(id, { name });
       setStations((prev) => prev.map((s) => (s.id === id ? { ...s, name } : s)));
       toast.success("Station renamed");
+      return true;
     } catch (err) {
       toast.error("Couldn't rename station", { description: (err as Error)?.message });
       void load();
+      return false;
     }
   };
 
@@ -300,9 +307,7 @@ export function StationSetupStep({ onContinue }: { onContinue: () => void }) {
 
   return (
     <div>
-      <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-        Set up your stations
-      </h1>
+      <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Set up your stations</h1>
       <p className="mt-2 text-sm text-muted-foreground">
         Add the stations you want to track — you can always add, rename, or remove them later in
         Settings.
@@ -310,13 +315,15 @@ export function StationSetupStep({ onContinue }: { onContinue: () => void }) {
 
       <div className="mt-8 space-y-3">
         {loading ? (
-          Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-14 w-full rounded-lg" />)
+          Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-14 w-full rounded-lg" />
+          ))
         ) : failed ? (
           <div className="flex flex-col items-center gap-3 rounded-xl border border-border bg-card p-8 text-center">
             <AlertCircle className="h-7 w-7 text-muted-foreground" />
             <p className="max-w-sm text-sm text-muted-foreground">
-              We created your defaults but couldn't load them. You can customize stations anytime
-              in Settings.
+              We created your defaults but couldn't load them. You can customize stations anytime in
+              Settings.
             </p>
           </div>
         ) : (

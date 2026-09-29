@@ -14,6 +14,29 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-29 — QA fixes: currency, receipt layout, names, friendlier errors
+
+From a full sign-up → onboarding → bill run-through on a new test venue (Germany/EUR).
+
+- **Currency follows the venue** (`src/lib/currency.ts`, + tests): every amount on the dashboard, bill,
+  receipt, invoices, F&B, services, rewards, analytics, staff and shift screens used a hard-coded "₹", so a
+  EUR venue billed "₹58.31 incl. VAT". The dashboard now sets the venue's saved symbol; all existing venues
+  have "₹", so nothing changes for them. Public booking / online payments stay ₹ (Razorpay is INR).
+- **Receipt and onboarding summary** wrap long names: an 80-character business name pushed the amounts and
+  the Close button out of view.
+- **Owner's name from onboarding is saved** (profile + login account): the avatar and Staff page kept the
+  sign-up / Google name.
+- **Staff page credits the owner's sales to the owner**, not "Unknown member" (names now also come from
+  account profiles, not only PIN staff).
+- **Friendly errors for station / type writes** (`src/features/settings/errors.ts`, + tests): no more
+  "duplicate key value violates unique constraint". A refused rename puts the old name back; adding a type
+  that already exists selects it; after a refused "Add type" there's a "Choose existing type" link back.
+- **Onboarding step 1**: Indian mobile check (starts 6–9; `src/features/onboarding/validate.ts`, + tests);
+  each error shows under its own field and clears as you fix it.
+- **Bill screen**: discount boxes explain when the amount is capped or negative; a ₹0 bill (not "Free") asks
+  before closing; receipts say "Paid via: Split" instead of "other".
+- Onboarding no longer claims everything is "pre-configured"; an empty F&B menu points to Settings → Menu Items.
+
 ## 2026-09-28 — index.tsx split up, lazy loading, one shared clock (audit structure)
 
 - **Split:** `src/routes/index.tsx` went from 9,885 lines to ~220. Every component and helper moved, unchanged,

@@ -86,8 +86,8 @@ function rangeStart(range: StaffRange): Date {
 
 function pinStatusOf(row: Row | undefined): PinStatus {
   if (!row) return "unknown";
-  if (row['active'] === false) return "Inactive";
-  const locked = row['locked_until'] ? new Date(String(row['locked_until'])) : null;
+  if (row["active"] === false) return "Inactive";
+  const locked = row["locked_until"] ? new Date(String(row["locked_until"])) : null;
   if (locked && locked.getTime() > Date.now()) return "Locked";
   return "Active";
 }
@@ -126,7 +126,7 @@ export async function fetchStaffData(range: StaffRange): Promise<StaffData> {
       if (error) {
         pinsUnavailable = true;
       } else {
-        for (const r of (data ?? []) as Row[]) pinsById.set(String(r['id']), r);
+        for (const r of (data ?? []) as Row[]) pinsById.set(String(r["id"]), r);
       }
     }
 
@@ -137,34 +137,36 @@ export async function fetchStaffData(range: StaffRange): Promise<StaffData> {
       .order("created_at", { ascending: true });
     if (profileErr) throw profileErr;
     const profiles = (profileRaw ?? []) as Row[];
-    const profilesById = new Map<string, Row>(profiles.map((p) => [String(p['id']), p]));
+    const profilesById = new Map<string, Row>(profiles.map((p) => [String(p["id"]), p]));
 
     const roster: RosterMember[] = pinsUnavailable
       ? // Degrade to whatever profiles exist if staff_pins is unreadable --
         // shouldn't happen for an owner/manager given current RLS, but better
         // than showing an empty roster.
         profiles.map((p) => ({
-          id: String(p['id']),
-          name: String(p['display_name'] ?? "Unnamed"),
-          role: String(p['role'] ?? "staff"),
-          avatarUrl: (p['avatar_url'] as string | null) ?? null,
-          createdAt: (p['created_at'] as string | null) ?? null,
+          id: String(p["id"]),
+          name: String(p["display_name"] ?? "Unnamed"),
+          role: String(p["role"] ?? "staff"),
+          avatarUrl: (p["avatar_url"] as string | null) ?? null,
+          createdAt: (p["created_at"] as string | null) ?? null,
           phone: null,
           pinStatus: "unknown" as PinStatus,
           active: null,
         }))
       : Array.from(pinsById.values()).map((pin) => {
-          const profile = profilesById.get(String(pin['id']));
+          const profile = profilesById.get(String(pin["id"]));
           return {
-            id: String(pin['id']),
-            name: String(pin['name'] ?? profile?.['display_name'] ?? "Unnamed"),
-            role: String(pin['role'] ?? profile?.['role'] ?? "staff"),
-            avatarUrl: (profile?.['avatar_url'] as string | null) ?? null,
+            id: String(pin["id"]),
+            name: String(pin["name"] ?? profile?.["display_name"] ?? "Unnamed"),
+            role: String(pin["role"] ?? profile?.["role"] ?? "staff"),
+            avatarUrl: (profile?.["avatar_url"] as string | null) ?? null,
             createdAt:
-              (pin['created_at'] as string | null) ?? (profile?.['created_at'] as string | null) ?? null,
-            phone: (pin['phone'] as string | null) ?? null,
+              (pin["created_at"] as string | null) ??
+              (profile?.["created_at"] as string | null) ??
+              null,
+            phone: (pin["phone"] as string | null) ?? null,
             pinStatus: pinStatusOf(pin),
-            active: pin['active'] !== false,
+            active: pin["active"] !== false,
           };
         });
 
@@ -196,17 +198,26 @@ export async function fetchStaffData(range: StaffRange): Promise<StaffData> {
       return b;
     };
     for (const r of (sessionRaw ?? []) as Row[]) {
-      if (!r['staff_id']) continue;
-      const b = bucket(String(r['staff_id']));
+      if (!r["staff_id"]) continue;
+      const b = bucket(String(r["staff_id"]));
       b.sessions += 1;
-      b.revenue += num(r['total_charged']);
+      b.revenue += num(r["total_charged"]);
     }
     for (const r of (orderRaw ?? []) as Row[]) {
-      if (!r['staff_id']) continue;
-      bucket(String(r['staff_id'])).fnb += num(r['line_total']);
+      if (!r["staff_id"]) continue;
+      bucket(String(r["staff_id"])).fnb += num(r["line_total"]);
     }
 
-    const nameOf = new Map(roster.map((m) => [m.id, m]));
+    // Sales are credited to whoever was signed in: a PIN staff member (roster)
+    // or an account like the owner's (profiles). Owners used to show as
+    // "Unknown member" because only the PIN roster was checked (QA 2026-09-29).
+    const nameOf = new Map<string, { name: string; role: string }>(
+      profiles.map((p) => [
+        String(p["id"]),
+        { name: String(p["display_name"] ?? "Owner"), role: String(p["role"] ?? "owner") },
+      ]),
+    );
+    for (const m of roster) nameOf.set(m.id, { name: m.name, role: m.role });
     const performance: StaffPerformance[] = Array.from(byStaff.entries())
       .map(([staffId, b]) => ({
         staffId,
@@ -232,21 +243,21 @@ export async function fetchStaffData(range: StaffRange): Promise<StaffData> {
     if (shiftErr) throw shiftErr;
 
     const shifts: ShiftHistoryRow[] = ((shiftRaw ?? []) as Row[]).map((s) => {
-      const start = s['started_at'] ? new Date(String(s['started_at'])) : null;
-      const end = s['ended_at'] ? new Date(String(s['ended_at'])) : null;
+      const start = s["started_at"] ? new Date(String(s["started_at"])) : null;
+      const end = s["ended_at"] ? new Date(String(s["ended_at"])) : null;
       return {
-        id: String(s['id']),
-        staffName: String(s['staff_name'] ?? "Unknown member"),
-        startedAt: (s['started_at'] as string | null) ?? null,
-        endedAt: (s['ended_at'] as string | null) ?? null,
+        id: String(s["id"]),
+        staffName: String(s["staff_name"] ?? "Unknown member"),
+        startedAt: (s["started_at"] as string | null) ?? null,
+        endedAt: (s["ended_at"] as string | null) ?? null,
         durationMinutes:
           start && end ? Math.max(0, Math.round((end.getTime() - start.getTime()) / 60000)) : null,
-        totalSessions: num(s['total_sessions']),
-        totalRevenue: num(s['total_revenue']),
-        cash: num(s['cash_collected']),
-        upi: num(s['upi_collected']),
-        card: num(s['card_collected']),
-        totalDiscount: num(s['total_discount']),
+        totalSessions: num(s["total_sessions"]),
+        totalRevenue: num(s["total_revenue"]),
+        cash: num(s["cash_collected"]),
+        upi: num(s["upi_collected"]),
+        card: num(s["card_collected"]),
+        totalDiscount: num(s["total_discount"]),
       };
     });
 

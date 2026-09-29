@@ -74,6 +74,7 @@ import {
   unitPrice,
 } from "@/features/stations/model";
 import { useNow } from "@/lib/use-now";
+import { useCurrency } from "@/lib/currency";
 
 type PayMethod = "Cash" | "UPI" | "Card" | "Free" | "Split";
 
@@ -131,6 +132,7 @@ export function SessionDetails({
   plan?: MembershipPlan | null;
   loyalty?: LoyaltySettings;
 }) {
+  const cur = useCurrency();
   const now = useNow();
   const [view, setView] = useState<"details" | "bill">(initialView);
   const [method, setMethod] = useState<PayMethod>("Cash");
@@ -333,11 +335,11 @@ export function SessionDetails({
       parts.push(
         discountMode === "percent"
           ? `Manual ${discountPercent}% off`
-          : `Manual ₹${discountValue} off`,
+          : `Manual ${cur}${discountValue} off`,
       );
     }
     if (memberDiscount > 0 && plan) parts.push(`${plan.name} member discount`);
-    if (redeemValue > 0) parts.push(`${redeemPoints} pts redeemed (₹${redeemValue})`);
+    if (redeemValue > 0) parts.push(`${redeemPoints} pts redeemed (${cur}${redeemValue})`);
     return parts.length > 0 ? parts.join("; ") : undefined;
   })();
   const splitTotal = splitPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
@@ -429,8 +431,8 @@ export function SessionDetails({
               label="Estimated charge"
               value={
                 isRig && station.billing
-                  ? `₹${sessionCharge} — ${RIG_SLOT_LABEL[station.billing] ?? "slot"}`
-                  : `₹${sessionCharge}`
+                  ? `${cur}${sessionCharge} — ${RIG_SLOT_LABEL[station.billing] ?? "slot"}`
+                  : `${cur}${sessionCharge}`
               }
             />
           </div>
@@ -545,7 +547,8 @@ export function SessionDetails({
                           <td className="px-3 py-2">
                             {item.name}
                             <span className="ml-1 text-xs text-muted-foreground">
-                              ₹{unitPrice(item)} ea
+                              {cur}
+                              {unitPrice(item)} ea
                             </span>
                             <span
                               className={cn(
@@ -588,7 +591,10 @@ export function SessionDetails({
                             </div>
                           </td>
 
-                          <td className="px-3 py-2 text-right tabular-nums">₹{item.price}</td>
+                          <td className="px-3 py-2 text-right tabular-nums">
+                            {cur}
+                            {item.price}
+                          </td>
                           <td className="px-2 py-2">
                             <Button
                               type="button"
@@ -613,7 +619,10 @@ export function SessionDetails({
                       <td className="px-3 py-2" colSpan={2}>
                         Subtotal
                       </td>
-                      <td className="px-3 py-2 text-right tabular-nums">₹{fnbCharge}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">
+                        {cur}
+                        {fnbCharge}
+                      </td>
                       <td />
                     </tr>
                   </tbody>
@@ -636,7 +645,8 @@ export function SessionDetails({
                       availableFor(m.name) - (items.find((i) => i.name === m.name)?.qty ?? 0);
                     return (
                       <SelectItem key={m.name} value={m.name} disabled={left <= 0}>
-                        {m.name} — ₹{m.unit}
+                        {m.name} — {cur}
+                        {m.unit}
                         <span className="ml-1 text-xs text-muted-foreground">
                           {left <= 0 ? "· out of stock" : `· ${left} left`}
                         </span>
@@ -665,15 +675,24 @@ export function SessionDetails({
           <div className="mt-4 space-y-1.5 rounded-lg border border-border bg-muted/40 p-4 text-sm">
             <div className="flex justify-between">
               <span className="text-muted-foreground">Session charge</span>
-              <span className="tabular-nums">₹{sessionCharge}</span>
+              <span className="tabular-nums">
+                {cur}
+                {sessionCharge}
+              </span>
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">F&B charge</span>
-              <span className="tabular-nums">₹{fnbCharge}</span>
+              <span className="tabular-nums">
+                {cur}
+                {fnbCharge}
+              </span>
             </div>
             <div className="flex items-baseline justify-between border-t border-border pt-2">
               <span className="font-semibold">Total</span>
-              <span className="text-2xl font-bold tabular-nums">₹{total}</span>
+              <span className="text-2xl font-bold tabular-nums">
+                {cur}
+                {total}
+              </span>
             </div>
           </div>
 
@@ -829,7 +848,8 @@ export function SessionDetails({
                         : "text-muted-foreground",
                     )}
                   >
-                    Remaining: ₹{splitRemaining}
+                    Remaining: {cur}
+                    {splitRemaining}
                   </span>
                 </div>
               </div>
@@ -851,7 +871,7 @@ export function SessionDetails({
                           : "text-muted-foreground hover:text-foreground",
                       )}
                     >
-                      {m === "fixed" ? "₹" : "%"}
+                      {m === "fixed" ? cur : "%"}
                     </button>
                   ))}
                 </div>
@@ -868,9 +888,25 @@ export function SessionDetails({
               />
               {discountMode === "percent" && (
                 <p className="text-xs text-muted-foreground">
-                  {discountPercent}% = ₹{discountValue.toFixed(2)}
+                  {discountPercent}% = {cur}
+                  {discountValue.toFixed(2)}
                 </p>
               )}
+              {/* The amount is capped either way; say so instead of leaving 500 or -100 in the box unexplained. */}
+              {Number(discount) < 0 ? (
+                <p className="text-xs text-amber-700 dark:text-amber-300">
+                  A discount can't be negative, so none is applied.
+                </p>
+              ) : discountMode === "percent" && Number(discount) > 100 ? (
+                <p className="text-xs text-amber-700 dark:text-amber-300">
+                  Capped at 100% of the session.
+                </p>
+              ) : discountMode === "fixed" && Number(discount) > discountValue ? (
+                <p className="text-xs text-amber-700 dark:text-amber-300">
+                  Capped at {cur}
+                  {discountValue} — the whole bill.
+                </p>
+              ) : null}
             </div>
 
             {customer && loyalty.enabled && (
@@ -911,7 +947,8 @@ export function SessionDetails({
                           className="h-8 w-28"
                         />
                         <span className="text-xs text-muted-foreground">
-                          = ₹{redeemValue} off
+                          = {cur}
+                          {redeemValue} off
                           {redeemPoints < (Number(redeemPts) || 0) &&
                             ` · ${redeemPoints} pts covers this bill`}
                         </span>
@@ -926,16 +963,25 @@ export function SessionDetails({
               <div className="space-y-1.5 text-sm">
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Session charge</span>
-                  <span className="tabular-nums">₹{sessionCharge}</span>
+                  <span className="tabular-nums">
+                    {cur}
+                    {sessionCharge}
+                  </span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">F&B charge</span>
-                  <span className="tabular-nums">₹{fnbCharge}</span>
+                  <span className="tabular-nums">
+                    {cur}
+                    {fnbCharge}
+                  </span>
                 </div>
                 {memberDiscount > 0 && (
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">{plan?.name ?? "Member"} discount</span>
-                    <span className="tabular-nums">−₹{memberDiscount}</span>
+                    <span className="tabular-nums">
+                      −{cur}
+                      {memberDiscount}
+                    </span>
                   </div>
                 )}
                 {redeemValue > 0 && (
@@ -943,26 +989,38 @@ export function SessionDetails({
                     <span className="text-muted-foreground">
                       Points redeemed ({redeemPoints} pts)
                     </span>
-                    <span className="tabular-nums">−₹{redeemValue}</span>
+                    <span className="tabular-nums">
+                      −{cur}
+                      {redeemValue}
+                    </span>
                   </div>
                 )}
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">
                     Discount{discountMode === "percent" ? ` (${discountPercent}% of session)` : ""}
                   </span>
-                  <span className="tabular-nums">−₹{discountValue}</span>
+                  <span className="tabular-nums">
+                    −{cur}
+                    {discountValue}
+                  </span>
                 </div>
                 {effectiveTaxRate > 0 && (
                   <>
                     <div className="flex justify-between border-t border-border/60 pt-1.5">
                       <span className="text-muted-foreground">Taxable amount</span>
-                      <span className="tabular-nums">₹{netAmount.toFixed(2)}</span>
+                      <span className="tabular-nums">
+                        {cur}
+                        {netAmount.toFixed(2)}
+                      </span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">
                         {taxLabel || "Tax"} ({effectiveTaxRate}%)
                       </span>
-                      <span className="tabular-nums">+₹{taxAmount.toFixed(2)}</span>
+                      <span className="tabular-nums">
+                        +{cur}
+                        {taxAmount.toFixed(2)}
+                      </span>
                     </div>
                   </>
                 )}
@@ -977,16 +1035,25 @@ export function SessionDetails({
                     {splitPayments.map((sp, i) => (
                       <div key={i} className="flex justify-between">
                         <span className="capitalize text-muted-foreground">{sp.method}</span>
-                        <span className="tabular-nums">₹{sp.amount}</span>
+                        <span className="tabular-nums">
+                          {cur}
+                          {sp.amount}
+                        </span>
                       </div>
                     ))}
                     <div className="flex justify-between border-t border-border pt-1 font-semibold">
                       <span>Total</span>
-                      <span className="tabular-nums">₹{finalAmount}</span>
+                      <span className="tabular-nums">
+                        {cur}
+                        {finalAmount}
+                      </span>
                     </div>
                   </div>
                 ) : (
-                  <div className="mt-1 text-3xl font-bold tabular-nums">₹{finalAmount}</div>
+                  <div className="mt-1 text-3xl font-bold tabular-nums">
+                    {cur}
+                    {finalAmount}
+                  </div>
                 )}
               </div>
             </div>
@@ -1002,6 +1069,12 @@ export function SessionDetails({
               disabled={!splitValid || submittingBill}
               onClick={async () => {
                 if (submittingBill) return;
+                if (
+                  finalAmount <= 0 &&
+                  method !== "Free" &&
+                  !window.confirm(`Close this bill with ${cur}0 collected?`)
+                )
+                  return;
                 setSubmittingBill(true);
                 try {
                   await onBill(finalAmount, method, {
@@ -1019,7 +1092,7 @@ export function SessionDetails({
                         ? splitPayments
                             .map(
                               (sp) =>
-                                `${sp.method === "upi" ? "UPI" : sp.method[0].toUpperCase() + sp.method.slice(1)} ₹${(Number(sp.amount) || 0).toFixed(2)}`,
+                                `${sp.method === "upi" ? "UPI" : sp.method[0].toUpperCase() + sp.method.slice(1)} ${cur}${(Number(sp.amount) || 0).toFixed(2)}`,
                             )
                             .join(" + ")
                         : undefined,
@@ -1030,7 +1103,7 @@ export function SessionDetails({
               }}
               className="bg-emerald-600 text-white hover:bg-emerald-700"
             >
-              {submittingBill ? "Processing…" : `Confirm Payment — ₹${finalAmount}`}
+              {submittingBill ? "Processing…" : `Confirm Payment — ${cur}${finalAmount}`}
             </Button>
           </DialogFooter>
         </div>

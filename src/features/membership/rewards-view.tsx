@@ -21,6 +21,7 @@ import {
   type MembershipPlan,
   planBadgeClass,
 } from "@/features/membership/model";
+import { useCurrency } from "@/lib/currency";
 
 const REWARD_FEATURES = [
   {
@@ -57,6 +58,7 @@ export function RewardsView({
   onUpdatePlan: (plan: MembershipPlan) => Promise<void>;
   onDeletePlan: (id: string) => Promise<void>;
 }) {
+  const cur = useCurrency();
   const [tab, setTab] = useState("plans");
   const [editing, setEditing] = useState<MembershipPlan | null>(null);
   const [draft, setDraft] = useState<LoyaltySettings>(loyalty);
@@ -147,7 +149,10 @@ export function RewardsView({
                       >
                         {p.name}
                       </Badge>
-                      <span className="text-lg font-semibold tabular-nums">₹{p.price}</span>
+                      <span className="text-lg font-semibold tabular-nums">
+                        {cur}
+                        {p.price}
+                      </span>
                     </div>
                     <ul className="space-y-1 text-xs text-muted-foreground">
                       <li>{p.duration_days} days validity</li>
@@ -208,7 +213,7 @@ export function RewardsView({
                     </div>
                     {(
                       [
-                        ["price", "Price ₹"],
+                        ["price", `Price ${cur.trim()}`],
                         ["duration_days", "Duration (days)"],
                         ["discount_percent", "Session discount %"],
                         ["points_multiplier", "Points multiplier"],
@@ -268,8 +273,8 @@ export function RewardsView({
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 {(
                   [
-                    ["pointsPerRupee", "Points per ₹1 spent", 0.1],
-                    ["pointValue", "₹ value per point", 0.1],
+                    ["pointsPerRupee", `Points per ${cur}1 spent`, 0.1],
+                    ["pointValue", `${cur.trim()} value per point`, 0.1],
                     ["minRedeem", "Min points to redeem", 10],
                   ] as const
                 ).map(([key, label, step]) => (
@@ -291,11 +296,12 @@ export function RewardsView({
                   Example
                 </div>
                 <p className="mt-1 text-muted-foreground">
-                  A ₹500 bill earns{" "}
+                  A {cur}500 bill earns{" "}
                   <span className="font-medium text-foreground">
                     {Math.floor(500 * draft.pointsPerRupee)} pts
                   </span>{" "}
-                  (worth ₹{Math.round(500 * draft.pointsPerRupee * draft.pointValue)}).
+                  (worth {cur}
+                  {Math.round(500 * draft.pointsPerRupee * draft.pointValue)}).
                   {(() => {
                     const best = [...plans].sort(
                       (a, b) => b.points_multiplier - a.points_multiplier,

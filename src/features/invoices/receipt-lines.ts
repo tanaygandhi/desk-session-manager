@@ -66,3 +66,24 @@ export function receiptLines(raw: RawLine[] | null | undefined): ReceiptLine[] {
   }
   return out;
 }
+
+const METHOD_LABELS: Record<string, string> = {
+  cash: "Cash",
+  upi: "UPI",
+  card: "Card",
+  free: "Free",
+  other: "Other",
+};
+
+/**
+ * "Paid via" on a receipt. A split is stored as "other" (the DB enum has no
+ * "split") with the breakdown in the reference -- it used to read
+ * "Paid via: other" (QA 2026-09-29).
+ */
+export function paymentLabel(method: string | null | undefined, reference?: string | null): string {
+  const m = String(method ?? "")
+    .trim()
+    .toLowerCase();
+  if (m === "other" && reference && reference.includes("+")) return "Split";
+  return METHOD_LABELS[m] ?? (String(method ?? "").trim() || "—");
+}

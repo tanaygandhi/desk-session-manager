@@ -13,6 +13,7 @@ import type {
   StaffMember,
 } from "@/components/settings-tabs";
 import type { Service, ServiceCategory } from "@/features/services/types";
+import { friendlyWriteError } from "./errors";
 
 type Row = Record<string, any>;
 
@@ -44,9 +45,7 @@ export function tenantToProfile(t: Row, fallback: CafeProfile): CafeProfile {
     happyHourEnd: t.happy_hour_end ?? fallback.happyHourEnd,
     happyHourDays: Array.isArray(t.happy_hour_days) ? t.happy_hour_days : fallback.happyHourDays,
     gracePeriodMinutes:
-      t.grace_period_minutes != null
-        ? Number(t.grace_period_minutes)
-        : fallback.gracePeriodMinutes,
+      t.grace_period_minutes != null ? Number(t.grace_period_minutes) : fallback.gracePeriodMinutes,
   };
 }
 
@@ -185,7 +184,12 @@ export async function fetchDeviceTypeRows(): Promise<Row[]> {
 export async function deviceTypeIdFor(type: SettingsDeviceType): Promise<string | null> {
   const rows = await fetchDeviceTypeRows();
   const wanted = String(type).trim().toLowerCase();
-  const match = rows.find((r) => String(r.name ?? "").trim().toLowerCase() === wanted);
+  const match = rows.find(
+    (r) =>
+      String(r.name ?? "")
+        .trim()
+        .toLowerCase() === wanted,
+  );
   return match ? String(match.id) : null;
 }
 
@@ -206,7 +210,7 @@ export async function createStation(input: {
     sort_order: input.sortOrder,
     billing_mode: input.billingMode ?? "time",
   });
-  if (error) throw error;
+  if (error) throw friendlyWriteError(error, { thing: "station", name: input.name });
 }
 
 export async function updateStationRow(
@@ -224,13 +228,12 @@ export async function updateStationRow(
   if (patch.deviceTypeId !== undefined) update.device_type_id = patch.deviceTypeId;
   else if (patch.type) update.device_type_id = await deviceTypeIdFor(patch.type);
   const { error } = await supabase.from("stations").update(update).eq("id", id);
-  if (error) throw error;
+  if (error) throw friendlyWriteError(error, { thing: "station", name: patch.name });
 }
-
 
 export async function deleteStationRow(id: string): Promise<void> {
   const { error } = await supabase.from("stations").delete().eq("id", id);
-  if (error) throw error;
+  if (error) throw friendlyWriteError(error, { thing: "station" });
 }
 
 /** Create a tenant-defined device type (Chair, Treatment Room, ...). */
@@ -242,11 +245,10 @@ export async function createDeviceType(name: string): Promise<DeviceTypeOption> 
     .insert({ name, tenant_id: tenant?.id, sort_order: rows.length + 1 })
     .select("id, name, sort_order")
     .single();
-  if (error) throw error;
+  if (error) throw friendlyWriteError(error, { thing: "type", name });
   const row = data as Row;
   return { id: String(row.id), name: String(row.name), sortOrder: Number(row.sort_order ?? 0) };
 }
-
 
 /* --------------------------------------------------------- rate cards */
 
@@ -314,7 +316,7 @@ export async function createRateCard(card: RateCard, sortOrder: number): Promise
     happy_hour_end: card.happyHourEnd ?? null,
     multiplayer_enabled: Boolean(card.multiplayerEnabled),
     max_players: card.maxPlayers ?? 1,
-    extra_player_price: card.multiplayerEnabled ? card.extraPlayerPrice ?? 0 : null,
+    extra_player_price: card.multiplayerEnabled ? (card.extraPlayerPrice ?? 0) : null,
     day_player_pricing: card.dayPlayerPricing ?? null,
     grace_period_minutes: card.gracePeriodMinutes ?? null,
     active: true,
@@ -338,7 +340,7 @@ export async function updateRateCard(card: RateCard): Promise<void> {
       happy_hour_end: card.happyHourEnd ?? null,
       multiplayer_enabled: Boolean(card.multiplayerEnabled),
       max_players: card.maxPlayers ?? 1,
-      extra_player_price: card.multiplayerEnabled ? card.extraPlayerPrice ?? 0 : null,
+      extra_player_price: card.multiplayerEnabled ? (card.extraPlayerPrice ?? 0) : null,
       day_player_pricing: card.dayPlayerPricing ?? null,
       grace_period_minutes: card.gracePeriodMinutes ?? null,
     })
@@ -453,7 +455,6 @@ export async function deleteStaff(id: string): Promise<void> {
     throw new Error("Only an owner can remove staff.");
   }
 }
-
 
 /* ----------------------------------------------------------- services */
 

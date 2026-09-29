@@ -33,6 +33,7 @@ import {
 import { track } from "@/lib/posthog";
 import { type CustomerRecord } from "@/features/membership/model";
 import { type Station } from "@/features/stations/model";
+import { useCurrency } from "@/lib/currency";
 
 /** Standalone add-on sale dialog (tenant services, not F&B). */
 export function AddonsDialog({
@@ -46,6 +47,7 @@ export function AddonsDialog({
   stations: Station[];
   sessionCustomers?: Record<string, CustomerRecord>;
 }) {
+  const cur = useCurrency();
   const [cats, setCats] = useState<ServiceCategory[]>([]);
   const [services, setServices] = useState<Service[]>([]);
   const [loading, setLoading] = useState(false);
@@ -113,8 +115,8 @@ export function AddonsDialog({
       });
       toast.success("Add-on sale complete", {
         description: result?.invoice_number
-          ? `Invoice ${result.invoice_number} · ₹${result.total}`
-          : `₹${total} (${method})`,
+          ? `Invoice ${result.invoice_number} · ${cur}${result.total}`
+          : `${cur}${total} (${method})`,
       });
       onOpenChange(false);
     } catch (err) {
@@ -239,7 +241,10 @@ export function AddonsDialog({
 
             <div className="flex items-center justify-between rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm font-semibold">
               <span>Total</span>
-              <span className="tabular-nums">₹{total}</span>
+              <span className="tabular-nums">
+                {cur}
+                {total}
+              </span>
             </div>
           </div>
         )}
@@ -256,7 +261,7 @@ export function AddonsDialog({
                   Processing…
                 </>
               ) : (
-                `Confirm · ₹${total}`
+                `Confirm · ${cur}${total}`
               )}
             </Button>
           </DialogFooter>

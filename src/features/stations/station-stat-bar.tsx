@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { type CustomerRecord } from "@/features/membership/model";
 import { AddonsDialog } from "@/features/services/addons-dialog";
 import { type Station } from "@/features/stations/model";
+import { useCurrency } from "@/lib/currency";
 
 export function StationStatBar({
   stations,
@@ -22,6 +23,7 @@ export function StationStatBar({
   onTransfer?: () => void;
   sessionCustomers?: Record<string, CustomerRecord>;
 }) {
+  const cur = useCurrency();
   const [showRevenue, setShowRevenue] = useState(false);
   const [addonOpen, setAddonOpen] = useState(false);
   const typeColors: Record<string, string> = {
@@ -64,9 +66,9 @@ export function StationStatBar({
           <span className="text-sm font-semibold tabular-nums">
             {showRevenue
               ? todayRevenue != null
-                ? `₹${todayRevenue.toLocaleString("en-IN")}`
+                ? `${cur}${todayRevenue.toLocaleString("en-IN")}`
                 : "…"
-              : "₹*****"}
+              : `${cur}*****`}
           </span>
           {showRevenue ? (
             <EyeOff className="h-4 w-4 text-muted-foreground" />

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { receiptLines, tidyMinutes } from "./receipt-lines";
+import { paymentLabel, receiptLines, tidyMinutes } from "./receipt-lines";
 
 // INV-0001 from the 2026-09-23 E2E walkthrough, as the server stores it.
 const inv0001 = [
@@ -56,5 +56,18 @@ describe("tidyMinutes", () => {
     expect(tidyMinutes("Regular 60 — 2.94 min")).toBe("Regular 60 — 3 min");
     expect(tidyMinutes("Regular 60 — 75.2 min")).toBe("Regular 60 — 1h 15m");
     expect(tidyMinutes("Rig 30 min")).toBe("Rig 30 min");
+  });
+});
+
+describe("paymentLabel", () => {
+  it('names a split payment instead of "other"', () => {
+    expect(paymentLabel("other", "Cash ₹20.00 + UPI ₹32.48")).toBe("Split");
+  });
+  it("capitalises the stored methods", () => {
+    expect(paymentLabel("cash")).toBe("Cash");
+    expect(paymentLabel("upi")).toBe("UPI");
+    expect(paymentLabel("card")).toBe("Card");
+    expect(paymentLabel("other", null)).toBe("Other");
+    expect(paymentLabel("Cash")).toBe("Cash");
   });
 });

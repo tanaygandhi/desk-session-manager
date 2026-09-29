@@ -41,7 +41,7 @@ export function InvoiceReceipt({
         <DialogTitle>Invoice {invoice.invoice_number}</DialogTitle>
       </DialogHeader>
 
-      <div className="byob-receipt m-4 rounded-xl bg-white p-5 text-neutral-900 shadow-sm">
+      <div className="byob-receipt m-4 min-w-0 rounded-xl bg-white p-5 text-neutral-900 shadow-sm [overflow-wrap:anywhere]">
         <div className="text-center">
           <div className="text-lg font-semibold tracking-tight">{invoice.business_name}</div>
           {invoice.business_address && (
@@ -116,7 +116,7 @@ export function InvoiceReceipt({
         <div className="my-3 border-t border-dashed border-neutral-300" />
 
         <div className="flex items-center justify-between text-xs">
-          <span className="text-neutral-600">
+          <span className="min-w-0 text-neutral-600">
             Paid via: {invoice.payment_method}
             {invoice.payment_reference ? ` (${invoice.payment_reference})` : ""}
           </span>

@@ -35,6 +35,7 @@ import {
 } from "@/features/analytics/api";
 import { RANGE_LABEL, RANGE_OPTIONS, type RangeKey } from "@/features/analytics/ranges";
 import { type Station } from "@/features/stations/model";
+import { useCurrency } from "@/lib/currency";
 
 type StatCard = {
   label: string;
@@ -130,6 +131,7 @@ type PaySlice = { name: string; pct: number; amount: number; color: string };
 const PAY_COLORS = ["#3b82f6", "#6366f1", "#818cf8", "#c7d2fe", "#a5b4fc"];
 
 export function AnalyticsView() {
+  const cur = useCurrency();
   const [range, setRange] = useState<RangeKey>("7d");
   const [data, setData] = useState<AnalyticsData | null>(null);
   const [extras, setExtras] = useState<AnalyticsExtras | null>(null);
@@ -304,7 +306,7 @@ export function AnalyticsView() {
               <CardContent className="p-6">
                 <div className="mb-4">
                   <h2 className="text-base font-semibold">{trendTitle}</h2>
-                  <p className="text-xs text-muted-foreground">Revenue (₹)</p>
+                  <p className="text-xs text-muted-foreground">Revenue ({cur.trim()})</p>
                 </div>
                 <div className="h-64 w-full">
                   <ResponsiveContainer width="100%" height="100%">
@@ -341,7 +343,10 @@ export function AnalyticsView() {
                           fontSize: 12,
                         }}
                         labelStyle={{ color: "var(--foreground)" }}
-                        formatter={(value: number) => [`₹${value.toLocaleString()}`, "Revenue"]}
+                        formatter={(value: number) => [
+                          `${cur}${value.toLocaleString()}`,
+                          "Revenue",
+                        ]}
                       />
                       <Area
                         type="monotone"
@@ -506,6 +511,7 @@ function UtilizationHeatmap({ data }: { data: number[][] }) {
 }
 
 function TopCustomersCard({ rows }: { rows: TopCustomer[] }) {
+  const cur = useCurrency();
   return (
     <Card>
       <CardContent className="p-6">
@@ -536,7 +542,8 @@ function TopCustomersCard({ rows }: { rows: TopCustomer[] }) {
                   <td className="py-2.5 font-medium">{r.name}</td>
                   <td className="py-2.5 text-right tabular-nums">{r.sessions}</td>
                   <td className="py-2.5 text-right font-medium tabular-nums">
-                    ₹{r.spent.toLocaleString("en-IN")}
+                    {cur}
+                    {r.spent.toLocaleString("en-IN")}
                   </td>
                 </tr>
               ))
@@ -549,6 +556,7 @@ function TopCustomersCard({ rows }: { rows: TopCustomer[] }) {
 }
 
 function PaymentMethodsCard({ slices }: { slices: PaySlice[] }) {
+  const cur = useCurrency();
   if (slices.length === 0 || slices.every((s) => s.amount === 0)) {
     return (
       <Card>
@@ -598,7 +606,7 @@ function PaymentMethodsCard({ slices }: { slices: PaySlice[] }) {
                 labelStyle={{ color: "var(--foreground)" }}
                 formatter={(value: number, name: string) => {
                   const slice = slices.find((s) => s.name === name);
-                  return [`${value}% · ₹${slice?.amount.toLocaleString("en-IN")}`, name];
+                  return [`${value}% · ${cur}${slice?.amount.toLocaleString("en-IN")}`, name];
                 }}
               />
             </PieChart>
@@ -613,7 +621,8 @@ function PaymentMethodsCard({ slices }: { slices: PaySlice[] }) {
               />
               <span className="text-muted-foreground">{s.name}</span>
               <span className="ml-auto font-medium tabular-nums">
-                ₹{s.amount.toLocaleString("en-IN")}
+                {cur}
+                {s.amount.toLocaleString("en-IN")}
               </span>
             </div>
           ))}
