@@ -403,7 +403,7 @@ export function Dashboard({
         })
         .catch((err) => {
           console.warn("[Supabase] Venue settings fetch failed:", err?.message);
-          failed.push("tax and venue settings");
+          failed.push("tax settings");
         }),
     ]);
     setVenueLoadError(failed.length > 0 ? failed.join(" and ") : null);
