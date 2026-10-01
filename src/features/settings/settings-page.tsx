@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Settings, Menu, GripVertical, Lock, RotateCcw } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { type SettingsTab } from "@/features/dashboard/screen-url";
 import {
   RateCardsTab,
   StationsSettingsTab,
@@ -38,7 +39,12 @@ export function SettingsPage({
   setStaff,
   cafeProfile,
   setCafeProfile,
+  tab,
+  onTabChange,
 }: {
+  /** Open tab -- kept in the URL by the dashboard (screen-url.ts). */
+  tab: SettingsTab;
+  onTabChange: (tab: SettingsTab) => void;
   modules: ModuleState[];
   onToggle: (key: ModuleKey, enabled: boolean) => void;
   onReorder: (fromKey: ModuleKey, toKey: ModuleKey) => void;
@@ -74,8 +80,11 @@ export function SettingsPage({
       </div>
 
       <Tabs
-        defaultValue="modules"
-        onValueChange={(v) => track("settings_tab_viewed", { tab: v })}
+        value={tab}
+        onValueChange={(v) => {
+          track("settings_tab_viewed", { tab: v });
+          onTabChange(v as SettingsTab);
+        }}
         className="w-full"
       >
         <TabsList className="mb-6 flex-wrap">

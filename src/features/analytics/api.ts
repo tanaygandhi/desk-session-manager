@@ -10,6 +10,7 @@ import { supabase } from "@/lib/supabase";
 import { getCurrentUserContext } from "@/lib/tenant-context";
 import { istDayOfWeek, istHour, istMidnightUtc, istStartOfDay, istWallClockNow } from "@/lib/time";
 import { currencySymbol } from "@/lib/currency";
+import { shapeHourly } from "./heatmap";
 
 export type AnalyticsRange = "1d" | "7d" | "30d" | "90d";
 
@@ -44,6 +45,22 @@ function isPermissionError(err: any) {
   return code === "42501" || code === "PGRST301" || msg.includes("permission denied");
 }
 
+const PAGE_SIZE = 1000;
+
+/** Every row of a query, fetched PAGE_SIZE at a time (the API caps a request at 1,000). */
+async function fetchAllRows(
+  page: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: unknown }>,
+): Promise<Row[]> {
+  const rows: Row[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await page(from, from + PAGE_SIZE - 1);
+    if (error) throw error;
+    const batch = (data ?? []) as Row[];
+    rows.push(...batch);
+    if (batch.length < PAGE_SIZE) return rows;
+  }
+}
+
 function toISODate(d: Date) {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
@@ -59,13 +76,6 @@ function addDays(d: Date, n: number) {
 
 function hourLabel(h: number) {
   const suffix = h < 12 ? "a" : "p";
-  const base = h % 12 === 0 ? 12 : h % 12;
-  return `${base}${suffix}`;
-}
-
-/** "10AM" / "11PM" — matches the heatmap axis labels in the dashboard. */
-function hourLabel12(h: number) {
-  const suffix = h >= 12 ? "PM" : "AM";
   const base = h % 12 === 0 ? 12 : h % 12;
   return `${base}${suffix}`;
 }
@@ -275,8 +285,6 @@ export async function fetchAnalytics(range: AnalyticsRange): Promise<AnalyticsDa
  * pattern as fetchAnalytics above.
  */
 
-export const HEATMAP_HOURS = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
-
 export interface TopCustomerRow {
   name: string;
   sessions: number;
@@ -290,7 +298,9 @@ export interface PaymentSliceRow {
 }
 
 export interface AnalyticsExtras {
-  /** 7 (Mon-Sun) x 14 (10AM-11PM) matrix of occupancy percentages, 0-100. */
+  /** Heatmap / peak-hours columns, in venue-day order (see heatmap.ts). */
+  hours: number[];
+  /** 7 (Mon-Sun) x hours.length matrix of occupancy percentages, 0-100. */
   heatmap: number[][];
   hasHeatmap: boolean;
   topCustomers: TopCustomerRow[];
@@ -301,12 +311,6 @@ export interface AnalyticsExtras {
 
 function rangeDays(range: AnalyticsRange) {
   return range === "1d" ? 1 : range === "7d" ? 7 : range === "30d" ? 30 : 90;
-}
-
-/** Postgres EXTRACT(dow): 0 = Sunday. HEAT_DAYS is Mon-first. */
-function dowToRowIndex(dow: number) {
-  const d = ((Math.trunc(dow) % 7) + 7) % 7;
-  return d === 0 ? 6 : d - 1;
 }
 
 const PAYMENT_LABELS: Record<string, string> = {
@@ -331,73 +335,50 @@ export async function fetchAnalyticsExtras(range: AnalyticsRange): Promise<Analy
     );
     const endExclusive = istMidnightUtc(today.getFullYear(), today.getMonth(), today.getDate() + 1);
 
-    // ---- hourly rows drive both the heatmap and peak hours
-    const { data: hourlyRaw, error: hourlyErr } = await supabase
-      .from("hourly_metrics")
-      .select(
-        "metric_hour, day_of_week, hour_of_day, session_count, occupied_minutes, available_minutes",
-      )
-      .eq("tenant_id", tenantId)
-      .gte("metric_hour", startOfStart.toISOString())
-      .lt("metric_hour", endExclusive.toISOString())
-      .gte("hour_of_day", 10)
-      .lte("hour_of_day", 23);
-    if (hourlyErr) throw hourlyErr;
-
-    const hourly = (hourlyRaw ?? []) as Row[];
-
-    const heatSum: number[][] = Array.from({ length: 7 }, () =>
-      Array.from({ length: HEATMAP_HOURS.length }, () => 0),
+    // ---- hourly rows drive both the heatmap and peak hours. All 24 hours (the
+    // heatmap widens past 10AM-11PM when there's activity), paged: 90 days is
+    // ~2,000 rows and the API returns at most 1,000 per request.
+    const hourly = await fetchAllRows((from, to) =>
+      supabase
+        .from("hourly_metrics")
+        .select(
+          "metric_hour, day_of_week, hour_of_day, session_count, occupied_minutes, available_minutes",
+        )
+        .eq("tenant_id", tenantId)
+        .gte("metric_hour", startOfStart.toISOString())
+        .lt("metric_hour", endExclusive.toISOString())
+        .order("metric_hour", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to),
     );
-    const heatCount: number[][] = Array.from({ length: 7 }, () =>
-      Array.from({ length: HEATMAP_HOURS.length }, () => 0),
+
+    const shaped = shapeHourly(
+      hourly.map((r) => {
+        const when = r["metric_hour"] ? new Date(String(r["metric_hour"])) : null;
+        return {
+          dow:
+            r["day_of_week"] != null ? Number(r["day_of_week"]) : when ? istDayOfWeek(when) : NaN,
+          hour: r["hour_of_day"] != null ? Number(r["hour_of_day"]) : when ? istHour(when) : NaN,
+          sessions: num(r["session_count"]),
+          occupiedMinutes: num(r["occupied_minutes"]),
+          availableMinutes: num(r["available_minutes"]),
+        };
+      }),
     );
-    const peakSum = new Map<number, number>();
-    const peakCount = new Map<number, number>();
-
-    for (const r of hourly) {
-      const when = r["metric_hour"] ? new Date(String(r["metric_hour"])) : null;
-      const hour = r["hour_of_day"] != null ? Number(r["hour_of_day"]) : when ? istHour(when) : NaN;
-      const hi = HEATMAP_HOURS.indexOf(hour);
-      if (hi === -1) continue;
-
-      const dow =
-        r["day_of_week"] != null ? Number(r["day_of_week"]) : when ? istDayOfWeek(when) : null;
-      if (dow != null && Number.isFinite(dow)) {
-        const di = dowToRowIndex(dow);
-        const available = num(r["available_minutes"]);
-        const occupancy = available > 0 ? (num(r["occupied_minutes"]) / available) * 100 : 0;
-        heatSum[di][hi] += Math.max(0, Math.min(100, occupancy));
-        heatCount[di][hi] += 1;
-      }
-
-      peakSum.set(hour, (peakSum.get(hour) ?? 0) + num(r["session_count"]));
-      peakCount.set(hour, (peakCount.get(hour) ?? 0) + 1);
-    }
-
-    const heatmap = heatSum.map((row, di) =>
-      row.map((sum, hi) => (heatCount[di][hi] > 0 ? Math.round(sum / heatCount[di][hi]) : 0)),
-    );
-    const hasHeatmap = heatCount.some((row) => row.some((c) => c > 0));
-
-    const peakHours = HEATMAP_HOURS.map((h) => {
-      const c = peakCount.get(h) ?? 0;
-      const avg = c > 0 ? (peakSum.get(h) ?? 0) / c : 0;
-      return { hour: hourLabel12(h), sessions: Math.round(avg * 10) / 10 };
-    });
-    const hasPeakHours = peakHours.some((p) => p.sessions > 0);
 
     // ---- completed sessions drive top customers + payment mix
-    const { data: sessionRaw, error: sessionErr } = await supabase
-      .from("sessions")
-      .select("customer_id, total_charged, payment_method")
-      .eq("tenant_id", tenantId)
-      .eq("status", "completed")
-      .gte("ended_at", startOfStart.toISOString())
-      .lt("ended_at", endExclusive.toISOString());
-    if (sessionErr) throw sessionErr;
-
-    const sessionRows = (sessionRaw ?? []) as Row[];
+    const sessionRows = await fetchAllRows((from, to) =>
+      supabase
+        .from("sessions")
+        .select("customer_id, total_charged, payment_method")
+        .eq("tenant_id", tenantId)
+        .eq("status", "completed")
+        .gte("ended_at", startOfStart.toISOString())
+        .lt("ended_at", endExclusive.toISOString())
+        .order("ended_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to),
+    );
 
     const byCustomer = new Map<string, { sessions: number; spent: number }>();
     const byMethod = new Map<string, number>();
@@ -450,7 +431,15 @@ export async function fetchAnalyticsExtras(range: AnalyticsRange): Promise<Analy
         };
       });
 
-    return { heatmap, hasHeatmap, topCustomers, payments, peakHours, hasPeakHours };
+    return {
+      hours: shaped.hours,
+      heatmap: shaped.heatmap,
+      hasHeatmap: shaped.hasHeatmap,
+      topCustomers,
+      payments,
+      peakHours: shaped.peakHours,
+      hasPeakHours: shaped.hasPeakHours,
+    };
   } catch (err) {
     if (err instanceof AnalyticsPermissionError) throw err;
     if (isPermissionError(err)) throw new AnalyticsPermissionError();
