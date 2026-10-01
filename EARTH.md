@@ -1,9 +1,10 @@
 # Project Earth — Scoping
 
-**Status: SCOPED 2026-09-27, not started. Recommendation: GO, re-scoped
-(see the last section).** Research only: nothing was installed, built or
-deployed while writing this, and neither `vite.config.ts` nor Venus was
-touched. Follows up on the 2026-08-30 entry in [DECISIONS.md](DECISIONS.md).
+**Status: PHASE 1 BUILT 2026-10-01, waiting on the Vercel project.** Scoped
+2026-09-27 (research only); on 2026-10-01 the proof build passed and the
+Vercel config landed (see "Phase 1 — what was built"). Nothing Lovable
+builds or publishes was changed, and `vite.config.ts` is untouched.
+Follows up on the 2026-08-30 entry in [DECISIONS.md](DECISIONS.md).
 
 Earth is the Vercel-hosted build of BYOB, run as its own track next to
 **Venus** (production, `desk-session-manager.lovable.app`). **Mercury**
@@ -25,9 +26,10 @@ Earth is the Vercel-hosted build of BYOB, run as its own track next to
    source of the wrapper (v2.23.1, the version in use, and v2.13.1, the
    version still in the stale `package-lock.json`; both behave the same) and
    of `nitro@3.0.260603-beta`.
-2. **So this repo can very likely build on Vercel with no code or config
-   change at all.** Nobody has run that build yet. Running it is step 1
-   below.
+2. **So this repo builds on Vercel with no code or build-config change.**
+   Confirmed by a proof build on 2026-10-01 (see "Phase 1 — what was
+   built"). The one thing it needed was an install step that doesn't depend
+   on Lovable's private package mirror.
 3. **Moving off Lovable's tooling ("ejecting") is therefore optional, not
    required to get onto Vercel.** It becomes a later phase, needed only if
    BYOB wants to stop depending on Lovable's package altogether.
@@ -35,8 +37,8 @@ Earth is the Vercel-hosted build of BYOB, run as its own track next to
    (commit `579a058`, 2026-09-05) was started on the belief that Vercel
    needed a fresh codebase. It currently proves only that Vercel can talk to
    Supabase: one page reading a `health_check` table, on a separate, empty
-   Supabase project. Porting ~23.5k lines of app code (including the
-   9.6k-line `src/routes/index.tsx`) from TanStack Router to Next.js, and
+   Supabase project. Porting ~25.6k lines of app code (as of 2026-10-01)
+   from TanStack Router to Next.js, and
    then keeping two codebases in step while Venus ships fixes almost every
    day, would cost weeks and buy nothing that option A below doesn't.
 
@@ -81,13 +83,16 @@ in the code that runs in production. Dropping `hmr-gate` and
 
 ### A. Could block a Vercel build
 
-No code-level blockers were found. The only possible blocker is installing
-packages:
+No code-level blockers were found. The only blocker was installing
+packages (**solved**, see "Phase 1 — what was built"):
 
 - **`bun.lock`**: all 521 package download URLs point at Lovable's private
   mirror (`europe-west{1,4}-npm.pkg.dev/lovable-core-prod/sandbox-npm-cache`).
-  Whether that mirror is publicly readable is **unverified**: this session's
-  network blocked the request. If Vercel can't reach it, installs fail.
+  Whether outsiders can read it is still unknown (the scoping session's
+  network blocked it), so Earth doesn't depend on it.
+  `scripts/earth-install.sh` rewrites those URLs to `registry.npmjs.org`
+  on the build machine only, then installs with `--frozen-lockfile`. Same
+  versions, same sha512 checks.
 - **`package-lock.json` is stale**: it resolves
   `@lovable.dev/vite-tanstack-config` 2.13.1, while `package.json` pins
   2.23.1. `npm ci` refuses to install when the two disagree, and a plain
@@ -255,11 +260,9 @@ npm registry. Nothing needs adding.
 
 - **Vercel project** linked to `tanaygandhi/desk-session-manager`, production
   branch `main`.
-  - Framework preset: **Other**. Nitro writes `.vercel/output`, which Vercel
-    picks up directly.
-  - Build command `vite build` (no `build:dev`).
-  - Install command set explicitly: try `bun install --frozen-lockfile`
-    first; if Lovable's mirror refuses, see Risks.
+  - All three settings live in `vercel.json` (framework **Other**, install
+    `bash scripts/earth-install.sh`, build `bun run build`). Nitro writes
+    `.vercel/output`, which Vercel picks up directly.
 - **Plan**: Vercel's free Hobby plan is for non-commercial use only. BYOB
   bills real cafes, so budget for Pro.
 - **Region**: SSR runs on Vercel Functions in a single region. Lovable's
@@ -300,13 +303,15 @@ npm registry. Nothing needs adding.
 
 ## Risks
 
-1. **Nobody has run a build yet.** Everything above comes from reading
-   source code. The local proof step exists to catch surprises before
-   Vercel does.
-2. **Package install**: Lovable's private mirror in `bun.lock` may be
-   unreachable, and `package-lock.json` is stale. Regenerating a lockfile
-   on `main` would churn a file Lovable also writes. Keep any Earth-only
-   lockfile fix out of `main` if Lovable keeps rewriting it.
+1. **Not yet built on Vercel itself.** The proof build ran with `VERCEL=1`
+   on a Linux machine with Node 22 and Bun 1.3.11. Vercel's build machine
+   could still differ (Bun or Node version). The first real deploy settles
+   that.
+2. **Package install** depends on Lovable's mirror keeping the same URL
+   layout. If Lovable changes the mirror hostname, the rewrite in
+   `scripts/earth-install.sh` stops matching and the frozen install fails
+   loudly; it can't install the wrong versions. `package-lock.json` is
+   stale and must not be used for Earth.
 3. **Shared production database.** Every Earth deploy, previews included,
    reads and writes Venus's live data. Row-level security (Supabase's
    per-user access rules) still applies, the same as for any browser, and
@@ -341,21 +346,59 @@ Vercel: no credit gating, real rollback and real preview deploys. It costs
 about a day, and Venus and its Lovable editor are untouched. Keep option B
 as a small, documented step for later. Stop option C.
 
-**Before the first PR (no repo change):** run the local proof build with
-`VERCEL=1` on a clean clone, and check that Vercel can read Lovable's mirror
-by trying the install once.
-
-**First PR of the Earth track** (to `main`; nothing in it changes what
-Lovable builds or publishes):
-
-- `vercel.json` with `"framework": null`, the explicit `installCommand` and
-  `"buildCommand": "vite build"`, so the Vercel setup is reviewable in git
-  rather than hidden in dashboard settings;
-- `.vercel` added to `.gitignore`;
-- this file's status updated to "phase 1 live", with the Earth URL and the
-  outcome of the proof build.
+**First PR of the Earth track:** done; see "Phase 1 — what was built".
 
 **Second PR:** make `PUBLIC_BOOKING_ORIGIN` read `VITE_PUBLIC_APP_ORIGIN`
 (falling back to today's value), and make `notify-booking`'s `APP_URL` read
 a function secret the same way. Only needed once Earth should hand out its
 own links.
+
+---
+
+## Phase 1 — what was built (2026-10-01)
+
+### In the repo
+
+- `vercel.json`: framework **Other**, install `bash scripts/earth-install.sh`,
+  build `bun run build`. Vercel reads this file; Lovable ignores it.
+- `scripts/earth-install.sh`: points `bun.lock`'s download URLs at the
+  public npm registry (on the build machine only), then
+  `bun install --frozen-lockfile`.
+- `.gitignore`: `.vercel`.
+- `vite.config.ts`, `package.json` and `bun.lock` are **unchanged**, so
+  Venus builds and publishes exactly as before.
+
+### Proof build (on `main` at `8d08d08`, Node 22.22, Bun 1.3.11)
+
+- Install: 444 packages, frozen lockfile, all checksums matched.
+- `VERCEL=1 bun run build`: Nitro logged `[nitro:vercel] Using nodejs22.x
+runtime` and wrote `.vercel/output` (a 5 MB `__server.func` plus 2.3 MB of
+  static files). No `cloudflare-module` and no Lovable warnings.
+- Server function called directly: `/`, `/terms`, `/reset-password` and
+  `/wagmigaminglounge/book233A` return 200 with the `byob-build-id` meta
+  tag. `/does-not-exist` returns the app's 404 page. Every `/assets/*` file
+  the HTML references exists in the output.
+- Headless Chromium against the output, served the way Vercel routes it
+  (static files first, then the function): the sign-in page renders and
+  hydrates, and no page throws a JavaScript error. Supabase, PostHog and
+  OneSignal were unreachable from that sandbox, so login and data were
+  **not** tested; the booking page correctly showed "Booking unavailable"
+  instead of crashing.
+
+### Left to do (needs the Vercel and Supabase dashboards)
+
+1. Vercel → Add New Project → import `tanaygandhi/desk-session-manager`.
+   Leave the build settings alone (`vercel.json` sets them), production
+   branch `main`, no environment variables.
+2. Vercel → Settings → Functions → region nearest the customers and the
+   Supabase project (for example `bom1`).
+3. Vercel → Settings → Deployment Protection → protect preview deployments.
+4. Supabase → Authentication → URL Configuration → Redirect URLs: add the
+   Earth production URL (`https://<project>.vercel.app/**`) and a preview
+   wildcard (`https://<project>-*-<team>.vercel.app/**`). Leave Site URL
+   pointing at Venus.
+5. Smoke test on the Earth URL, with a test venue: email, Google and PIN
+   login; password reset; start, pause and stop a session; checkout amount
+   and invoice; public booking with captcha and a Razorpay **test**
+   payment; then redeploy and confirm the "new version" prompt appears.
+6. Update this status line with the Earth URL and the smoke-test result.
