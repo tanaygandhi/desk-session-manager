@@ -34,6 +34,9 @@ import { type Service } from "@/features/services/types";
 import { Dashboard } from "@/features/dashboard/dashboard";
 import { type Station } from "@/features/stations/model";
 import { ownerStepError, type OwnerField } from "./validate";
+import { createBranch } from "@/features/branches/api";
+import { setActiveBranch } from "@/features/branches/active-branch";
+import { useBranches } from "@/features/branches/branches-context";
 
 // ============ Onboarding Wizard ============
 
@@ -189,6 +192,17 @@ const WIZ_STEPS = [
   { n: 5, label: "Done" },
 ];
 
+/** "Add branch" (Settings → Branches): the same flow, step 1 picks the setup. */
+const BRANCH_STEPS = [
+  { n: 1, label: "Setup" },
+  { n: 2, label: "Branch" },
+  { n: 3, label: "Customize" },
+  { n: 4, label: "Stations" },
+  { n: 5, label: "Done" },
+];
+
+const isBizKey = (v: string | null | undefined): v is BizKey => BIZ_TYPES.some((b) => b.key === v);
+
 function slugify(value: string): string {
   return value
     .toLowerCase()
@@ -204,8 +218,27 @@ function initialsOf(value: string): string {
   return (parts[0][0] + (parts[1]?.[0] ?? "")).toUpperCase();
 }
 
-export function OnboardingWizard({ onDone }: { onDone: () => void }) {
+export function OnboardingWizard({
+  onDone,
+  mode = "owner",
+  onCancel,
+}: {
+  onDone: () => void;
+  /** "branch": adding a branch to an existing business (owner already known). */
+  mode?: "owner" | "branch";
+  onCancel?: () => void;
+}) {
   const [step, setStep] = useState(1);
+  const branchMode = mode === "branch";
+  const steps = branchMode ? BRANCH_STEPS : WIZ_STEPS;
+
+  // Branch mode — step 1: duplicate an existing branch's setup, or start fresh.
+  const { branches, current: currentBranch, refresh: refreshBranches } = useBranches();
+  const [setupChoice, setSetupChoice] = useState<"copy" | "fresh">("copy");
+  const [copyFrom, setCopyFrom] = useState<string>(currentBranch?.id ?? "");
+  const source = branches?.find((b) => b.id === copyFrom) ?? currentBranch ?? null;
+  const copying = branchMode && setupChoice === "copy" && Boolean(source);
+  const [createdSlug, setCreatedSlug] = useState("");
 
   // Step 1 — owner
   const [ownerName, setOwnerName] = useState("");
@@ -242,7 +275,7 @@ export function OnboardingWizard({ onDone }: { onDone: () => void }) {
   const biz = bizKey ? BIZ_TYPES.find((b) => b.key === bizKey)! : null;
 
   const countryInfo = WIZ_COUNTRIES.find((c) => c.code === country) ?? WIZ_COUNTRIES[0];
-  const pct = (step / WIZ_STEPS.length) * 100;
+  const pct = (step / steps.length) * 100;
   const firstName = ownerName.trim().split(/\s+/)[0] || "there";
 
   // Prefill identity from the signed-in Google account when available.
@@ -276,6 +309,13 @@ export function OnboardingWizard({ onDone }: { onDone: () => void }) {
   };
 
   const goNext = () => {
+    if (step === 1 && branchMode) {
+      // A copy keeps the source's business type (its stations and prices are for it).
+      if (copying && source)
+        setBizKey(isBizKey(source.businessType) ? source.businessType : "other");
+      setStep(2);
+      return;
+    }
     if (step === 1) {
       const problem = ownerStepError({ name: ownerName, phone, needsTerms, termsAccepted });
       setOwnerErrorState(problem);
@@ -286,7 +326,7 @@ export function OnboardingWizard({ onDone }: { onDone: () => void }) {
     if (step === 2) {
       if (!bizKey) return;
       if (!bizName.trim()) {
-        setNameError("Business name is required");
+        setNameError(branchMode ? "Branch name is required" : "Business name is required");
         return;
       }
       setNameError("");
@@ -295,11 +335,50 @@ export function OnboardingWizard({ onDone }: { onDone: () => void }) {
       return;
     }
     if (step === 3) {
-      void createBusiness();
+      void (branchMode ? createNewBranch() : createBusiness());
     }
   };
 
-  const goBack = () => setStep((s) => Math.max(1, s - 1));
+  const goBack = () => {
+    if (step === 1 && branchMode) onCancel?.();
+    else setStep((s) => Math.max(1, s - 1));
+  };
+
+  /**
+   * Branch mode: creates the branch (copying the chosen branch's setup, or the
+   * starter setup), then moves this tab into it so the station step and the
+   * rest of the app work on the new branch.
+   */
+  const createNewBranch = async () => {
+    if (creating) return;
+    setCreating(true);
+    try {
+      const id = await createBranch({
+        name: bizName.trim(),
+        businessType: bizKey ?? "other",
+        billingMode: biz?.billingMode === "service" ? "service" : "time",
+        copyFrom: copying && source ? source.id : null,
+      });
+      // The list must know the new branch before this tab moves into it.
+      await refreshBranches();
+      setActiveBranch(id);
+      // A copy already has the source's tax and currency; a fresh branch takes step 3's.
+      if (!copying) await saveWizardSettings();
+      try {
+        setCreatedSlug(String((await settingsApi.fetchTenant())?.slug ?? ""));
+      } catch {
+        // only shown on the summary
+      }
+      setStep(4);
+    } catch (err) {
+      console.error("[Branches] Adding a branch failed:", err);
+      toast.error("Couldn't add the branch", {
+        description: (err as Error)?.message ?? "Please try again.",
+      });
+    } finally {
+      setCreating(false);
+    }
+  };
 
   /** Creates the tenant + seeds defaults, then advances to the success step. */
   const createBusiness = async () => {
@@ -398,13 +477,16 @@ export function OnboardingWizard({ onDone }: { onDone: () => void }) {
   const skipCustomize = () => {
     applyCountry("IN");
     if (!slugTouched) setSlug(slugify(bizName));
-    void createBusiness();
+    void (branchMode ? createNewBranch() : createBusiness());
   };
 
   const finish = () => {
-    toast.success(`Welcome to BYOB, ${bizName}!`, {
-      description: `${countryInfo.label} · ₹ ${currency} · India time`,
-    });
+    if (branchMode)
+      toast.success(`${bizName} is ready`, { description: "You're now in this branch." });
+    else
+      toast.success(`Welcome to BYOB, ${bizName}!`, {
+        description: `${countryInfo.label} · ₹ ${currency} · India time`,
+      });
     onDone();
   };
 
@@ -417,11 +499,26 @@ export function OnboardingWizard({ onDone }: { onDone: () => void }) {
             <Receipt className="h-4 w-4" />
           </div>
           <div className="text-lg font-bold tracking-tight">BYOB</div>
+          {branchMode && (
+            <>
+              <span className="text-sm text-muted-foreground">· Add a branch</span>
+              {step < 4 && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="ml-auto text-muted-foreground"
+                  onClick={onCancel}
+                >
+                  Cancel
+                </Button>
+              )}
+            </>
+          )}
         </div>
 
         {/* Numbered step indicator */}
         <div className="mb-3 flex items-center justify-between">
-          {WIZ_STEPS.map((s, i) => {
+          {steps.map((s, i) => {
             const done = step > s.n;
             const active = step === s.n;
             return (
@@ -446,7 +543,7 @@ export function OnboardingWizard({ onDone }: { onDone: () => void }) {
                     {s.label}
                   </span>
                 </div>
-                {i < WIZ_STEPS.length - 1 && (
+                {i < steps.length - 1 && (
                   <div
                     className={cn("mx-2 h-px flex-1", step > s.n ? "bg-primary" : "bg-border")}
                   />
@@ -463,8 +560,77 @@ export function OnboardingWizard({ onDone }: { onDone: () => void }) {
         </div>
 
         <div key={step} className="animate-fade-in">
+          {/* Step 1 (branch) — Setup */}
+          {step === 1 && branchMode && (
+            <div>
+              <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Add a branch</h1>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Each branch has its own stations, prices, staff, bills and invoice numbers.
+              </p>
+              <div className="mt-8 grid gap-3" role="radiogroup" aria-label="Branch setup">
+                {source && (
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={setupChoice === "copy"}
+                    onClick={() => setSetupChoice("copy")}
+                    className={cn(
+                      "rounded-xl border bg-card p-4 text-left shadow-sm transition-colors",
+                      setupChoice === "copy"
+                        ? "border-primary ring-2 ring-primary/30"
+                        : "border-border hover:border-foreground/20",
+                    )}
+                  >
+                    <div className="text-sm font-semibold [overflow-wrap:anywhere]">
+                      Duplicate your existing setup at {source.name}
+                    </div>
+                    <div className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                      Copies stations, rate cards, services, menu, membership plans, modules, tax
+                      and opening hours. Customers, bills, staff PINs, stock and the booking link
+                      aren&apos;t copied.
+                    </div>
+                  </button>
+                )}
+                {setupChoice === "copy" && branches && branches.length > 1 && (
+                  <div className="space-y-1.5 pl-1">
+                    <Label htmlFor="copy-from">Copy from</Label>
+                    <Select value={copyFrom} onValueChange={setCopyFrom}>
+                      <SelectTrigger id="copy-from" className="h-11">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {branches.map((b) => (
+                          <SelectItem key={b.id} value={b.id}>
+                            {b.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={setupChoice === "fresh"}
+                  onClick={() => setSetupChoice("fresh")}
+                  className={cn(
+                    "rounded-xl border bg-card p-4 text-left shadow-sm transition-colors",
+                    setupChoice === "fresh"
+                      ? "border-primary ring-2 ring-primary/30"
+                      : "border-border hover:border-foreground/20",
+                  )}
+                >
+                  <div className="text-sm font-semibold">Start fresh</div>
+                  <div className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                    Starter stations and prices for the business type you pick, like a new venue.
+                  </div>
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Step 1 — You */}
-          {step === 1 && (
+          {step === 1 && !branchMode && (
             <div>
               <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
                 Let's start with you
@@ -573,24 +739,29 @@ export function OnboardingWizard({ onDone }: { onDone: () => void }) {
           {step === 2 && (
             <div>
               <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-                Tell us about your business
+                {branchMode ? "Name your branch" : "Tell us about your business"}
               </h1>
               <p className="mt-2 text-sm text-muted-foreground">
-                Pick one — we'll set up sensible defaults you can tweak later.
+                {copying && source
+                  ? `Same type as ${source.name}, so its stations and prices fit.`
+                  : "Pick one — we'll set up sensible defaults you can tweak later."}
               </p>
               <div className="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
                 {BIZ_TYPES.map((b) => {
                   const Icon = b.icon;
                   const selected = bizKey === b.key;
+                  const locked = copying && !selected;
                   return (
                     <button
                       key={b.key}
                       onClick={() => setBizKey(b.key)}
+                      disabled={locked}
                       className={cn(
                         "group relative flex h-full flex-col items-start rounded-xl border bg-card p-4 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md",
                         selected
                           ? "border-primary ring-2 ring-primary/30"
                           : "border-border hover:border-foreground/20",
+                        locked && "pointer-events-none opacity-40",
                       )}
                     >
                       {selected && (
@@ -617,7 +788,7 @@ export function OnboardingWizard({ onDone }: { onDone: () => void }) {
 
               {biz && (
                 <div className="mt-6 animate-fade-in space-y-1.5">
-                  <Label htmlFor="biz-name">Business name</Label>
+                  <Label htmlFor="biz-name">{branchMode ? "Branch name" : "Business name"}</Label>
                   <Input
                     id="biz-name"
                     value={bizName}
@@ -626,10 +797,16 @@ export function OnboardingWizard({ onDone }: { onDone: () => void }) {
                       setBizName(e.target.value);
                       if (!slugTouched) setSlug(slugify(e.target.value));
                     }}
-                    placeholder={`e.g. ${biz.title === "Other" ? "My Business" : biz.title}`}
+                    placeholder={
+                      branchMode
+                        ? "e.g. Indiranagar or WAGMI HSR Layout"
+                        : `e.g. ${biz.title === "Other" ? "My Business" : biz.title}`
+                    }
                     className="h-11"
                   />
-                  <p className="text-xs text-muted-foreground">{biz.tagline}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {branchMode ? "Shown on the branch switcher, bills and receipts." : biz.tagline}
+                  </p>
                   {nameError && <p className="text-xs text-destructive">{nameError}</p>}
                 </div>
               )}
@@ -663,53 +840,67 @@ export function OnboardingWizard({ onDone }: { onDone: () => void }) {
                   </div>
                 </div>
 
-                <div className="space-y-1.5">
-                  <Label htmlFor="wiz-slug">Workspace URL</Label>
-                  <div className="flex items-center gap-2">
-                    <span className="grid h-11 shrink-0 place-items-center rounded-md border border-input bg-muted px-3 text-sm font-medium text-muted-foreground">
-                      getbyob.com/
-                    </span>
-                    <Input
-                      id="wiz-slug"
-                      value={slug}
-                      maxLength={40}
-                      onChange={(e) => {
-                        setSlugTouched(true);
-                        setSlug(slugify(e.target.value));
-                      }}
-                      className="h-11"
-                      placeholder="my-business"
-                    />
+                {copying && source && (
+                  <div className="rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-sm [overflow-wrap:anywhere]">
+                    <div className="font-medium">Tax and settings copied from {source.name}</div>
+                    <div className="mt-0.5 text-xs text-muted-foreground">
+                      Tax, GSTIN, opening hours, happy hour and loyalty rules match {source.name}.
+                      Change them for this branch in Settings → Business Profile.
+                    </div>
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    Your public booking link will use this slug.
-                  </p>
-                </div>
+                )}
 
-                <div className="grid gap-4 sm:grid-cols-2">
+                {!branchMode && (
                   <div className="space-y-1.5">
-                    <Label htmlFor="wiz-tax-rate">Tax rate (%)</Label>
-                    <Input
-                      id="wiz-tax-rate"
-                      value={taxRate}
-                      inputMode="numeric"
-                      onChange={(e) =>
-                        setTaxRate(e.target.value.replace(/[^\d.]/g, "").slice(0, 5))
-                      }
-                      className="h-11"
-                    />
+                    <Label htmlFor="wiz-slug">Workspace URL</Label>
+                    <div className="flex items-center gap-2">
+                      <span className="grid h-11 shrink-0 place-items-center rounded-md border border-input bg-muted px-3 text-sm font-medium text-muted-foreground">
+                        getbyob.com/
+                      </span>
+                      <Input
+                        id="wiz-slug"
+                        value={slug}
+                        maxLength={40}
+                        onChange={(e) => {
+                          setSlugTouched(true);
+                          setSlug(slugify(e.target.value));
+                        }}
+                        className="h-11"
+                        placeholder="my-business"
+                      />
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Your public booking link will use this slug.
+                    </p>
                   </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="wiz-tax-label">Tax label</Label>
-                    <Input
-                      id="wiz-tax-label"
-                      value={taxLabel}
-                      maxLength={24}
-                      onChange={(e) => setTaxLabel(e.target.value)}
-                      className="h-11"
-                    />
+                )}
+
+                {!copying && (
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="wiz-tax-rate">Tax rate (%)</Label>
+                      <Input
+                        id="wiz-tax-rate"
+                        value={taxRate}
+                        inputMode="numeric"
+                        onChange={(e) =>
+                          setTaxRate(e.target.value.replace(/[^\d.]/g, "").slice(0, 5))
+                        }
+                        className="h-11"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="wiz-tax-label">Tax label</Label>
+                      <Input
+                        id="wiz-tax-label"
+                        value={taxLabel}
+                        maxLength={24}
+                        onChange={(e) => setTaxLabel(e.target.value)}
+                        className="h-11"
+                      />
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
             </div>
           )}
@@ -717,8 +908,63 @@ export function OnboardingWizard({ onDone }: { onDone: () => void }) {
           {/* Step 4 — Your Stations */}
           {step === 4 && <StationSetupStep onContinue={() => setStep(5)} />}
 
+          {/* Step 5 (branch) — Summary */}
+          {step === 5 && branchMode && (
+            <div className="text-center">
+              <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-emerald-500/15 text-emerald-500 animate-scale-in">
+                <Check className="h-8 w-8" strokeWidth={3} />
+              </div>
+              <h1 className="mt-6 text-2xl font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-3xl">
+                {bizName} is ready
+              </h1>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Switch branches any time from the coloured pill at the top.
+              </p>
+              <div className="mx-auto mt-8 max-w-md rounded-xl border border-border bg-card p-5 text-left shadow-sm [overflow-wrap:anywhere]">
+                <div className="grid grid-cols-2 gap-4 text-sm [&>div]:min-w-0">
+                  <div>
+                    <div className="text-xs uppercase tracking-wide text-muted-foreground">
+                      Branch
+                    </div>
+                    <div className="mt-0.5 font-semibold">{bizName}</div>
+                    <div className="text-xs text-muted-foreground">{biz?.title ?? "—"}</div>
+                  </div>
+                  <div>
+                    <div className="text-xs uppercase tracking-wide text-muted-foreground">
+                      Setup
+                    </div>
+                    <div className="mt-0.5 font-semibold">
+                      {copying && source ? `Copied from ${source.name}` : "Starter setup"}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-xs uppercase tracking-wide text-muted-foreground">Tax</div>
+                    <div className="mt-0.5 font-semibold">
+                      {copying ? "Same as source" : `${taxRate || "0"}% ${taxLabel}`}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-xs uppercase tracking-wide text-muted-foreground">
+                      Staff PIN Workspace ID
+                    </div>
+                    <div className="mt-0.5 break-all font-mono font-semibold">
+                      {createdSlug || "—"}
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <p className="mx-auto mt-4 max-w-md text-xs leading-relaxed text-muted-foreground">
+                Staff sign in to this branch with its Workspace ID. Add their PINs in Settings →
+                Staff while you&apos;re in this branch.
+              </p>
+              <Button onClick={finish} className="mt-8 h-11 w-full max-w-xs text-base">
+                Go to {bizName.length > 24 ? "branch" : bizName}
+              </Button>
+            </div>
+          )}
+
           {/* Step 5 — Summary */}
-          {step === 5 && (
+          {step === 5 && !branchMode && (
             <div className="text-center">
               <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-emerald-500/15 text-emerald-500 animate-scale-in">
                 <Check className="h-8 w-8" strokeWidth={3} />
@@ -800,17 +1046,25 @@ export function OnboardingWizard({ onDone }: { onDone: () => void }) {
             <Button
               variant="ghost"
               onClick={goBack}
-              disabled={step === 1}
+              disabled={step === 1 && !branchMode}
               className="text-muted-foreground"
             >
-              Back
+              {step === 1 && branchMode ? "Cancel" : "Back"}
             </Button>
             <Button
               onClick={goNext}
               disabled={(step === 2 && !bizKey) || creating}
               className="min-w-28"
             >
-              {creating ? "Setting up..." : step === 3 ? "Finish" : "Next"}
+              {creating
+                ? branchMode
+                  ? "Adding branch..."
+                  : "Setting up..."
+                : step === 3
+                  ? branchMode
+                    ? "Add branch"
+                    : "Finish"
+                  : "Next"}
             </Button>
           </div>
         )}

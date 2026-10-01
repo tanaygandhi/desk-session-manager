@@ -272,3 +272,9 @@
     display: none !important;
   }
 }
+
+/* Branch pill (features/branches/branch-pill.tsx): glows in its neon colour in dark mode.
+   A filter, not box-shadow, so the keyboard focus ring (a box-shadow) still shows. */
+.dark .branch-glow {
+  filter: drop-shadow(0 0 7px var(--branch));
+}

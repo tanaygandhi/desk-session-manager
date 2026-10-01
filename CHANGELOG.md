@@ -14,6 +14,32 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-10-01 — Branches: switch branch, add a branch (multi-location, phases 1–3)
+
+Scope: `docs/scopes/2026-10-01-multi-location.md`. Each branch is its own venue (own stations, prices, staff
+PINs, bills, invoice series, booking link) inside an organisation.
+
+- **Database** (migrations `20261001_branches.sql` + `branches_list_slug`, live): `organisations`,
+  `org_members` (back-filled: every venue its own organisation, its owners as organisation owners),
+  `tenants.organisation_id` / `branch_color`; `get_my_tenant_id()` honours the `x-byob-branch` header for
+  members (see SECURITY.md); `list_my_branches()`; `create_branch()` (fresh starter setup, or a copy of an
+  existing branch: settings, tax/GSTIN, device types, stations, rate cards, services, menu without stock,
+  modules, membership plans -- not customers, bills, coupons, staff PINs, address or booking link; own
+  invoice prefix from the branch's initials); `create_tenant_with_owner()` also creates the organisation;
+  `seed_tenant_defaults()` body moved to `_seed_tenant_defaults()` (wrapper keeps its check).
+- **Switcher** (`src/features/branches/`): a neon pill in the header (branch colour fill, dark text,
+  glows in dark mode; short name on phones) with the branch list, "Add branch" and "Manage branches"; a
+  strip in the branch colour across the top once there are 2+ branches. The branch is per browser tab
+  (sessionStorage, survives refresh; last choice seeds new tabs) and sent as a header on database calls;
+  switching re-mounts the dashboard on the same screen. PIN staff get no pill.
+- **Settings → Branches**: every branch with colour, station / live counts, its staff PIN Workspace ID
+  (copy button), Switch, Add branch.
+- **Add branch** runs the onboarding wizard in branch mode: Setup ("Duplicate your existing setup at
+  {branch}" with a Copy-from picker, or Start fresh) → Branch (type locked to the source's when
+  duplicating) → Customize (tax only when fresh) → Stations (the new branch's) → Done (Workspace ID).
+- Checkout sends the tab's branch (`branch_id`) to `stop-session`; the function forwards it (deploy pending).
+- The comfort check-in is considered once per page load (switching branch re-mounts the dashboard).
+
 ## 2026-10-01 — Screens in the address bar, late-night heatmap
 
 - **Refresh keeps your place** (QA #12; `src/features/dashboard/screen-url.ts`, + tests): the open screen

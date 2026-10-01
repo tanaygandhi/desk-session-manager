@@ -15,6 +15,8 @@ import { LoginScreen } from "@/features/auth/login-screen";
 import { THEME_KEY, readLocal, writeLocal } from "@/lib/local-storage";
 import { LazyScreen, ScreenSpinner, lazyScreen } from "@/lib/lazy-screen";
 import { validateScreenSearch } from "@/features/dashboard/screen-url";
+import { BranchesProvider, useBranches } from "@/features/branches/branches-context";
+import { useActiveBranchId } from "@/features/branches/active-branch";
 
 // The sign-in page loads only the sign-in screen; the dashboard and the set-up
 // wizard download when they're needed (audit structure #2).
@@ -210,8 +212,8 @@ function RouteRoot() {
     );
 
   return (
-    <LazyScreen fullScreen>
-      <Dashboard
+    <BranchesProvider>
+      <SignedInApp
         dark={dark}
         onToggleDark={toggleDark}
         onLogout={() => {
@@ -219,6 +221,32 @@ function RouteRoot() {
           track("user_logged_out");
         }}
       />
+    </BranchesProvider>
+  );
+}
+
+/**
+ * The dashboard for this tab's branch. Switching branch re-mounts it (key), so
+ * nothing from the previous branch can stay on screen; "Add branch" runs the
+ * onboarding wizard in branch mode in its place.
+ */
+function SignedInApp(props: { dark: boolean; onToggleDark: () => void; onLogout: () => void }) {
+  const branchId = useActiveBranchId();
+  const { branches, addingBranch, closeAddBranch } = useBranches();
+
+  // A remembered branch is checked against the list before anything loads.
+  if (branchId && branches === null) return <ScreenSpinner fullScreen />;
+
+  if (addingBranch)
+    return (
+      <LazyScreen fullScreen>
+        <OnboardingWizard mode="branch" onDone={closeAddBranch} onCancel={closeAddBranch} />
+      </LazyScreen>
+    );
+
+  return (
+    <LazyScreen fullScreen>
+      <Dashboard key={branchId ?? "home"} {...props} />
     </LazyScreen>
   );
 }

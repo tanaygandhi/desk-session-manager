@@ -92,3 +92,21 @@ tenant-agnostic audit were each scoped before building.
 **Revisit when**: Lovable credit exhaustion becomes a recurring blocker
 even when funded properly, or when Project Earth is actually scoped and
 someone commits to owning the Nitro/Vercel config rewrite.
+
+---
+
+## 2026-10-01 — Multi-location: a branch is a venue inside an organisation
+
+**Decision**: branches of one business are separate venues (`tenants` rows) grouped by a new
+`organisations` table, not a `location_id` inside one venue. The owner switches branch per browser tab;
+the database resolves the active branch from a request header, checked against organisation membership.
+
+**Why**: every table, 109 of 111 security policies and 48 functions already isolate by venue. A branch
+that *is* a venue inherits its own stations, bills, invoice series, GSTIN, booking link and PIN staff
+with no rework, on a live database with real bills. A `location_id` would have touched ~25 tables, most
+policies and every analytics rollup for the same result.
+
+**Accepted for now**: customers, memberships and loyalty points are per branch (a member of one branch
+isn't known at another). Sharing them across an organisation is the planned v2. Owner-only for now; an
+"admin" role needs an invite flow that doesn't exist yet. Full scope and open questions:
+`docs/scopes/2026-10-01-multi-location.md`.

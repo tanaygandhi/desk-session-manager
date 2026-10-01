@@ -106,6 +106,7 @@ import {
   type StationsTab,
 } from "@/features/dashboard/screen-url";
 import { useNavigate, useSearch } from "@tanstack/react-router";
+import { BranchPill, BranchStrip } from "@/features/branches/branch-pill";
 import { MobileBottomNav, SidebarNav } from "@/features/dashboard/nav";
 import { PlaceholderView } from "@/features/dashboard/placeholder-view";
 import { AddItemsModal } from "@/features/fnb/add-items-modal";
@@ -160,6 +161,9 @@ const SessionHistoryView = lazyScreen(
 const SettingsPage = lazyScreen(() => import("@/features/settings/settings-page"), "SettingsPage");
 const StaffView = lazyScreen(() => import("@/features/staff/staff-view"), "StaffView");
 const BookingsView = lazyScreen(() => import("@/features/bookings/bookings-view"), "BookingsView");
+
+/** The comfort check-in is considered once per page load, not per dashboard mount. */
+let comfortCheckInCheckedThisLoad = false;
 
 export function Dashboard({
   dark,
@@ -225,13 +229,13 @@ export function Dashboard({
 
   // "Welcome back" comfort check-in for returning users (skipped for brand-new
   // accounts — the onboarding wizard + welcome toasts already cover those).
+  // Once per page load: switching branch re-mounts the dashboard.
   const [comfortCheckInOpen, setComfortCheckInOpen] = useState(false);
-  const comfortCheckInChecked = useRef(false);
   useEffect(() => {
-    if (comfortCheckInChecked.current) return;
+    if (comfortCheckInCheckedThisLoad) return;
     const uid = authUser?.id ?? null;
     if (!uid) return;
-    comfortCheckInChecked.current = true;
+    comfortCheckInCheckedThisLoad = true;
     if (
       shouldShowComfortCheckIn({ userId: uid, profileCreatedAt: authProfile?.created_at ?? null })
     ) {
@@ -1295,8 +1299,9 @@ export function Dashboard({
       <div className="min-h-screen bg-background text-foreground">
         {/* Top nav */}
         <header className="sticky top-0 z-40 border-b border-border bg-background/80 backdrop-blur">
+          <BranchStrip className="absolute inset-x-0 top-0" />
           <div className="flex items-center justify-between gap-4 px-4 py-3 sm:px-6">
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2">
               <Button
                 variant="ghost"
                 size="icon"
@@ -1306,12 +1311,14 @@ export function Dashboard({
               >
                 <Menu className="h-4 w-4" />
               </Button>
-              <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-foreground text-background">
+              {/* On phones the branch pill takes the logo's place. */}
+              <div className="hidden h-8 w-8 shrink-0 place-items-center rounded-lg bg-foreground text-background sm:grid">
                 <Receipt className="h-4 w-4" />
               </div>
-              <div className="min-w-0">
+              <div className="hidden min-w-0 sm:block">
                 <div className="truncate text-base font-bold tracking-tight">BYOB</div>
               </div>
+              <BranchPill onManage={() => goTo("settings", { settingsTab: "branches" })} />
             </div>
             <div className="flex items-center gap-2">
               <WelcomeDialog
