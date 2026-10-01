@@ -263,8 +263,10 @@ npm registry. Nothing needs adding.
   - All three settings live in `vercel.json` (framework **Other**, install
     `bash scripts/earth-install.sh`, build `bun run build`). Nitro writes
     `.vercel/output`, which Vercel picks up directly.
-- **Plan**: Vercel's free Hobby plan is for non-commercial use only. BYOB
-  bills real cafes, so budget for Pro.
+- **Plan: Hobby (free), decided 2026-10-01.** Vercel's terms limit Hobby to
+  non-commercial use and BYOB bills real cafes, so Vercel could pause the
+  project. Accepted while Earth has no customers; revisit before sending
+  real traffic to it.
 - **Region**: SSR runs on Vercel Functions in a single region. Lovable's
   Cloudflare target runs close to each visitor. Pick the region nearest the
   customers and the Supabase project (for example `bom1` Mumbai). Check that
@@ -334,7 +336,9 @@ npm registry. Nothing needs adding.
 7. **OneSignal push** and anything else registered to one domain
    (check Razorpay's allowed website settings before taking live payments
    on Earth).
-8. **Cost**: Vercel Pro for commercial use.
+8. **Plan**: Earth runs on Vercel Hobby, which Vercel's terms reserve for
+   non-commercial use (see "Deploy pipeline"). A paused project would take
+   Earth down; Venus is unaffected either way.
 
 ---
 
@@ -348,10 +352,10 @@ as a small, documented step for later. Stop option C.
 
 **First PR of the Earth track:** done; see "Phase 1 — what was built".
 
-**Second PR:** make `PUBLIC_BOOKING_ORIGIN` read `VITE_PUBLIC_APP_ORIGIN`
-(falling back to today's value), and make `notify-booking`'s `APP_URL` read
-a function secret the same way. Only needed once Earth should hand out its
-own links.
+**Second PR:** open as #2 (`claude/earth-public-origin`). `PUBLIC_BOOKING_ORIGIN`
+reads `VITE_PUBLIC_APP_ORIGIN` and `notify-booking`'s `APP_URL` reads a
+`PUBLIC_APP_URL` function secret, both falling back to Venus. Only needed
+once Earth should hand out its own links.
 
 ---
 
@@ -365,14 +369,16 @@ own links.
   public npm registry (on the build machine only), then
   `bun install --frozen-lockfile`.
 - `.gitignore`: `.vercel`.
+- `scripts/earth-smoke.mjs`: the smoke test for step 5 below. No new
+  dependencies; it uses Playwright only if it is already installed.
 - `vite.config.ts`, `package.json` and `bun.lock` are **unchanged**, so
   Venus builds and publishes exactly as before.
 
 ### Proof build (on `main` at `8d08d08`, Node 22.22, Bun 1.3.11)
 
 - Install: 444 packages, frozen lockfile, all checksums matched.
-- `VERCEL=1 bun run build`: Nitro logged `[nitro:vercel] Using nodejs22.x
-runtime` and wrote `.vercel/output` (a 5 MB `__server.func` plus 2.3 MB of
+- `VERCEL=1 bun run build`: Nitro logged `[nitro:vercel] Using nodejs22.x runtime`
+  and wrote `.vercel/output` (a 5 MB `__server.func` plus 2.3 MB of
   static files). No `cloudflare-module` and no Lovable warnings.
 - Server function called directly: `/`, `/terms`, `/reset-password` and
   `/wagmigaminglounge/book233A` return 200 with the `byob-build-id` meta
@@ -397,8 +403,14 @@ runtime` and wrote `.vercel/output` (a 5 MB `__server.func` plus 2.3 MB of
    Earth production URL (`https://<project>.vercel.app/**`) and a preview
    wildcard (`https://<project>-*-<team>.vercel.app/**`). Leave Site URL
    pointing at Venus.
-5. Smoke test on the Earth URL, with a test venue: email, Google and PIN
-   login; password reset; start, pause and stop a session; checkout amount
-   and invoice; public booking with captcha and a Razorpay **test**
-   payment; then redeploy and confirm the "new version" prompt appears.
+5. Run `node scripts/earth-smoke.mjs https://<earth-url>`. It checks the
+   pages, build id, assets, the absence of Lovable's badge, and (with
+   Playwright installed) that pages run without JavaScript errors and the
+   sign-in form appears. Set `EARTH_TEST_EMAIL` and `EARTH_TEST_PASSWORD`
+   for a **test venue** to include an email login; that login is real and
+   is recorded in the test account's login history. For protected previews,
+   set `EARTH_BYPASS_SECRET`. Then check by hand what the script can't:
+   Google and PIN login, password reset, start/pause/stop a session,
+   checkout amount and invoice, public booking with captcha and a Razorpay
+   **test** payment, and the "new version" prompt after a redeploy.
 6. Update this status line with the Earth URL and the smoke-test result.
