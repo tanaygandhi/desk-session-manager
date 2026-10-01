@@ -14,6 +14,7 @@ import { MfaEnrollScreen, MfaVerifyScreen } from "@/features/auth/mfa-screens";
 import { LoginScreen } from "@/features/auth/login-screen";
 import { THEME_KEY, readLocal, writeLocal } from "@/lib/local-storage";
 import { LazyScreen, ScreenSpinner, lazyScreen } from "@/lib/lazy-screen";
+import { validateScreenSearch } from "@/features/dashboard/screen-url";
 
 // The sign-in page loads only the sign-in screen; the dashboard and the set-up
 // wizard download when they're needed (audit structure #2).
@@ -27,6 +28,8 @@ const OnboardingWizard = lazyScreen(
 initPostHog();
 
 export const Route = createFileRoute("/")({
+  // Which dashboard screen is open (?view=analytics); see screen-url.ts.
+  validateSearch: validateScreenSearch,
   head: () => ({
     meta: [
       { title: "BYOB — Build Your Own Billing" },

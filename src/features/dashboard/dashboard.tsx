@@ -98,6 +98,14 @@ import {
   type NavKey,
   PLACEHOLDER_TITLES,
 } from "@/features/dashboard/nav-config";
+import {
+  readScreen,
+  sameScreen,
+  screenSearch,
+  type SettingsTab,
+  type StationsTab,
+} from "@/features/dashboard/screen-url";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { MobileBottomNav, SidebarNav } from "@/features/dashboard/nav";
 import { PlaceholderView } from "@/features/dashboard/placeholder-view";
 import { AddItemsModal } from "@/features/fnb/add-items-modal";
@@ -170,8 +178,26 @@ export function Dashboard({
   const [booted, setBooted] = useState(false);
   const [selected, setSelected] = useState<Station | null>(null);
   const [detailsInitialView, setDetailsInitialView] = useState<"details" | "bill">("details");
-  const [activeNav, setActiveNav] = useState<NavKey>("stations");
-  const [stationsSubTab, setStationsSubTab] = useState<"live" | "history">("live");
+  // The open screen comes from the address bar (screen-url.ts): refresh keeps
+  // it, Back returns to the previous screen.
+  const search = useSearch({ from: "/" });
+  const navigate = useNavigate();
+  const screen = readScreen(search);
+  const stationsSubTab = screen.stationsTab;
+  const goTo = useCallback(
+    (
+      nav: NavKey,
+      opts: { stationsTab?: StationsTab; settingsTab?: SettingsTab; replace?: boolean } = {},
+    ) => {
+      const next = screenSearch(nav, opts);
+      if (sameScreen(next, search)) return;
+      void navigate({ to: "/", search: next, replace: opts.replace });
+    },
+    [navigate, search],
+  );
+  const setActiveNav = (nav: NavKey) => goTo(nav);
+  const setStationsSubTab = (tab: StationsTab) =>
+    goTo("stations", { stationsTab: tab, replace: true });
   const [sessionLog, setSessionLog] = useState<SessionLogEntry[]>([]);
 
   // Link this device to the signed-in user/tenant for push targeting.
@@ -215,6 +241,15 @@ export function Dashboard({
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [modules, setModules] = useState<ModuleState[]>(DEFAULT_MODULES);
+  // Until the venue's modules load, trust the URL (so /?view=fnb doesn't flash
+  // Stations); after that a switched-off module's screen falls back to Stations.
+  const [modulesLoaded, setModulesLoaded] = useState(false);
+  const navAllowed = (key: NavKey) =>
+    !modulesLoaded || !(key in MODULE_DEFS) || modules.some((m) => m.key === key && m.enabled);
+  const activeNav: NavKey = navAllowed(screen.nav) ? screen.nav : "stations";
+  useEffect(() => {
+    if (activeNav !== screen.nav) goTo("stations", { replace: true });
+  }, [activeNav, screen.nav, goTo]);
   const [rateCards, setRateCards] = useState<RateCard[]>(DEFAULT_RATE_CARDS);
   const [staff, setStaff] = useState<StaffMember[]>(DEFAULT_STAFF);
   const [cafeProfile, setCafeProfile] = useState<CafeProfile>(DEFAULT_CAFE_PROFILE);
@@ -546,13 +581,17 @@ export function Dashboard({
     (async () => {
       try {
         const cfg = await settingsApi.fetchModuleConfig();
-        if (!cfg || cancelled) return;
-        moduleConfigId.current = cfg.id;
-        if (Array.isArray(cfg.modules) && cfg.modules.length > 0) {
-          setModules(cfg.modules as ModuleState[]);
+        if (cancelled) return;
+        if (cfg) {
+          moduleConfigId.current = cfg.id;
+          if (Array.isArray(cfg.modules) && cfg.modules.length > 0) {
+            setModules(cfg.modules as ModuleState[]);
+          }
         }
+        setModulesLoaded(true);
       } catch (err) {
         console.warn("[Supabase] Module config fetch failed:", (err as Error)?.message);
+        // Unknown which modules are on: keep showing whatever the URL asks for.
       }
     })();
     return () => {
@@ -574,7 +613,7 @@ export function Dashboard({
       persistModules(next);
       return next;
     });
-    if (!enabled && activeNav === key) setActiveNav("stations");
+    if (!enabled && activeNav === key) goTo("stations", { replace: true });
   };
 
   const reorderModules = (fromKey: ModuleKey, toKey: ModuleKey) => {
@@ -1449,6 +1488,8 @@ export function Dashboard({
                 ) : activeNav === "settings" ? (
                   <MotionWrapper id="settings">
                     <SettingsPage
+                      tab={screen.settingsTab}
+                      onTabChange={(tab) => goTo("settings", { settingsTab: tab, replace: true })}
                       modules={modules}
                       onToggle={toggleModule}
                       onReorder={reorderModules}
