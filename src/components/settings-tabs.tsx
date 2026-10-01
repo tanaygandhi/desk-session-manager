@@ -61,6 +61,7 @@ import {
 } from "@/components/ui/tooltip";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
+import { useBranches } from "@/features/branches/branches-context";
 
 /** Label with a short tooltip explaining the practical effect of the field. */
 export function FieldLabel({
@@ -150,6 +151,8 @@ export interface StaffMember {
 
 export interface CafeProfile {
   businessName: string;
+  /** Which location this venue is ("Indiranagar"); shown on the branch switcher. */
+  branchName: string;
   city: string;
   businessType: string;
   currency: string;
@@ -183,6 +186,7 @@ export const DEFAULT_STAFF: StaffMember[] = [];
 
 export const DEFAULT_CAFE_PROFILE: CafeProfile = {
   businessName: "",
+  branchName: "",
   city: "",
   businessType: "gaming",
   currency: "₹",
@@ -1773,6 +1777,8 @@ export function BusinessProfileTab({
   profile: CafeProfile;
   setProfile: (fn: (prev: CafeProfile) => CafeProfile) => void;
 }) {
+  // The branch switcher shows the branch name: reload it after a save.
+  const { refresh: refreshBranches } = useBranches();
   const set = <K extends keyof CafeProfile>(key: K, value: CafeProfile[K]) =>
     setProfile((prev) => ({ ...prev, [key]: value }));
   const [loading, setLoading] = useState(true);
@@ -1950,6 +1956,21 @@ export function BusinessProfileTab({
             />
           </div>
           <div className="space-y-1.5 sm:col-span-2">
+            <FieldLabel
+              htmlFor="bp-branch"
+              tip={"Which location this is, e.g. Indiranagar. Shown on the branch switcher; bills keep the business name. Leave empty if you have one location."}
+            >
+              Branch name
+            </FieldLabel>
+            <Input
+              id="bp-branch"
+              value={profile.branchName}
+              maxLength={80}
+              placeholder="e.g. Indiranagar"
+              onChange={(e) => set("branchName", e.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
             <FieldLabel htmlFor="bp-address" tip={"Full address printed on customer invoices."}>Address</FieldLabel>
             <Textarea
               id="bp-address"
@@ -2051,6 +2072,7 @@ export function BusinessProfileTab({
           onClick={async () => {
             try {
               await api.saveTenantProfile(profile);
+              void refreshBranches();
               toast.success("Settings saved", { description: profile.businessName });
               track("settings_saved", { tab: "profile" });
             } catch (err) {

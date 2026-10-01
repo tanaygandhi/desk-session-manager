@@ -34,7 +34,7 @@ import { type Service } from "@/features/services/types";
 import { Dashboard } from "@/features/dashboard/dashboard";
 import { type Station } from "@/features/stations/model";
 import { ownerStepError, type OwnerField } from "./validate";
-import { createBranch } from "@/features/branches/api";
+import { branchLabel, createBranch } from "@/features/branches/api";
 import { setActiveBranch } from "@/features/branches/active-branch";
 import { useBranches } from "@/features/branches/branches-context";
 
@@ -582,7 +582,7 @@ export function OnboardingWizard({
                     )}
                   >
                     <div className="text-sm font-semibold [overflow-wrap:anywhere]">
-                      Duplicate your existing setup at {source.name}
+                      Duplicate your existing setup at {branchLabel(source)}
                     </div>
                     <div className="mt-1 text-xs leading-relaxed text-muted-foreground">
                       Copies stations, rate cards, services, menu, membership plans, modules, tax
@@ -601,7 +601,7 @@ export function OnboardingWizard({
                       <SelectContent>
                         {branches.map((b) => (
                           <SelectItem key={b.id} value={b.id}>
-                            {b.name}
+                            {branchLabel(b)}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -743,7 +743,7 @@ export function OnboardingWizard({
               </h1>
               <p className="mt-2 text-sm text-muted-foreground">
                 {copying && source
-                  ? `Same type as ${source.name}, so its stations and prices fit.`
+                  ? `Same type as ${branchLabel(source)}, so its stations and prices fit.`
                   : "Pick one — we'll set up sensible defaults you can tweak later."}
               </p>
               <div className="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
@@ -799,13 +799,17 @@ export function OnboardingWizard({
                     }}
                     placeholder={
                       branchMode
-                        ? "e.g. Indiranagar or WAGMI HSR Layout"
+                        ? "e.g. Indiranagar"
                         : `e.g. ${biz.title === "Other" ? "My Business" : biz.title}`
                     }
                     className="h-11"
                   />
                   <p className="text-xs text-muted-foreground">
-                    {branchMode ? "Shown on the branch switcher, bills and receipts." : biz.tagline}
+                    {branchMode
+                      ? `Shown on the branch switcher. Bills keep your business name${
+                          currentBranch ? ` (${currentBranch.name})` : ""
+                        }; change either in Settings → Business Profile.`
+                      : biz.tagline}
                   </p>
                   {nameError && <p className="text-xs text-destructive">{nameError}</p>}
                 </div>
@@ -842,10 +846,13 @@ export function OnboardingWizard({
 
                 {copying && source && (
                   <div className="rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-sm [overflow-wrap:anywhere]">
-                    <div className="font-medium">Tax and settings copied from {source.name}</div>
+                    <div className="font-medium">
+                      Tax and settings copied from {branchLabel(source)}
+                    </div>
                     <div className="mt-0.5 text-xs text-muted-foreground">
-                      Tax, GSTIN, opening hours, happy hour and loyalty rules match {source.name}.
-                      Change them for this branch in Settings → Business Profile.
+                      Tax, GSTIN, opening hours, happy hour and loyalty rules match{" "}
+                      {branchLabel(source)}. Change them for this branch in Settings → Business
+                      Profile.
                     </div>
                   </div>
                 )}
@@ -927,14 +934,17 @@ export function OnboardingWizard({
                       Branch
                     </div>
                     <div className="mt-0.5 font-semibold">{bizName}</div>
-                    <div className="text-xs text-muted-foreground">{biz?.title ?? "—"}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {currentBranch ? `${currentBranch.name} · ` : ""}
+                      {biz?.title ?? "—"}
+                    </div>
                   </div>
                   <div>
                     <div className="text-xs uppercase tracking-wide text-muted-foreground">
                       Setup
                     </div>
                     <div className="mt-0.5 font-semibold">
-                      {copying && source ? `Copied from ${source.name}` : "Starter setup"}
+                      {copying && source ? `Copied from ${branchLabel(source)}` : "Starter setup"}
                     </div>
                   </div>
                   <div>

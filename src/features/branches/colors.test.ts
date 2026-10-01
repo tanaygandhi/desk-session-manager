@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { toBranch } from "./api";
+import { branchLabel, toBranch } from "./api";
 import { BRANCH_COLORS, branchFill, branchInk, shortBranchName } from "./colors";
 
 function luminance(hex: string) {
@@ -34,8 +34,9 @@ describe("toBranch", () => {
     expect(
       toBranch({
         id: "a",
-        name: "WAGMI Indiranagar",
-        slug: "wagmi-indiranagar",
+        name: "WAGMI Gaming",
+        branch_name: " Indiranagar ",
+        slug: "wagmi-gaming-indiranagar",
         color: "#FF4FD8",
         business_type: "gaming",
         stations: 8,
@@ -44,14 +45,24 @@ describe("toBranch", () => {
       }),
     ).toEqual({
       id: "a",
-      name: "WAGMI Indiranagar",
-      slug: "wagmi-indiranagar",
+      name: "WAGMI Gaming",
+      branchName: "Indiranagar",
+      slug: "wagmi-gaming-indiranagar",
       color: "#FF4FD8",
       businessType: "gaming",
       stations: 8,
       liveSessions: 2,
       isHome: false,
     });
+  });
+});
+
+describe("branchLabel", () => {
+  it("prefers the branch name, else the business name", () => {
+    const row = { id: "a", name: "WAGMI Gaming", slug: "x", color: "#22E5FF" };
+    expect(branchLabel(toBranch({ ...row, branch_name: "Koramangala" }))).toBe("Koramangala");
+    expect(branchLabel(toBranch({ ...row, branch_name: "  " }))).toBe("WAGMI Gaming");
+    expect(branchLabel(toBranch({ ...row, branch_name: null }))).toBe("WAGMI Gaming");
   });
 });
 

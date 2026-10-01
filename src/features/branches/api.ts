@@ -2,7 +2,10 @@ import { supabase } from "@/lib/supabase";
 
 export interface Branch {
   id: string;
+  /** Business name (receipts, invoices). */
   name: string;
+  /** Which location this is ("Indiranagar"), set in Settings → Business Profile. */
+  branchName: string | null;
   /** Workspace ID: staff type it to sign in to this branch with a PIN. */
   slug: string;
   color: string;
@@ -19,6 +22,10 @@ export function toBranch(r: Row): Branch {
   return {
     id: String(r.id),
     name: String(r.name ?? ""),
+    branchName:
+      r.branch_name == null || String(r.branch_name).trim() === ""
+        ? null
+        : String(r.branch_name).trim(),
     slug: String(r.slug ?? ""),
     color: String(r.color ?? "#22E5FF"),
     businessType: r.business_type == null ? null : String(r.business_type),
@@ -27,6 +34,9 @@ export function toBranch(r: Row): Branch {
     isHome: Boolean(r.is_home),
   };
 }
+
+/** What the switcher calls a branch: its branch name, else the business name. */
+export const branchLabel = (b: Pick<Branch, "name" | "branchName">) => b.branchName ?? b.name;
 
 /** Branches of the signed-in owner's business (empty for PIN staff). */
 export async function listMyBranches(): Promise<Branch[]> {

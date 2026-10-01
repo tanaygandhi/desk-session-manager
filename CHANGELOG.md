@@ -14,6 +14,19 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-10-01 — Branch name
+
+- **Settings → Business Profile → Branch name** (above Address): which location this venue is
+  ("Indiranagar"). Stored in `tenants.branch_name` (migration `20261001_branch_name.sql`, live; max 80
+  characters; NULL for every existing venue). The pill, its list and Settings → Branches show the branch
+  name, else the business name; the list also shows the business name under each branch. Saving refreshes
+  the pill.
+- **Add branch** now asks for the branch name only: the new venue keeps the main branch's business name
+  (receipts read the business name at every branch), its Workspace ID and invoice prefix come from both
+  ("wagmi-gaming-indiranagar", "WGI"). `list_my_branches()` returns `branch_name`.
+- Receipts / invoices don't show the branch name yet: they print the business name stored on each invoice
+  when it's generated (change in the invoice functions -- follow-up).
+
 ## 2026-10-01 — Branches: switch branch, add a branch (multi-location, phases 1–3)
 
 Scope: `docs/scopes/2026-10-01-multi-location.md`. Each branch is its own venue (own stations, prices, staff

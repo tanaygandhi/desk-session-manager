@@ -28,6 +28,7 @@ export async function fetchTenant(): Promise<Row | null> {
 export function tenantToProfile(t: Row, fallback: CafeProfile): CafeProfile {
   return {
     businessName: t.name ?? fallback.businessName,
+    branchName: t.branch_name ?? fallback.branchName,
     city: t.city ?? fallback.city,
     businessType: t.business_type ?? fallback.businessType,
     currency: t.currency ?? fallback.currency,
@@ -56,6 +57,7 @@ export async function saveTenantProfile(profile: CafeProfile): Promise<void> {
     .from("tenants")
     .update({
       name: profile.businessName,
+      branch_name: profile.branchName.trim() || null,
       city: profile.city,
       address: profile.address,
       contact_phone: profile.contactPhone,

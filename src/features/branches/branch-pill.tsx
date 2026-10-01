@@ -11,6 +11,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { branchLabel } from "./api";
 import { useBranches } from "./branches-context";
 import { branchFill, branchInk, shortBranchName } from "./colors";
 
@@ -35,19 +36,16 @@ export function BranchPill({ onManage }: { onManage: () => void }) {
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          aria-label={`Branch: ${current.name}. Switch branch`}
+          aria-label={`Branch: ${branchLabel(current)}. Switch branch`}
           data-testid="branch-pill"
           style={neon(current.color)}
           className="inline-flex h-8 min-w-[7.5rem] max-w-[11rem] items-center gap-1.5 rounded-full pl-2.5 pr-2 text-sm font-semibold outline-none ring-offset-background transition-shadow focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 branch-glow sm:max-w-[16rem]"
         >
           <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-current opacity-80" />
           <span className="truncate sm:hidden">
-            {shortBranchName(
-              current.name,
-              branches.map((b) => b.name),
-            )}
+            {shortBranchName(branchLabel(current), branches.map(branchLabel))}
           </span>
-          <span className="hidden truncate sm:inline">{current.name}</span>
+          <span className="hidden truncate sm:inline">{branchLabel(current)}</span>
           <ChevronDown aria-hidden className="h-3.5 w-3.5 shrink-0" />
         </button>
       </DropdownMenuTrigger>
@@ -62,7 +60,7 @@ export function BranchPill({ onManage }: { onManage: () => void }) {
             onSelect={() => {
               if (b.id === current.id) return;
               switchTo(b.id);
-              toast.success(`Now in ${b.name}`);
+              toast.success(`Now in ${branchLabel(b)}`);
             }}
           >
             <span
@@ -71,8 +69,9 @@ export function BranchPill({ onManage }: { onManage: () => void }) {
               style={{ backgroundColor: branchFill(b.color) }}
             />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium">{b.name}</span>
-              <span className="block text-xs text-muted-foreground">
+              <span className="block truncate text-sm font-medium">{branchLabel(b)}</span>
+              <span className="block truncate text-xs text-muted-foreground">
+                {b.branchName && `${b.name} · `}
                 {b.stations} {b.stations === 1 ? "station" : "stations"} · {b.liveSessions} live
                 {b.isHome && " · main"}
               </span>
