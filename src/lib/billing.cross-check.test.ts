@@ -119,3 +119,30 @@ describe("blocksWithGrace agrees between client and edge function", () => {
     });
   }
 });
+
+describe("blockMinutesFor agrees between client and edge function (Incident #8)", () => {
+  // WAGMI GAMING's real cards on 2026-09-27, plus the other venues' fixed cards.
+  const cases: [label: string, unit: string | null, expected: number | null][] = [
+    ["sim racing", "per 30 min", 30], // was billed per hour at checkout
+    ["vr", "per 30 min", 30],
+    ["sim plus vr", "per 30 min", 30],
+    ["Regular 30", "per hour", 60], // the unit wins over a "30" in the name
+    ["Regular 30", "per 30 min", 30],
+    ["Regular 60", "per hour", 60],
+    ["Happy Hour", "per hour", 60],
+    ["projector  2 players", "per hour", 60],
+    ["Hot Desk - Day Pass", "fixed", null], // was billed per hour
+    ["General Service", "fixed", null],
+    ["Rig 30 min", "fixed", null],
+    ["Rig 1 hr", null, null],
+    // Card deleted (no unit): fall back to the label, as both sides always did.
+    ["Regular 30", null, 30],
+    ["Regular 60", null, 60],
+  ];
+  for (const [label, unit, expected] of cases) {
+    it(`${label} / ${unit ?? "no unit"} -> ${expected ?? "flat"}`, () => {
+      expect(client.blockMinutesFor(label, unit)).toBe(expected);
+      expect(edge.blockMinutesFor(label, unit)).toBe(expected);
+    });
+  }
+});

@@ -1,0 +1,473 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Settings, Search } from "lucide-react";
+import { type RateCard } from "@/components/settings-tabs";
+import { blockMinutesFor, rateCardFor } from "@/lib/billing";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Select } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
+import { formatLastVisit, maskPhone } from "@/features/customers/format";
+import { searchCustomerByPhone, searchCustomers } from "@/features/customers/api";
+import {
+  type CustomerRecord,
+  type MembershipPlan,
+  planBadgeClass,
+  planForCustomer,
+} from "@/features/membership/model";
+import {
+  RIG_SLOTS,
+  type RigSlotKey,
+  type Station,
+  isCardHappyHourActive,
+  resolveUnitPrice,
+} from "@/features/stations/model";
+import { useCurrency } from "@/lib/currency";
+
+export function StartSessionForm({
+  station,
+  onCancel,
+  onStart,
+  plans = [],
+  rateCards = [],
+}: {
+  station: Station;
+  rateCards?: RateCard[];
+  onCancel: () => void;
+  /** Resolves true once the session exists on the server. */
+  onStart: (
+    id: string,
+    customer: string,
+    phone: string,
+    billingLabel: string,
+    stationName: string,
+    found?: CustomerRecord | null,
+  ) => Promise<boolean>;
+  plans?: MembershipPlan[];
+}) {
+  const cur = useCurrency();
+  const [starting, setStarting] = useState(false);
+  const isService = station.billingMode === "service";
+  const isRig = !isService && station.type === "Racing Rig";
+
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [billingLabel, setBillingLabel] = useState<string | null>(null);
+  const [rigSlot, setRigSlot] = useState<RigSlotKey | null>(null);
+  const [errors, setErrors] = useState<{
+    name?: string;
+    phone?: string;
+    slot?: string;
+    billing?: string;
+  }>({});
+  const [foundCustomer, setFoundCustomer] = useState<CustomerRecord | null>(null);
+  const [lookupDone, setLookupDone] = useState(false);
+  const [looking, setLooking] = useState(false);
+  const [customerResults, setCustomerResults] = useState<any[]>([]);
+  const [showCustomerDropdown, setShowCustomerDropdown] = useState(false);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchField, setSearchField] = useState<"phone" | "name">("phone");
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
+  const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  const handleCustomerSearch = (query: string, field: "phone" | "name" = "phone") => {
+    if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+    if (query.length < 2) {
+      setCustomerResults([]);
+      setShowCustomerDropdown(false);
+      return;
+    }
+    setSearchField(field);
+    setSearchLoading(true);
+    searchTimeoutRef.current = setTimeout(async () => {
+      try {
+        const results = await searchCustomers(query);
+        setCustomerResults(results);
+        setShowCustomerDropdown(results.length > 0);
+      } catch (e) {
+        console.error("Customer search failed:", e);
+        setCustomerResults([]);
+        setShowCustomerDropdown(false);
+      } finally {
+        setSearchLoading(false);
+      }
+    }, 300);
+  };
+
+  const selectCustomer = (row: any) => {
+    const record: CustomerRecord = {
+      id: row.id,
+      customer_name_enc: row.customer_name_enc,
+      customer_phone_enc: row.customer_phone_enc ?? null,
+      loyalty_points: row.loyalty_points ?? 0,
+      total_sessions: row.total_sessions ?? 0,
+      last_visit: row.last_visit ?? null,
+      active_membership_id: row.active_membership_id ?? null,
+      plan_name: row.membership_plan_name ?? row.plan_name ?? null,
+    };
+    setFoundCustomer(record);
+    setSelectedCustomerId(record.id);
+    if (record.customer_name_enc) setName(record.customer_name_enc);
+    if (record.customer_phone_enc) setPhone(record.customer_phone_enc);
+    setCustomerResults([]);
+    setShowCustomerDropdown(false);
+    setLookupDone(true);
+  };
+
+  const memberPlan = planForCustomer(foundCustomer, plans);
+
+  /** Non-blocking lookup: any failure silently falls back to manual entry. */
+  const runLookup = async (raw: string) => {
+    const digits = raw.replace(/\D/g, "");
+    if (digits.length < 10) return;
+    setLooking(true);
+    try {
+      const result: any = await searchCustomerByPhone(digits);
+      const row = Array.isArray(result) ? result[0] : result;
+      const cust = row?.customer ?? row;
+      if (cust?.id) {
+        const record: CustomerRecord = {
+          ...cust,
+          loyalty_points: row?.points_balance ?? cust.loyalty_points ?? 0,
+          plan_name: row?.membership?.plan_name ?? cust.plan_name ?? null,
+        };
+        setFoundCustomer(record);
+        if (record.customer_name_enc) setName(record.customer_name_enc);
+      } else {
+        setFoundCustomer(null);
+      }
+    } catch {
+      setFoundCustomer(null);
+    } finally {
+      setLookupDone(true);
+      setLooking(false);
+    }
+  };
+
+  /** Price label for a billing option, straight from the tenant's rate cards. */
+  const priceLabelFor = (label: string): string => {
+    const price = resolveUnitPrice(label, undefined, rateCards, 1, undefined, station.type);
+    if (price == null) return "Rate not set";
+    const block = blockMinutesFor(label, rateCardFor(label, rateCards, station.type)?.unit);
+    if (block == null) return `${cur}${price}`;
+    return block === 60 ? `${cur}${price}/hr` : `${cur}${price}/${block} min`;
+  };
+
+  /** Rate cards applicable to this station's device type (excludes rig-slot cards). */
+  const applicableRates = useMemo(
+    () =>
+      rateCards
+        .filter((rc) => !rc.label.startsWith("Rig "))
+        .filter(
+          (rc) =>
+            !rc.applicableTo ||
+            rc.applicableTo.length === 0 ||
+            rc.applicableTo.includes(station.type),
+        ),
+    [rateCards, station.type],
+  );
+
+  /** Default-select the first applicable card once the list loads. */
+  useEffect(() => {
+    if (billingLabel || applicableRates.length === 0) return;
+    setBillingLabel(applicableRates[0].label);
+  }, [applicableRates, billingLabel]);
+
+  const submit = () => {
+    const next: typeof errors = {};
+    if (!name.trim()) next.name = "Customer name is required";
+    if (phone.replace(/\D/g, "").length < 10) next.phone = "10-digit phone number is required";
+    if (isRig && !rigSlot) next.slot = "Select a slot";
+    if (!isRig && !isService && !billingLabel) next.billing = "Select a rate";
+    setErrors(next);
+    if (Object.keys(next).length > 0) return;
+
+    let label: string;
+    if (isService) {
+      label = "Services";
+    } else if (isRig) {
+      const slot = RIG_SLOTS.find((s) => s.key === rigSlot)!;
+      label = `Rig ${slot.label}`;
+    } else {
+      label = billingLabel!;
+    }
+
+    setStarting(true);
+    void onStart(station.id, name.trim(), phone.trim(), label, station.name, foundCustomer).finally(
+      () => setStarting(false),
+    );
+  };
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Start Session — {station.name}</DialogTitle>
+      </DialogHeader>
+
+      <div className="space-y-5 py-2">
+        <div className="space-y-1.5">
+          <Label htmlFor="customer-lookup">
+            Customer phone <span className="text-destructive">*</span>
+          </Label>
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              id="customer-lookup"
+              value={phone}
+              onChange={(e) => {
+                setPhone(e.target.value);
+                setSelectedCustomerId(null);
+                setFoundCustomer(null);
+                setLookupDone(false);
+                if (errors.phone) setErrors((p) => ({ ...p, phone: undefined }));
+                handleCustomerSearch(e.target.value, "phone");
+                if (e.target.value.replace(/\D/g, "").length >= 10) runLookup(e.target.value);
+              }}
+              onBlur={() => {
+                setTimeout(() => setShowCustomerDropdown(false), 150);
+              }}
+              placeholder="10-digit phone"
+              inputMode="tel"
+              className="pl-9"
+            />
+            {searchLoading && searchField === "phone" && (
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+                …
+              </span>
+            )}
+            {showCustomerDropdown && searchField === "phone" && (
+              <ul className="absolute z-50 mt-1 max-h-64 w-full overflow-auto rounded-lg border border-border bg-white shadow-lg dark:bg-zinc-900">
+                {customerResults.map((row: any) => (
+                  <li key={row.id}>
+                    <button
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        selectCustomer(row);
+                      }}
+                      className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-muted"
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium">{row.customer_name_enc}</span>
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {maskPhone(row.customer_phone_enc)}
+                        </span>
+                      </span>
+                      <span className="flex shrink-0 items-center gap-1.5">
+                        {row.membership_plan_name && (
+                          <Badge className="rounded-full border-transparent bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
+                            {row.membership_plan_name}
+                          </Badge>
+                        )}
+                        {typeof row.loyalty_points === "number" && (
+                          <span className="text-[11px] text-muted-foreground">
+                            ⭐ {row.loyalty_points} pts
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          {errors.phone && <p className="text-xs text-destructive">{errors.phone}</p>}
+          {looking && <p className="text-xs text-muted-foreground">Searching…</p>}
+          {foundCustomer && (
+            <div className="rounded-lg border border-border bg-muted/40 p-3 text-sm">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium">{foundCustomer.customer_name_enc}</span>
+                {memberPlan && (
+                  <Badge
+                    className={cn(
+                      "rounded-full border-transparent px-2 py-0.5 text-[11px] font-medium",
+                      planBadgeClass(memberPlan.name),
+                    )}
+                  >
+                    {memberPlan.name}
+                  </Badge>
+                )}
+              </div>
+              <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+                <span>{maskPhone(foundCustomer.customer_phone_enc)}</span>
+                <span>{foundCustomer.loyalty_points ?? 0} pts</span>
+                <span>{foundCustomer.total_sessions ?? 0} visits</span>
+                {foundCustomer.last_visit && (
+                  <span>Last: {formatLastVisit(foundCustomer.last_visit)}</span>
+                )}
+              </div>
+              {memberPlan && memberPlan.discount_percent > 0 && (
+                <p className="mt-1 text-xs text-emerald-600 dark:text-emerald-400">
+                  {memberPlan.discount_percent}% member discount will apply at billing
+                </p>
+              )}
+            </div>
+          )}
+          {!foundCustomer && lookupDone && phone.replace(/\D/g, "").length >= 10 && (
+            <p className="text-xs text-muted-foreground">
+              New customer — a profile will be created after the session starts.
+            </p>
+          )}
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="customer-name">
+            Customer name <span className="text-destructive">*</span>
+          </Label>
+          <Input
+            id="customer-name"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              if (errors.name) setErrors((p) => ({ ...p, name: undefined }));
+              setSelectedCustomerId(null);
+              setFoundCustomer(null);
+              handleCustomerSearch(e.target.value, "name");
+            }}
+            onBlur={() => {
+              setTimeout(() => setShowCustomerDropdown(false), 150);
+            }}
+            placeholder="e.g. Rahul M"
+            autoFocus
+          />
+          {searchLoading && searchField === "name" && (
+            <p className="text-xs text-muted-foreground">Searching…</p>
+          )}
+          {showCustomerDropdown && searchField === "name" && (
+            <ul className="z-50 mt-1 max-h-64 overflow-auto rounded-lg border border-border bg-white shadow-lg dark:bg-zinc-900">
+              {customerResults.map((row: any) => (
+                <li key={row.id}>
+                  <button
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      selectCustomer(row);
+                    }}
+                    className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-muted"
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium">{row.customer_name_enc}</span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {maskPhone(row.customer_phone_enc)}
+                      </span>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-1.5">
+                      {row.membership_plan_name && (
+                        <Badge className="rounded-full border-transparent bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
+                          {row.membership_plan_name}
+                        </Badge>
+                      )}
+                      {typeof row.loyalty_points === "number" && (
+                        <span className="text-[11px] text-muted-foreground">
+                          ⭐ {row.loyalty_points} pts
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {errors.name && <p className="text-xs text-destructive">{errors.name}</p>}
+        </div>
+
+        {isService ? (
+          <div className="rounded-lg border border-dashed border-border px-3 py-3 text-sm text-muted-foreground">
+            This station is billed by service. Start the session, then add services from Session
+            Details.
+          </div>
+        ) : isRig ? (
+          <div className="space-y-2">
+            <Label>Select Slot</Label>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {RIG_SLOTS.map((slot) => {
+                const active = rigSlot === slot.key;
+                const slotPrice = resolveUnitPrice(`Rig ${slot.label}`, undefined, rateCards);
+                return (
+                  <button
+                    key={slot.key}
+                    type="button"
+                    onClick={() => {
+                      setRigSlot(slot.key);
+                      if (errors.slot) setErrors((p) => ({ ...p, slot: undefined }));
+                    }}
+                    className={cn(
+                      "flex flex-col items-center justify-center rounded-lg border px-2 py-3 text-xs font-medium transition-colors",
+                      active
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-background text-foreground hover:border-foreground/40",
+                    )}
+                  >
+                    <span>{slot.label}</span>
+                    <span
+                      className={cn(
+                        "mt-0.5 text-[11px]",
+                        active ? "text-primary-foreground/80" : "text-muted-foreground",
+                      )}
+                    >
+                      {slotPrice != null ? `${cur}${slotPrice}` : "Rate not set"}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            {errors.slot && <p className="text-xs text-destructive">{errors.slot}</p>}
+          </div>
+        ) : (
+          <div className="space-y-2">
+            <Label>Billing type</Label>
+            {applicableRates.length === 0 ? (
+              <p className="rounded-lg border border-dashed border-border px-3 py-3 text-sm text-muted-foreground">
+                No rates configured for this station type yet — add one in Settings → Rate Cards.
+              </p>
+            ) : (
+              <RadioGroup
+                value={billingLabel ?? ""}
+                onValueChange={(v) => {
+                  setBillingLabel(v);
+                  if (errors.billing) setErrors((p) => ({ ...p, billing: undefined }));
+                }}
+                className="gap-2"
+              >
+                {applicableRates.map((rc) => {
+                  const isHappy = isCardHappyHourActive(rc);
+                  return (
+                    <label
+                      key={rc.id}
+                      htmlFor={`bill-${rc.id}`}
+                      className="flex cursor-pointer items-center gap-3 rounded-lg border border-border px-3 py-2.5 text-sm hover:border-foreground/30"
+                    >
+                      <RadioGroupItem id={`bill-${rc.id}`} value={rc.label} />
+                      <span>{rc.label}</span>
+                      <span className="ml-auto text-xs font-medium tabular-nums text-muted-foreground">
+                        {priceLabelFor(rc.label)}
+                      </span>
+                      {isHappy && (
+                        <Badge className="rounded-full border-transparent bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-900 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-300">
+                          Active
+                        </Badge>
+                      )}
+                    </label>
+                  );
+                })}
+              </RadioGroup>
+            )}
+            {errors.billing && <p className="text-xs text-destructive">{errors.billing}</p>}
+          </div>
+        )}
+      </div>
+
+      <DialogFooter>
+        <Button variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button onClick={submit} disabled={starting}>
+          {starting ? "Starting…" : "Start Session"}
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}

@@ -1,0 +1,1721 @@
+import { BookingBell } from "@/features/booking-notifications/booking-bell";
+import { ConcurrentLogins } from "@/features/logins/concurrent-logins";
+import { loginEnd, loginKeyFor } from "@/features/logins/api";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Moon, Sun, LogOut, History, Menu, Receipt, RefreshCw, AlertCircle } from "lucide-react";
+import { toast } from "sonner";
+import {
+  DEFAULT_RATE_CARDS,
+  DEFAULT_STAFF,
+  DEFAULT_CAFE_PROFILE,
+  type RateCard,
+  type StaffMember,
+  type CafeProfile,
+  type SettingsStation,
+} from "@/components/settings-tabs";
+import { resolveCardPrice, rateCardFor, maxPlayersForCard } from "@/lib/billing";
+import { Button } from "@/components/ui/button";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
+import { cn } from "@/lib/utils";
+import { istDayOfWeek } from "@/lib/time";
+import { motion, AnimatePresence } from "framer-motion";
+import { ShiftSidebar, newShift, type ShiftState, type Booking } from "@/components/shift-sidebar";
+import { TransferStationModal } from "@/components/transfer-station-modal";
+import { supabase } from "@/lib/supabase";
+import {
+  useAuth,
+  displayNameOf,
+  avatarUrlOf,
+  initialsOf as authInitialsOf,
+} from "@/features/auth/auth-provider";
+import { shouldShowWelcome } from "@/features/welcome/welcome-toast";
+import { identifyPushUser } from "@/features/push/onesignal";
+import { WelcomeDialog } from "@/features/welcome/welcome-dialog";
+import { shouldShowComfortCheckIn } from "@/features/checkin/comfort-checkin";
+import { ComfortCheckInModal } from "@/features/checkin/ComfortCheckInModal";
+import { startVersionCheck } from "@/features/version-check/version-check";
+import { EmptyStationsState } from "@/features/onboarding/station-setup";
+import { cancelSessionNoCharge } from "@/features/stations/cancel-session";
+import { transferSession } from "@/features/stations/transfer";
+import {
+  fetchStationsWithSessions,
+  voidSession,
+  fetchDeviceTypes,
+  setStationStatus,
+  transferStationRpc,
+  subscribeStations,
+} from "@/features/stations/api";
+import { fetchInvoiceDetail, generateInvoiceForSession } from "@/features/invoices/api";
+import { listCustomers, createCustomer } from "@/features/customers/api";
+import {
+  listMembershipPlans,
+  assignMembership,
+  awardPoints,
+  redeemPoints as redeemPointsApi,
+  createMembershipPlan,
+  updateMembershipPlan,
+  deleteMembershipPlan,
+} from "@/features/membership/api";
+import * as settingsApi from "@/features/settings/api";
+import { fetchActiveRateCards, mapRateCardRow } from "@/features/settings/api";
+import {
+  fetchSessionHistory,
+  startSession,
+  stopSession,
+  getTodayRevenue,
+} from "@/features/sessions/api";
+import { useSessionGuests } from "@/features/sessions/use-session-guests";
+import { type Player } from "@/features/sessions/guests";
+import {
+  billMismatch,
+  hasMismatch,
+  moveSessionId,
+  pausedSecondsAfterResume,
+  sessionActionError,
+  sessionIdFor,
+  settledAmount,
+  toPaymentMethod,
+} from "@/features/sessions/session-flow";
+import { track } from "@/lib/posthog";
+import { MotionWrapper } from "@/features/dashboard/motion";
+import {
+  DEFAULT_MODULES,
+  MODULE_DEFS,
+  type ModuleKey,
+  type ModuleState,
+  type NavItem,
+  type NavKey,
+  PLACEHOLDER_TITLES,
+} from "@/features/dashboard/nav-config";
+import { MobileBottomNav, SidebarNav } from "@/features/dashboard/nav";
+import { PlaceholderView } from "@/features/dashboard/placeholder-view";
+import { AddItemsModal } from "@/features/fnb/add-items-modal";
+import { InvoiceReceipt } from "@/features/invoices/invoice-receipt";
+import { type InvoiceRecord, buildLocalInvoice, normalizeInvoice } from "@/features/invoices/model";
+import {
+  type CustomerRecord,
+  DEFAULT_LOYALTY,
+  type LoyaltySettings,
+  type MembershipPlan,
+  planForCustomer,
+} from "@/features/membership/model";
+import { PlayersModal } from "@/features/sessions/players-modal";
+import { SessionDetails } from "@/features/sessions/session-details";
+import { StartSessionForm } from "@/features/sessions/start-session-form";
+import {
+  BASE_FILTERS,
+  type DeviceType,
+  type FnbItem,
+  type SessionLogEntry,
+  type Station,
+  type Status,
+  effectiveStart,
+  fnbTotal,
+  usedStock,
+} from "@/features/stations/model";
+import { StationCard, StationCardSkeleton } from "@/features/stations/station-card";
+import { StationStatBar } from "@/features/stations/station-stat-bar";
+import { lazyScreen } from "@/lib/lazy-screen";
+import { setCurrencySymbol, useCurrency } from "@/lib/currency";
+
+// Side screens load when first opened (audit structure #2); the station grid,
+// session details and checkout stay in this file's bundle.
+const AnalyticsView = lazyScreen(
+  () => import("@/features/analytics/analytics-view"),
+  "AnalyticsView",
+);
+const CustomerLookupView = lazyScreen(
+  () => import("@/features/customers/customer-lookup-view"),
+  "CustomerLookupView",
+);
+const FnbQuickSalePanel = lazyScreen(
+  () => import("@/features/fnb/quick-sale-panel"),
+  "FnbQuickSalePanel",
+);
+const InvoicesView = lazyScreen(() => import("@/features/invoices/invoices-view"), "InvoicesView");
+const RewardsView = lazyScreen(() => import("@/features/membership/rewards-view"), "RewardsView");
+const SessionHistoryView = lazyScreen(
+  () => import("@/features/sessions/session-history-view"),
+  "SessionHistoryView",
+);
+const SettingsPage = lazyScreen(() => import("@/features/settings/settings-page"), "SettingsPage");
+const StaffView = lazyScreen(() => import("@/features/staff/staff-view"), "StaffView");
+const BookingsView = lazyScreen(() => import("@/features/bookings/bookings-view"), "BookingsView");
+
+export function Dashboard({
+  dark,
+  onToggleDark,
+  onLogout,
+}: {
+  dark: boolean;
+  onToggleDark: () => void;
+  onLogout: () => void;
+}) {
+  const cur = useCurrency();
+  const { user: authUser, profile: authProfile } = useAuth();
+  const [stations, setStations] = useState<Station[]>([]);
+  const [stationsError, setStationsError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<string>("All");
+  const [booted, setBooted] = useState(false);
+  const [selected, setSelected] = useState<Station | null>(null);
+  const [detailsInitialView, setDetailsInitialView] = useState<"details" | "bill">("details");
+  const [activeNav, setActiveNav] = useState<NavKey>("stations");
+  const [stationsSubTab, setStationsSubTab] = useState<"live" | "history">("live");
+  const [sessionLog, setSessionLog] = useState<SessionLogEntry[]>([]);
+
+  // Link this device to the signed-in user/tenant for push targeting.
+  useEffect(() => {
+    if (authUser?.id)
+      identifyPushUser(authUser.id, authProfile?.tenant_id ?? null, authProfile?.role ?? null);
+  }, [authUser?.id, authProfile?.tenant_id, authProfile?.role]);
+
+  // First-login welcome dialog (once per user).
+  const [welcomeOpen, setWelcomeOpen] = useState(false);
+  const welcomeFired = useRef(false);
+  useEffect(() => {
+    if (welcomeFired.current) return;
+    const uid = authUser?.id ?? null;
+    if (!uid) return;
+    if (!shouldShowWelcome({ userId: uid, profileCreatedAt: authProfile?.created_at ?? null }))
+      return;
+    welcomeFired.current = true;
+    setWelcomeOpen(true);
+  }, [authUser?.id, authProfile?.created_at]);
+
+  // Detect a newer deploy on this long-lived tab and prompt a refresh -- see
+  // src/features/version-check for why this matters for a counter/kiosk tab.
+  useEffect(() => startVersionCheck(), []);
+
+  // "Welcome back" comfort check-in for returning users (skipped for brand-new
+  // accounts — the onboarding wizard + welcome toasts already cover those).
+  const [comfortCheckInOpen, setComfortCheckInOpen] = useState(false);
+  const comfortCheckInChecked = useRef(false);
+  useEffect(() => {
+    if (comfortCheckInChecked.current) return;
+    const uid = authUser?.id ?? null;
+    if (!uid) return;
+    comfortCheckInChecked.current = true;
+    if (
+      shouldShowComfortCheckIn({ userId: uid, profileCreatedAt: authProfile?.created_at ?? null })
+    ) {
+      setComfortCheckInOpen(true);
+    }
+  }, [authUser?.id, authProfile?.created_at]);
+  const [sidebarExpanded, setSidebarExpanded] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [modules, setModules] = useState<ModuleState[]>(DEFAULT_MODULES);
+  const [rateCards, setRateCards] = useState<RateCard[]>(DEFAULT_RATE_CARDS);
+  const [staff, setStaff] = useState<StaffMember[]>(DEFAULT_STAFF);
+  const [cafeProfile, setCafeProfile] = useState<CafeProfile>(DEFAULT_CAFE_PROFILE);
+  const sessionIds = useRef<Record<string, string>>({});
+  const guests = useSessionGuests({
+    sessionIdFor: (stationId) => sessionIdFor(sessionIds.current, stationId),
+    // Everyone on the session, primary included, that this station's rate allows.
+    capFor: (stationId) => {
+      const st = stations.find((x) => x.id === stationId);
+      return maxPlayersForCard(rateCardFor(st?.billing, rateCards, st?.type));
+    },
+  });
+  const { sessionPlayers } = guests;
+  const [addItemsFor, setAddItemsFor] = useState<string | null>(null);
+  const [playersFor, setPlayersFor] = useState<string | null>(null);
+  const [activeInvoice, setActiveInvoice] = useState<InvoiceRecord | null>(null);
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
+  const [invoiceFetch, setInvoiceFetch] = useState<{
+    loading: boolean;
+    error: string | null;
+    empty: boolean;
+    retry: (() => void) | null;
+  }>({ loading: false, error: null, empty: false, retry: null });
+
+  const showInvoice = (invoice: InvoiceRecord) => {
+    setActiveInvoice(invoice);
+    setInvoiceFetch({ loading: false, error: null, empty: false, retry: null });
+    setInvoiceOpen(true);
+  };
+
+  /** Opens the receipt dialog around an async lookup, with retry on failure. */
+  const openInvoiceAsync = (loader: () => Promise<InvoiceRecord | null>) => {
+    const run = () => {
+      setActiveInvoice(null);
+      setInvoiceOpen(true);
+      setInvoiceFetch({ loading: true, error: null, empty: false, retry: null });
+      void (async () => {
+        try {
+          const invoice = await loader();
+          if (!invoice) {
+            setInvoiceFetch({ loading: false, error: null, empty: true, retry: run });
+            return;
+          }
+          setActiveInvoice(invoice);
+          setInvoiceFetch({ loading: false, error: null, empty: false, retry: null });
+        } catch (err) {
+          console.error("[Supabase] Invoice lookup failed:", err);
+          setInvoiceFetch({
+            loading: false,
+            error: (err as Error)?.message || "Could not load the receipt",
+            empty: false,
+            retry: run,
+          });
+        }
+      })();
+    };
+    run();
+  };
+  const [shiftOpen, setShiftOpen] = useState(false);
+  const [shift, setShift] = useState<ShiftState | null>(null);
+  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [transferOpen, setTransferOpen] = useState(false);
+
+  // Load stations (+ active sessions) from Supabase; fall back to mock data on any failure.
+  const [deviceTypeNames, setDeviceTypeNames] = useState<string[] | null>(null);
+
+  // Only the newest refetch may write: an older, slower response used to land
+  // last and put back a station state (or session id) that had since changed.
+  const fetchSeq = useRef(0);
+  const refetchStations = useCallback(async () => {
+    const seq = ++fetchSeq.current;
+    try {
+      const { stations: dbStations, sessions } = await fetchStationsWithSessions();
+      if (seq !== fetchSeq.current) return;
+      const byStation = new Map(sessions.map((s) => [String(s.station_id), s]));
+      // Rebuilt from the server every time (audit M6): a session another device
+      // closed must not stay mapped here, or pause/bill hit a finished session.
+      const nextIds: Record<string, string> = {};
+      for (const [stationId, sess] of byStation) nextIds[stationId] = String(sess.id);
+      sessionIds.current = nextIds;
+      const mapped: Station[] = dbStations.map((s, i) => {
+        const rawType: string = s.device_type?.name ?? "PC";
+        const type: DeviceType = /ps5|console|playstation/i.test(rawType)
+          ? "PS5"
+          : /rig|racing|sim/i.test(rawType)
+            ? "Racing Rig"
+            : "PC";
+        const id = String(s.id ?? i);
+        const active = byStation.get(id);
+        const occupied = Boolean(active) || String(s.status).toLowerCase() === "occupied";
+        // An open (unresumed) pause record, if any -- restores the "paused since"
+        // timestamp so the timer stays frozen across a reload instead of quietly
+        // resuming as if the pause had never happened.
+        const openPause = active?.session_pauses?.find((p) => !p.resumed_at);
+        return {
+          id,
+          name: String(s.name ?? `Station ${i + 1}`),
+          type,
+          deviceTypeName: s.device_type?.name ? String(s.device_type.name) : undefined,
+          billingMode: (active?.billing_mode ?? s.billing_mode ?? "time") as
+            "time" | "service" | "custom",
+          status: occupied ? "Occupied" : "Available",
+          customer: active?.customer_name ?? undefined,
+          startedAt: active?.started_at ? new Date(active.started_at).getTime() : undefined,
+          billing: active?.rate_label ?? undefined,
+          ratePrice:
+            active?.rate_price != null && Number.isFinite(Number(active.rate_price))
+              ? Number(active.rate_price)
+              : undefined,
+          totalPausedSeconds: Number(active?.total_paused_seconds ?? 0),
+          isPaused: active?.status === "paused",
+          pausedAt: openPause ? new Date(openPause.paused_at) : null,
+        };
+      });
+      setStations(mapped);
+      guests.hydrate(byStation);
+      setStationsError(null);
+    } catch (err: any) {
+      if (seq !== fetchSeq.current) return;
+      console.warn("[Supabase] Station fetch failed:", err?.message);
+      setStations([]);
+      setStationsError("Could not load stations. Please check your connection and refresh.");
+    } finally {
+      // "Loaded" means the first answer arrived (audit M8) -- not a fixed 300 ms,
+      // which showed "No stations yet" on slow connections.
+      if (seq === fetchSeq.current) setBooted(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refetchStations();
+    fetchDeviceTypes()
+      .then((types) => {
+        const names = types.map((t) => String(t.name)).filter(Boolean);
+        if (names.length > 0) setDeviceTypeNames(names);
+      })
+      .catch((err) =>
+        console.warn("[Supabase] Device type fetch failed, using defaults:", err?.message),
+      );
+    return subscribeStations(() => {
+      void refetchStations();
+    });
+  }, [refetchStations]);
+
+  const filters = useMemo<string[]>(
+    () =>
+      deviceTypeNames && deviceTypeNames.length > 0
+        ? ["All", ...deviceTypeNames, "Available", "Occupied"]
+        : [...BASE_FILTERS],
+    [deviceTypeNames],
+  );
+
+  /* ---- Customers, membership & loyalty ---- */
+  const [loyalty, setLoyalty] = useState<LoyaltySettings>(DEFAULT_LOYALTY);
+
+  // The venue's prices and tax/grace settings. Until they load, the screen has
+  // only built-in defaults (no rate cards, 18% GST, 3-min grace); if loading
+  // fails, staff are told and can retry, rather than billing on defaults
+  // without knowing (audit M10).
+  const [venueLoadError, setVenueLoadError] = useState<string | null>(null);
+  const [venueRetrying, setVenueRetrying] = useState(false);
+  const loadVenueSettings = useCallback(async () => {
+    const failed: string[] = [];
+    await Promise.all([
+      fetchActiveRateCards()
+        .then((cards) => {
+          if (!cards || cards.length === 0) return;
+          setRateCards((cards as any[]).map((c) => mapRateCardRow(c)));
+        })
+        .catch((err) => {
+          console.warn("[Supabase] Rate card fetch failed:", err?.message);
+          failed.push("prices");
+        }),
+      settingsApi
+        .fetchTenant()
+        .then((t) => {
+          if (!t) return;
+          // The bill reads tax/grace/currency from cafeProfile. It used to keep the
+          // built-in default (tax ON, 18%) until Settings was opened, so a venue with
+          // GST switched off still saw 18% on every bill after a page load.
+          setCurrencySymbol(t.currency);
+          setCafeProfile((prev) => settingsApi.tenantToProfile(t, prev));
+          setLoyalty({
+            enabled: t.loyalty_enabled ?? DEFAULT_LOYALTY.enabled,
+            pointsPerRupee: Number(t.points_per_rupee ?? DEFAULT_LOYALTY.pointsPerRupee),
+            pointValue: Number(t.points_redemption_value ?? DEFAULT_LOYALTY.pointValue),
+            minRedeem: Number(t.min_redeem_points ?? DEFAULT_LOYALTY.minRedeem),
+          });
+        })
+        .catch((err) => {
+          console.warn("[Supabase] Venue settings fetch failed:", err?.message);
+          failed.push("tax settings");
+        }),
+    ]);
+    setVenueLoadError(failed.length > 0 ? failed.join(" and ") : null);
+  }, []);
+
+  useEffect(() => {
+    void loadVenueSettings();
+  }, [loadVenueSettings]);
+
+  // Every amount on screen follows the venue's currency (Settings can change it).
+  useEffect(() => {
+    setCurrencySymbol(cafeProfile.currency);
+  }, [cafeProfile.currency]);
+  useEffect(() => () => setCurrencySymbol(null), []);
+
+  // Today's revenue (toolbar badge) from real completed sessions; refreshes periodically.
+  const [todayRevenue, setTodayRevenue] = useState<number | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    const load = () => {
+      getTodayRevenue()
+        .then((total) => {
+          if (!cancelled) setTodayRevenue(total);
+        })
+        .catch((err) => {
+          console.warn("[Supabase] Today revenue fetch failed:", err?.message);
+        });
+    };
+    load();
+    const interval = setInterval(load, 60_000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, []);
+
+  const [customers, setCustomers] = useState<CustomerRecord[]>([]);
+  const [plans, setPlans] = useState<MembershipPlan[]>([]);
+  const [sessionCustomers, setSessionCustomers] = useState<Record<string, CustomerRecord>>({});
+
+  useEffect(() => {
+    listCustomers()
+      .then((rows: any) => {
+        // Success → always set real rows (even if empty), so brand-new
+        // tenants don't keep seeing mock sample customers.
+        if (Array.isArray(rows)) setCustomers(rows as CustomerRecord[]);
+      })
+      .catch((err) =>
+        console.warn("[Supabase] Customer fetch failed, fetch failed:", err?.message),
+      );
+    listMembershipPlans()
+      .then((rows: any) => {
+        if (Array.isArray(rows)) setPlans(rows as MembershipPlan[]);
+      })
+      .catch((err) => console.warn("[Supabase] Plan fetch failed, using mock data:", err?.message));
+    fetchSessionHistory()
+      .then((rows) => {
+        if (!Array.isArray(rows)) return;
+        setSessionLog(
+          rows.map((r) => ({
+            id: r.id,
+            sessionId: r.session_id,
+            stationName: r.station_name,
+            deviceType: r.device_type_name ?? "—",
+            customer: r.customer_name,
+            phone: r.customer_phone ?? undefined,
+            billing: r.rate_label ?? r.billing_mode,
+            startedAt: new Date(r.started_at).getTime(),
+            endedAt: new Date(r.ended_at).getTime(),
+            durationMinutes: Math.round(Number(r.duration_minutes) || 0),
+            sessionCharge: Math.max(
+              0,
+              Number(r.subtotal) - Number(r.fnb_total) - Number(r.services_total),
+            ),
+            fnbCharge: Number(r.fnb_total) + Number(r.services_total),
+            total: Number(r.total_charged),
+            paymentMethod: r.payment_method,
+          })),
+        );
+      })
+      .catch((err) =>
+        console.warn("[Supabase] Session history fetch failed, using mock data:", err?.message),
+      );
+  }, []);
+
+  /** Server first (audit M4): the screen changes only once the membership is saved. */
+  const handleAssignPlan = async (customerId: string, planId: string | null): Promise<boolean> => {
+    if (!planId) {
+      // There is no server call to end a membership yet; the old "None" only
+      // changed the screen.
+      toast.error("Removing a membership isn't available yet", {
+        description: "The plan stays active until it expires.",
+      });
+      return false;
+    }
+    const plan = plans.find((p) => p.id === planId) ?? null;
+    try {
+      const result = await assignMembership(customerId, planId);
+      setCustomers((prev) =>
+        prev.map((c) =>
+          c.id === customerId
+            ? { ...c, active_membership_id: planId, plan_name: plan?.name ?? null }
+            : c,
+        ),
+      );
+      const inv = result?.invoice;
+      track("membership_assigned", { plan_name: plan?.name, invoice_number: inv?.invoice_number });
+      toast.success(`${plan?.name ?? "Plan"} assigned`, {
+        description: inv?.invoice_number ? `Invoice ${inv.invoice_number} generated` : undefined,
+      });
+      return true;
+    } catch (err) {
+      console.warn("[Supabase] Membership assign failed:", (err as Error)?.message);
+      toast.error("Couldn't assign the membership", {
+        description: (err as Error)?.message || "Nothing was changed. Please try again.",
+      });
+      return false;
+    }
+  };
+
+  const navItems = useMemo<NavItem[]>(() => {
+    // "sessions" is no longer its own nav entry -- it's the History sub-tab
+    // inside Stations (see stationsSubTab below), so it's excluded here even
+    // though it stays a real, toggleable ModuleKey for persisted configs.
+    return modules
+      .filter((m) => m.enabled && m.key !== "sessions")
+      .map((m) => {
+        const def = MODULE_DEFS[m.key];
+        return { key: def.key, label: def.label, icon: def.icon };
+      });
+  }, [modules]);
+
+  const moduleConfigId = useRef<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const cfg = await settingsApi.fetchModuleConfig();
+        if (!cfg || cancelled) return;
+        moduleConfigId.current = cfg.id;
+        if (Array.isArray(cfg.modules) && cfg.modules.length > 0) {
+          setModules(cfg.modules as ModuleState[]);
+        }
+      } catch (err) {
+        console.warn("[Supabase] Module config fetch failed:", (err as Error)?.message);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const persistModules = (next: ModuleState[]) => {
+    const id = moduleConfigId.current;
+    if (!id) return;
+    settingsApi.saveModuleConfig(id, next).catch((err) => {
+      console.warn("[Supabase] Module config save failed:", (err as Error)?.message);
+    });
+  };
+
+  const toggleModule = (key: ModuleKey, enabled: boolean) => {
+    setModules((prev) => {
+      const next = prev.map((m) => (m.key === key ? { ...m, enabled } : m));
+      persistModules(next);
+      return next;
+    });
+    if (!enabled && activeNav === key) setActiveNav("stations");
+  };
+
+  const reorderModules = (fromKey: ModuleKey, toKey: ModuleKey) => {
+    setModules((prev) => {
+      if (fromKey === toKey) return prev;
+      if (MODULE_DEFS[fromKey].locked || MODULE_DEFS[toKey].locked) return prev;
+      const next = [...prev];
+      const fromIdx = next.findIndex((m) => m.key === fromKey);
+      const toIdx = next.findIndex((m) => m.key === toKey);
+      if (fromIdx < 0 || toIdx < 0) return prev;
+      const [item] = next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, item);
+      persistModules(next);
+      return next;
+    });
+  };
+
+  const resetModules = () => {
+    setModules(DEFAULT_MODULES);
+    persistModules(DEFAULT_MODULES);
+  };
+
+  /**
+   * Server first (audit H2): the station shows occupied only once the session
+   * row exists. A failed start used to leave a running timer on screen for a
+   * session that didn't exist -- unbillable, and free on every other device.
+   * Resolves true when started (the form closes), false to keep the form open.
+   */
+  const handleStart = async (
+    stationId: string,
+    customer: string,
+    phone: string,
+    billingLabel: string,
+    stationName: string,
+    found?: CustomerRecord | null,
+  ): Promise<boolean> => {
+    const stationRow = stations.find((s) => s.id === stationId);
+    const stationBillingMode = stationRow?.billingMode ?? "time";
+    const isServiceMode = stationBillingMode === "service";
+    const startRateCard = rateCardFor(billingLabel, rateCards, stationRow?.type);
+    // A session always starts with exactly one player, so day-of-week
+    // pricing is resolved at today's day and player count 1 -- the actual
+    // charge-of-record is still recomputed fresh at checkout regardless.
+    const startRatePriceRaw = startRateCard
+      ? resolveCardPrice(startRateCard, istDayOfWeek(new Date()), 1)
+      : undefined;
+    const startRatePrice =
+      !isServiceMode &&
+      typeof startRatePriceRaw === "number" &&
+      Number.isFinite(startRatePriceRaw) &&
+      startRatePriceRaw > 0
+        ? startRatePriceRaw
+        : undefined;
+
+    // Every session should link to a real customers row (members, loyalty). A
+    // failure here doesn't block play: the session still records the name.
+    let linked: CustomerRecord | null = found ?? null;
+    if (!found?.id) {
+      try {
+        const created: any = await createCustomer(customer, phone || undefined);
+        if (created?.id) {
+          linked = {
+            id: String(created.id),
+            customer_name_enc: customer,
+            customer_phone_enc: phone || null,
+            total_sessions: 0,
+            total_spent: 0,
+            loyalty_points: 0,
+            last_visit: "Just now",
+            active_membership_id: null,
+            plan_name: null,
+          };
+          setCustomers((prev) => [linked as CustomerRecord, ...prev]);
+        }
+      } catch (err) {
+        console.warn("[Supabase] Customer create failed:", (err as Error)?.message);
+      }
+    }
+
+    let row: any;
+    try {
+      row = await startSession({
+        station_id: stationId,
+        billing_mode: stationBillingMode,
+        rate_card_id: isServiceMode ? undefined : startRateCard?.id,
+        rate_label: isServiceMode ? undefined : billingLabel,
+        rate_price: startRatePrice,
+        customer_name: customer,
+        customer_id: linked?.id,
+      });
+      if (!row?.id) throw new Error("The server didn't return the new session.");
+    } catch (err) {
+      console.warn("[Supabase] Session start failed:", (err as Error)?.message);
+      toast.error(`Couldn't start the session on ${stationName}`, {
+        description: sessionActionError(err),
+      });
+      void refetchStations();
+      return false;
+    }
+
+    sessionIds.current[stationId] = String(row.id);
+    if (linked) setSessionCustomers((prev) => ({ ...prev, [stationId]: linked as CustomerRecord }));
+    const stored = Number(row.rate_price);
+    setStations((prev) =>
+      prev.map((s) =>
+        s.id === stationId
+          ? {
+              ...s,
+              status: "Occupied",
+              customer,
+              phone: phone || undefined,
+              // The server's clock, so every device shows the same elapsed time.
+              startedAt: row.started_at ? new Date(row.started_at).getTime() : Date.now(),
+              billing: billingLabel,
+              ratePrice:
+                row.rate_price != null && Number.isFinite(stored) ? stored : startRatePrice,
+              isPaused: false,
+              pausedAt: null,
+              totalPausedSeconds: 0,
+              fnb: undefined,
+            }
+          : s,
+      ),
+    );
+    setStationStatus(stationId, "occupied").catch((err) =>
+      console.warn("[Supabase] Station status update failed:", (err as Error)?.message),
+    );
+    setSelected(null);
+    const memberPlan = planForCustomer(linked, plans);
+    track("session_started", {
+      station_id: stationId,
+      station_name: stationName,
+      device_type: stationRow?.type,
+      billing_type: billingLabel,
+      customer_name: customer,
+      member_plan: memberPlan?.name ?? null,
+    });
+    toast.success("Session started", {
+      description: `${stationName} · ${customer} · ${billingLabel}${
+        memberPlan ? ` · ${memberPlan.name} member` : ""
+      }`,
+    });
+    return true;
+  };
+
+  const clearStation = (stationId: string) => {
+    setStations((prev) =>
+      prev.map((s) =>
+        s.id === stationId
+          ? {
+              ...s,
+              status: "Available",
+              customer: undefined,
+              phone: undefined,
+              startedAt: undefined,
+              billing: undefined,
+              fnb: undefined,
+              isPaused: false,
+              pausedAt: null,
+              totalPausedSeconds: 0,
+            }
+          : s,
+      ),
+    );
+  };
+
+  // Server first (audit H3): the screen used to pause even when the server
+  // didn't, so the bill and the screen disagreed about paused time.
+  const pendingPauseToggle = useRef(new Set<string>());
+  const togglePause = async (stationId: string, action: "pause" | "resume") => {
+    if (pendingPauseToggle.current.has(stationId)) return;
+    pendingPauseToggle.current.add(stationId);
+    const sessionId = sessionIdFor(sessionIds.current, stationId);
+    try {
+      const { error } = await supabase.rpc(
+        action === "pause" ? "pause_session" : "resume_session",
+        { p_session_id: sessionId },
+      );
+      if (error) throw error;
+    } catch (err) {
+      console.warn(`[Supabase] ${action}_session failed:`, err);
+      toast.error(`Couldn't ${action} this session`, { description: sessionActionError(err) });
+      void refetchStations();
+      return;
+    } finally {
+      pendingPauseToggle.current.delete(stationId);
+    }
+    const apply = (st: Station): Station =>
+      action === "pause"
+        ? { ...st, isPaused: true, pausedAt: new Date() }
+        : {
+            ...st,
+            isPaused: false,
+            pausedAt: null,
+            totalPausedSeconds: pausedSecondsAfterResume(
+              st.totalPausedSeconds,
+              st.pausedAt,
+              Date.now(),
+            ),
+          };
+    setStations((prev) => prev.map((st) => (st.id === stationId ? apply(st) : st)));
+    setSelected((prev) => (prev && prev.id === stationId ? apply(prev) : prev));
+    toast.success(action === "pause" ? "Session paused" : "Session resumed");
+  };
+  const handlePause = (stationId: string) => void togglePause(stationId, "pause");
+  const handleResume = (stationId: string) => void togglePause(stationId, "resume");
+
+  const handleAddPlayer = (stationId: string, player: Player) => {
+    guests.addGuest(stationId, player);
+  };
+
+  const handleRemovePlayer = async (stationId: string, index: number) => {
+    const result = await guests.removeGuest(stationId, index);
+    if (result === "not-saved") void refetchStations();
+  };
+
+  const handleUpdateFnb = (stationId: string, items: FnbItem[]) => {
+    const next = items.length > 0 ? items : undefined;
+    setStations((prev) => prev.map((s) => (s.id === stationId ? { ...s, fnb: next } : s)));
+    setSelected((prev) => (prev && prev.id === stationId ? { ...prev, fnb: next } : prev));
+  };
+
+  /** Appends an ended session to the local history log. */
+  const logSession = (station: Station | undefined, total: number, method: string) => {
+    if (!station) return;
+    const endedAt = Date.now();
+    const start = station.startedAt ? effectiveStart(station, endedAt) : endedAt;
+    const durationMinutes = Math.max(0, Math.round((endedAt - start) / 60000));
+    const fnbCharge = fnbTotal(station.fnb);
+    setSessionLog((prev) => [
+      {
+        id: `log-${endedAt}-${station.id}`,
+        sessionId: sessionIds.current[station.id] ?? undefined,
+        stationName: station.name,
+        deviceType: station.type,
+        customer: station.customer ?? "Walk-in",
+        phone: station.phone,
+        billing: station.billing ?? "—",
+        startedAt: station.startedAt ?? start,
+        endedAt,
+        durationMinutes,
+        sessionCharge: Math.max(0, total - fnbCharge),
+        fnbCharge,
+        total,
+        paymentMethod: method,
+      },
+      ...prev,
+    ]);
+  };
+
+  /** "Cancel Session (no charge)": a ₹0 void, or an error -- never a bill. */
+  const handleEnd = async (stationId: string, stationName: string): Promise<boolean> => {
+    const sessionId = sessionIdFor(sessionIds.current, stationId);
+    const result = await cancelSessionNoCharge(sessionId, stationId, voidSession);
+    if (!result.ok) {
+      toast.error("Couldn't cancel this session", { description: result.message });
+      return false;
+    }
+    if (!result.alreadyClosed)
+      logSession(
+        stations.find((s) => s.id === stationId),
+        0,
+        "Unbilled",
+      );
+    delete sessionIds.current[stationId];
+    guests.clearGuests(stationId);
+    clearStation(stationId);
+    void refetchStations();
+    toast.success(result.alreadyClosed ? "Session was already closed" : "Session cancelled", {
+      description: `${stationName} is now available. No charge.`,
+    });
+    return true;
+  };
+
+  const handleBill = async (
+    stationId: string,
+    stationName: string,
+    amount: number,
+    method: string,
+    meta?: {
+      pointsEarned: number;
+      pointsRedeemed: number;
+      discountAmount?: number;
+      discountReason?: string;
+      clientSubtotal?: number;
+      clientTaxAmount?: number;
+      paymentReference?: string;
+    },
+  ): Promise<boolean> => {
+    const billed = stations.find((s) => s.id === stationId);
+    const sessionId = sessionIdFor(sessionIds.current, stationId);
+
+    // AWAIT the session stop -- must complete before invoice generation,
+    // since generate_invoice_from_session requires status = 'completed'.
+    let stoppedSession: {
+      total_charged?: number;
+      subtotal?: number;
+      tax_amount?: number;
+      discount_amount?: number;
+    } | null = null;
+    try {
+      stoppedSession = await stopSession({
+        session_id: sessionId,
+        payment_method: toPaymentMethod(method),
+        // The DB payment_method enum has no "split" value, so a split payment is
+        // stored as "other" -- payment_reference is what carries the actual
+        // per-method breakdown through to the invoice instead of losing it.
+        payment_reference: meta?.paymentReference,
+        // The checkout screen's total already reflects any manual/membership/
+        // points discount -- this used to be hardcoded to 0, so the server
+        // always billed the full undiscounted amount regardless of what the
+        // customer was actually shown and charged.
+        discount_amount: meta?.discountAmount ?? 0,
+        discount_reason: meta?.discountReason,
+      });
+    } catch (err) {
+      console.error("[Supabase] Session stop failed:", err);
+      toast.error("Couldn't bill this session", { description: sessionActionError(err) });
+      return false; // Don't proceed to invoice if stop failed; the dialog stays open.
+    }
+
+    // The server computes every figure independently -- it never trusts the
+    // client's numbers. Comparing each component (not just the bottom line)
+    // points straight at *which* figure diverged -- rate card, discount, or
+    // tax -- instead of just flagging that something's off and needing a full
+    // manual investigation to find where, the way the last one was found.
+    // True only when BOTH sides are known numbers and they actually differ --
+    // a missing client value (an older caller, a flat-rate flow that never
+    // computed it) must never read as a "mismatch"; there's nothing to compare.
+    const serverTotal = stoppedSession?.total_charged;
+    const mismatch = billMismatch(
+      {
+        subtotal: meta?.clientSubtotal,
+        discount: meta?.discountAmount,
+        tax: meta?.clientTaxAmount,
+        total: amount,
+      },
+      stoppedSession,
+    );
+    const amountMismatch = hasMismatch(mismatch);
+    if (amountMismatch) {
+      console.warn(`[BillingMismatch] station ${stationId}:`, {
+        client: {
+          subtotal: meta?.clientSubtotal,
+          discount: meta?.discountAmount,
+          tax: meta?.clientTaxAmount,
+          total: amount,
+        },
+        server: {
+          subtotal: stoppedSession?.subtotal,
+          discount: stoppedSession?.discount_amount,
+          tax: stoppedSession?.tax_amount,
+          total: serverTotal,
+        },
+        diverged: mismatch,
+      });
+    }
+
+    // From here on the amount that counts is what the server charged and stored
+    // (it is what the invoice, reports and the books show). The screen's figure
+    // is only used when the server gave none.
+    const finalAmount = settledAmount(amount, serverTotal);
+    if (mismatch.total) {
+      toast.warning(`Billed ${cur}${finalAmount}, but the screen showed ${cur}${amount}`, {
+        description: "The invoice uses the billed amount. Please check with the customer.",
+        duration: 15000,
+      });
+    }
+
+    // Track only a billing that actually went through -- a session that was
+    // already completed by a prior call (e.g. a race from a fast double-tap)
+    // fails the stopSession() above and returns before this ever fires.
+    track("session_billed", {
+      station_id: stationId,
+      device_type: billed?.type,
+      billing_type: billed?.billing,
+      duration_minutes: billed?.startedAt ? Math.round((Date.now() - billed.startedAt) / 60000) : 0,
+      amount,
+      server_total_charged: serverTotal ?? null,
+      amount_mismatch: amountMismatch,
+      client_subtotal: meta?.clientSubtotal ?? null,
+      server_subtotal: stoppedSession?.subtotal ?? null,
+      subtotal_mismatch: mismatch.subtotal,
+      client_tax_amount: meta?.clientTaxAmount ?? null,
+      server_tax_amount: stoppedSession?.tax_amount ?? null,
+      tax_mismatch: mismatch.tax,
+      server_discount_amount: stoppedSession?.discount_amount ?? null,
+      discount_mismatch: mismatch.discount,
+      payment_method: method,
+      points_earned: meta?.pointsEarned ?? 0,
+      points_redeemed: meta?.pointsRedeemed ?? 0,
+      discount_amount: meta?.discountAmount ?? 0,
+      discount_reason: meta?.discountReason,
+    });
+
+    // Clean up local state only after the session is confirmed stopped.
+    delete sessionIds.current[stationId];
+    void refetchStations();
+    logSession(billed, finalAmount, method);
+
+    // Loyalty: redeem first, then award earned points for this visit.
+    const cust = sessionCustomers[stationId];
+    if (cust) {
+      const earned = meta?.pointsEarned ?? 0;
+      const redeemed = meta?.pointsRedeemed ?? 0;
+      setCustomers((prev) =>
+        prev.map((c) =>
+          c.id === cust.id
+            ? {
+                ...c,
+                loyalty_points: Math.max(0, (c.loyalty_points ?? 0) - redeemed + earned),
+                total_sessions: (c.total_sessions ?? 0) + 1,
+                total_spent: (c.total_spent ?? 0) + finalAmount,
+                last_visit: "Just now",
+              }
+            : c,
+        ),
+      );
+      // The bill is already saved, so these can't block it -- but a failure must
+      // be seen (audit M3): an unrecorded redemption is a discount given for free.
+      const loyaltyCalls: Promise<unknown>[] = [];
+      if (redeemed > 0) loyaltyCalls.push(redeemPointsApi(cust.id, redeemed));
+      if (earned > 0) loyaltyCalls.push(awardPoints(cust.id, earned, "session", sessionId));
+      if (loyaltyCalls.length > 0) {
+        void Promise.allSettled(loyaltyCalls).then((results) => {
+          const failed = results.filter((r) => r.status === "rejected");
+          if (failed.length === 0) return;
+          console.warn("[Supabase] Loyalty update failed:", failed);
+          const parts = [
+            redeemed > 0 ? `take off ${redeemed} redeemed` : "",
+            earned > 0 ? `add ${earned} earned` : "",
+          ].filter(Boolean);
+          toast.warning("Bill saved, but loyalty points weren't updated", {
+            description: `Please ${parts.join(" and ")} points for ${cust.customer_name_enc}.`,
+            duration: 20000,
+          });
+        });
+      }
+      setSessionCustomers((prev) => {
+        const next = { ...prev };
+        delete next[stationId];
+        return next;
+      });
+    }
+
+    guests.clearGuests(stationId);
+    clearStation(stationId);
+    toast.success(`Session ended. ${cur}${finalAmount} collected via ${method}`, {
+      description:
+        meta && meta.pointsEarned > 0
+          ? `${stationName} is now available · +${meta.pointsEarned} loyalty points`
+          : `${stationName} is now available.`,
+    });
+
+    // NOW generate the invoice -- session is guaranteed completed.
+    const shape = buildLocalInvoice(
+      billed,
+      finalAmount,
+      method,
+      cafeProfile,
+      "", // the real number comes from the server; this is only a fallback shape
+      rateCards,
+      meta?.paymentReference,
+    );
+    openInvoiceAsync(async () => {
+      const created = await generateInvoiceForSession(sessionId);
+      const detail = await fetchInvoiceDetail(created.invoice_id);
+      return normalizeInvoice(detail, shape);
+    });
+    return true;
+  };
+
+  const occupiedCount = stations.filter((s) => s.status === "Occupied").length;
+  useEffect(() => {
+    if (!shift) return;
+    setShift((prev) =>
+      prev && occupiedCount > prev.peakOccupancy ? { ...prev, peakOccupancy: occupiedCount } : prev,
+    );
+  }, [occupiedCount, shift?.startedAt]);
+
+  /** Moves the board only after transfer_station confirms (Incident #7). */
+  const handleTransfer = async (fromId: string, toId: string, reason: string) => {
+    const src = stations.find((s) => s.id === fromId);
+    const dest = stations.find((s) => s.id === toId);
+    if (!src || !dest) return;
+    const result = await transferSession(
+      { sessionId: sessionIdFor(sessionIds.current, fromId), toStationId: toId, reason },
+      transferStationRpc,
+    );
+    if (!result.ok) {
+      toast.error("Couldn't transfer this session", { description: result.message });
+      void refetchStations();
+      return;
+    }
+    setStations((prev) =>
+      prev.map((s) => {
+        if (s.id === fromId)
+          return {
+            id: s.id,
+            name: s.name,
+            type: s.type,
+            status: "Available" as Status,
+          };
+        if (s.id === toId)
+          return {
+            ...dest,
+            status: "Occupied" as Status,
+            customer: src.customer,
+            phone: src.phone,
+            startedAt: src.startedAt,
+            billing: src.billing,
+            fnb: src.fnb,
+            isPaused: src.isPaused,
+            pausedAt: src.pausedAt,
+            totalPausedSeconds: src.totalPausedSeconds,
+          };
+        return s;
+      }),
+    );
+    moveSessionId(sessionIds.current, fromId, toId);
+    guests.moveGuests(fromId, toId);
+    setSessionCustomers((prev) => {
+      const next = { ...prev };
+      if (next[fromId]) next[toId] = next[fromId];
+      delete next[fromId];
+      return next;
+    });
+    setTransferOpen(false);
+    void refetchStations();
+    toast.success(
+      `Transferred ${src.customer ?? "session"} from ${src.name} to ${dest.name}`,
+      reason ? { description: reason } : undefined,
+    );
+  };
+
+  useEffect(() => {
+    track("$pageview", {
+      view: activeNav,
+      $current_url: typeof window !== "undefined" ? window.location.href : undefined,
+    });
+  }, [activeNav]);
+
+  const filtered = useMemo(() => {
+    return stations.filter((s) => {
+      if (filter === "All") return true;
+      if (filter === "Available" || filter === "Occupied") return s.status === filter;
+      return (s.deviceTypeName ?? s.type) === filter;
+    });
+  }, [stations, filter]);
+
+  const stationsView = (
+    <>
+      <div className="mb-6">
+        <h1 className="text-2xl font-semibold tracking-tight">Stations</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {stations.filter((s) => s.status === "Occupied").length} of {stations.length} in use
+        </p>
+      </div>
+
+      {/* Filter bar */}
+      <div className="sticky top-14 z-20 -mx-4 mb-6 flex gap-1.5 overflow-x-auto border-b border-border/60 bg-background/80 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/60 sm:static sm:mx-0 sm:flex-wrap sm:overflow-visible sm:border-0 sm:bg-transparent sm:px-0 sm:py-0 sm:backdrop-blur-none">
+        {filters.map((f) => {
+          const active = filter === f;
+          return (
+            <button
+              key={f}
+              onClick={() => setFilter(f)}
+              className="relative z-10 min-h-9 shrink-0 rounded-full px-4 py-2 text-sm font-medium transition-colors"
+            >
+              {active && (
+                <motion.div
+                  layoutId="station-filter"
+                  className="absolute inset-0 rounded-full bg-foreground"
+                  transition={{ type: "spring", stiffness: 400, damping: 30 }}
+                />
+              )}
+              <span
+                className={cn(
+                  "relative",
+                  active ? "text-background" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {f}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <StationStatBar
+        stations={stations}
+        todayRevenue={todayRevenue}
+        shiftActive={!!shift}
+        sessionCustomers={sessionCustomers}
+        onToggleShift={() => setShiftOpen((v) => !v)}
+        onTransfer={() => {
+          if (stations.every((s) => s.status !== "Occupied")) {
+            toast("No active sessions to transfer");
+            return;
+          }
+          setTransferOpen(true);
+        }}
+      />
+
+      {/* Grid */}
+      {booted && stationsError ? (
+        <div className="mt-12 flex flex-col items-center gap-3 text-center">
+          <AlertCircle className="h-8 w-8 text-muted-foreground" />
+          <p className="max-w-sm text-sm text-muted-foreground">{stationsError}</p>
+          <Button variant="outline" size="sm" onClick={() => void refetchStations()}>
+            Retry
+          </Button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {!booted
+            ? Array.from({ length: 8 }).map((_, i) => <StationCardSkeleton key={i} />)
+            : filtered.map((s) => (
+                <motion.div
+                  key={s.id}
+                  layout
+                  initial={{ opacity: 0, scale: 0.95 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.95 }}
+                  whileHover={{ y: -4, transition: { duration: 0.15 } }}
+                  transition={{ duration: 0.2, ease: "easeOut" }}
+                >
+                  <StationCard
+                    station={s}
+                    rateCards={rateCards}
+                    graceMinutes={cafeProfile.gracePeriodMinutes}
+                    playerCount={1 + (sessionPlayers[s.id]?.length ?? 0)}
+                    taxLabel={
+                      cafeProfile.taxEnabled && Number(cafeProfile.taxRate) > 0
+                        ? cafeProfile.taxLabel || "tax"
+                        : undefined
+                    }
+                    onClick={() => {
+                      setDetailsInitialView("details");
+                      setSelected(s);
+                    }}
+                    onBill={() => {
+                      setDetailsInitialView("bill");
+                      setSelected(s);
+                    }}
+                    onPause={() => handlePause(s.id)}
+                    onResume={() => handleResume(s.id)}
+                    onAddItem={() => setAddItemsFor(s.id)}
+                    onAddPlayers={() => setPlayersFor(s.id)}
+                  />
+                </motion.div>
+              ))}
+        </div>
+      )}
+
+      {booted &&
+        !stationsError &&
+        filtered.length === 0 &&
+        (stations.length === 0 ? (
+          <EmptyStationsState
+            onRefresh={() => refetchStations()}
+            onGoToSettings={() => setActiveNav("settings")}
+          />
+        ) : (
+          <div className="mt-12 text-center text-sm text-muted-foreground">
+            No stations match this filter.
+          </div>
+        ))}
+    </>
+  );
+
+  const handleNavClick = (key: NavKey) => {
+    setActiveNav(key);
+    setMobileNavOpen(false);
+  };
+
+  return (
+    <TooltipProvider delayDuration={200}>
+      <div className="min-h-screen bg-background text-foreground">
+        {/* Top nav */}
+        <header className="sticky top-0 z-40 border-b border-border bg-background/80 backdrop-blur">
+          <div className="flex items-center justify-between gap-4 px-4 py-3 sm:px-6">
+            <div className="flex items-center gap-2">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="md:hidden"
+                onClick={() => setMobileNavOpen(true)}
+                aria-label="Open menu"
+              >
+                <Menu className="h-4 w-4" />
+              </Button>
+              <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-foreground text-background">
+                <Receipt className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="truncate text-base font-bold tracking-tight">BYOB</div>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <WelcomeDialog
+                open={welcomeOpen}
+                onClose={() => setWelcomeOpen(false)}
+                onPrimary={() => {
+                  setWelcomeOpen(false);
+                  setActiveNav("stations");
+                }}
+                onSecondary={() => {
+                  setWelcomeOpen(false);
+                  setActiveNav("settings");
+                }}
+              />
+              <BookingBell userId={authUser?.id} />
+              <ConcurrentLogins userId={authUser?.id} />
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={onToggleDark}
+                aria-label="Toggle dark mode"
+              >
+                {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    className="rounded-full outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring"
+                    aria-label="Account menu"
+                  >
+                    <Avatar className="h-8 w-8">
+                      {avatarUrlOf(authUser) && (
+                        <AvatarImage
+                          src={avatarUrlOf(authUser)}
+                          alt={displayNameOf(authUser) || "User"}
+                        />
+                      )}
+                      <AvatarFallback className="text-xs">
+                        {authUser ? authInitialsOf(authUser) : "?"}
+                      </AvatarFallback>
+                    </Avatar>
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                  <DropdownMenuLabel className="truncate">
+                    {displayNameOf(authUser) || "Account"}
+                    {authUser?.email && displayNameOf(authUser) !== authUser.email && (
+                      <div className="truncate text-xs font-normal text-muted-foreground">
+                        {authUser.email}
+                      </div>
+                    )}
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onClick={() => {
+                      // Mark this login ended so the list shows "Signed out", then sign out.
+                      if (authUser?.id) void loginEnd(loginKeyFor(authUser.id)).catch(() => {});
+                      onLogout();
+                    }}
+                  >
+                    <LogOut className="mr-2 h-4 w-4" />
+                    Sign Out
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          </div>
+        </header>
+
+        <div className="flex">
+          {/* Desktop sidebar */}
+          <aside
+            className={cn(
+              "sticky top-[57px] hidden h-[calc(100vh-57px)] shrink-0 border-r border-border bg-muted/30 transition-[width] duration-200 ease-out md:block",
+              sidebarExpanded ? "w-[220px]" : "w-[60px]",
+            )}
+          >
+            <SidebarNav
+              expanded={sidebarExpanded}
+              onToggle={() => setSidebarExpanded((v) => !v)}
+              active={activeNav}
+              onSelect={handleNavClick}
+              items={navItems}
+            />
+          </aside>
+
+          {/* Mobile sidebar via Sheet */}
+          <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
+            <SheetContent side="left" className="w-[240px] p-0">
+              <SidebarNav
+                expanded
+                mobile
+                active={activeNav}
+                onSelect={handleNavClick}
+                items={navItems}
+              />
+            </SheetContent>
+          </Sheet>
+
+          <main className="min-w-0 flex-1 px-4 py-6 pb-24 sm:px-6 sm:py-8 md:pb-8">
+            <div className="mx-auto max-w-7xl">
+              <AnimatePresence mode="wait">
+                {activeNav === "stations" ? (
+                  <MotionWrapper id="stations">
+                    {venueLoadError && (
+                      <div
+                        role="alert"
+                        className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200"
+                      >
+                        <AlertCircle className="h-4 w-4 shrink-0" />
+                        <span className="min-w-0 flex-1">
+                          Couldn't load your {venueLoadError}. Amounts on screen may be wrong until
+                          they load.
+                        </span>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={venueRetrying}
+                          onClick={async () => {
+                            setVenueRetrying(true);
+                            await loadVenueSettings();
+                            setVenueRetrying(false);
+                          }}
+                        >
+                          {venueRetrying ? "Retrying…" : "Retry"}
+                        </Button>
+                      </div>
+                    )}
+                    <div className="mb-4 inline-flex gap-1 rounded-lg border border-border bg-muted/40 p-1">
+                      <button
+                        type="button"
+                        onClick={() => setStationsSubTab("live")}
+                        className={cn(
+                          "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+                          stationsSubTab === "live"
+                            ? "bg-background text-foreground shadow-sm"
+                            : "text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        Live Stations
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setStationsSubTab("history")}
+                        className={cn(
+                          "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+                          stationsSubTab === "history"
+                            ? "bg-background text-foreground shadow-sm"
+                            : "text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        Session History
+                      </button>
+                    </div>
+                    {stationsSubTab === "live" ? (
+                      stationsView
+                    ) : (
+                      <SessionHistoryView
+                        log={sessionLog}
+                        onOpenInvoice={showInvoice}
+                        onOpenInvoiceAsync={openInvoiceAsync}
+                      />
+                    )}
+                  </MotionWrapper>
+                ) : activeNav === "customers" ? (
+                  <MotionWrapper id="customers">
+                    <CustomerLookupView
+                      customers={customers}
+                      plans={plans}
+                      onAssignPlan={handleAssignPlan}
+                      canExport={["owner", "manager"].includes(authProfile?.role ?? "")}
+                    />
+                  </MotionWrapper>
+                ) : activeNav === "settings" ? (
+                  <MotionWrapper id="settings">
+                    <SettingsPage
+                      modules={modules}
+                      onToggle={toggleModule}
+                      onReorder={reorderModules}
+                      onReset={resetModules}
+                      rateCards={rateCards}
+                      setRateCards={setRateCards}
+                      stations={stations as unknown as SettingsStation[]}
+                      setStations={
+                        setStations as unknown as (
+                          fn: (prev: SettingsStation[]) => SettingsStation[],
+                        ) => void
+                      }
+                      staff={staff}
+                      setStaff={setStaff}
+                      cafeProfile={cafeProfile}
+                      setCafeProfile={setCafeProfile}
+                    />
+                  </MotionWrapper>
+                ) : activeNav === "analytics" ? (
+                  <MotionWrapper id="analytics">
+                    <AnalyticsView />
+                  </MotionWrapper>
+                ) : activeNav === "fnb" ? (
+                  <MotionWrapper id="fnb">
+                    <FnbQuickSalePanel
+                      stations={stations}
+                      onUpdateFnb={handleUpdateFnb}
+                      sessionIdFor={(id) => sessionIdFor(sessionIds.current, id)}
+                    />
+                  </MotionWrapper>
+                ) : activeNav === "invoices" ? (
+                  <MotionWrapper id="invoices">
+                    <InvoicesView onOpen={showInvoice} />
+                  </MotionWrapper>
+                ) : activeNav === "bookings" ? (
+                  <MotionWrapper id="bookings">
+                    <BookingsView />
+                  </MotionWrapper>
+                ) : activeNav === "rewards" ? (
+                  <MotionWrapper id="rewards">
+                    <RewardsView
+                      plans={plans}
+                      loyalty={loyalty}
+                      onSaveLoyalty={async (next) => {
+                        try {
+                          await settingsApi.saveLoyaltySettings(next);
+                          setLoyalty(next);
+                          return true;
+                        } catch (err) {
+                          console.warn(
+                            "[Supabase] Loyalty settings save failed:",
+                            (err as Error)?.message,
+                          );
+                          toast.error((err as Error)?.message || "Could not save loyalty settings");
+                          return false;
+                        }
+                      }}
+                      onCreatePlan={async (plan) => {
+                        const row = await createMembershipPlan(plan);
+                        setPlans((prev) => [...prev, row as MembershipPlan]);
+                      }}
+                      onUpdatePlan={async (plan) => {
+                        const { id, ...fields } = plan;
+                        const row = await updateMembershipPlan(id, fields);
+                        setPlans((prev) =>
+                          prev.map((p) => (p.id === id ? (row as MembershipPlan) : p)),
+                        );
+                      }}
+                      onDeletePlan={async (id) => {
+                        await deleteMembershipPlan(id);
+                        setPlans((prev) => prev.filter((p) => p.id !== id));
+                      }}
+                    />
+                  </MotionWrapper>
+                ) : activeNav === "staff" ? (
+                  <MotionWrapper id="staff">
+                    <StaffView />
+                  </MotionWrapper>
+                ) : (
+                  <MotionWrapper id={activeNav}>
+                    <PlaceholderView title={PLACEHOLDER_TITLES[activeNav]} />
+                  </MotionWrapper>
+                )}
+              </AnimatePresence>
+            </div>
+          </main>
+        </div>
+
+        <MobileBottomNav active={activeNav} onSelect={handleNavClick} items={navItems} />
+
+        {authUser?.id && (
+          <ComfortCheckInModal
+            open={comfortCheckInOpen}
+            onOpenChange={setComfortCheckInOpen}
+            userId={authUser.id}
+          />
+        )}
+
+        <Dialog open={!!selected} onOpenChange={(o) => !o && setSelected(null)}>
+          <DialogContent className="sm:max-w-lg">
+            {selected?.status === "Available" ? (
+              <StartSessionForm
+                station={selected}
+                rateCards={rateCards}
+                onCancel={() => setSelected(null)}
+                onStart={handleStart}
+                plans={plans}
+              />
+            ) : selected ? (
+              <SessionDetails
+                key={`${selected.id}-${detailsInitialView}`}
+                station={selected}
+                initialView={detailsInitialView}
+                rateCards={rateCards}
+                graceMinutes={cafeProfile.gracePeriodMinutes}
+                taxRate={cafeProfile.taxEnabled ? Number(cafeProfile.taxRate) || 0 : 0}
+                taxLabel={cafeProfile.taxLabel}
+                sessionId={sessionIdFor(sessionIds.current, selected.id)}
+                players={sessionPlayers[selected.id] ?? []}
+                onRemovePlayer={(i) => void handleRemovePlayer(selected.id, i)}
+                onResume={() => handleResume(selected.id)}
+                onClose={() => setSelected(null)}
+                onUpdateFnb={(items) => handleUpdateFnb(selected.id, items)}
+                fnbUsed={usedStock(stations)}
+                customer={sessionCustomers[selected.id] ?? null}
+                plan={planForCustomer(sessionCustomers[selected.id] ?? null, plans)}
+                loyalty={loyalty}
+                onCancelSession={async () => {
+                  if (await handleEnd(selected.id, selected.name)) setSelected(null);
+                }}
+                onBill={async (amount, method, meta) => {
+                  // Stay open when billing failed, so staff can retry (audit M5).
+                  if (await handleBill(selected.id, selected.name, amount, method, meta))
+                    setSelected(null);
+                }}
+              />
+            ) : null}
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={!!addItemsFor} onOpenChange={(o) => !o && setAddItemsFor(null)}>
+          <DialogContent className="sm:max-w-lg">
+            {(() => {
+              const st = stations.find((s) => s.id === addItemsFor);
+              if (!st) return null;
+              return (
+                <AddItemsModal
+                  station={st}
+                  fnbUsed={usedStock(stations)}
+                  onUpdateFnb={(items) => handleUpdateFnb(st.id, items)}
+                  onDone={() => setAddItemsFor(null)}
+                  sessionId={sessionIdFor(sessionIds.current, st.id)}
+                />
+              );
+            })()}
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={!!playersFor} onOpenChange={(o) => !o && setPlayersFor(null)}>
+          <DialogContent className="sm:max-w-md">
+            {(() => {
+              const st = stations.find((s) => s.id === playersFor);
+              if (!st) return null;
+              return (
+                <PlayersModal
+                  station={st}
+                  maxPlayers={maxPlayersForCard(rateCardFor(st.billing, rateCards, st.type))}
+                  players={sessionPlayers[st.id] ?? []}
+                  onAdd={(p) => handleAddPlayer(st.id, p)}
+                  onRemove={(i) => handleRemovePlayer(st.id, i)}
+                  onDone={() => setPlayersFor(null)}
+                />
+              );
+            })()}
+          </DialogContent>
+        </Dialog>
+
+        <Dialog
+          open={invoiceOpen}
+          onOpenChange={(o) => {
+            if (o) return;
+            setInvoiceOpen(false);
+            setActiveInvoice(null);
+            setInvoiceFetch({ loading: false, error: null, empty: false, retry: null });
+          }}
+        >
+          <DialogContent className="byob-receipt-dialog max-h-[90vh] overflow-y-auto p-0 sm:max-w-md">
+            {activeInvoice ? (
+              <InvoiceReceipt
+                invoice={activeInvoice}
+                onClose={() => {
+                  setInvoiceOpen(false);
+                  setActiveInvoice(null);
+                }}
+              />
+            ) : (
+              <div className="p-6">
+                <DialogHeader>
+                  <DialogTitle>
+                    {invoiceFetch.loading
+                      ? "Loading receipt…"
+                      : invoiceFetch.empty
+                        ? "No receipt found"
+                        : "Receipt unavailable"}
+                  </DialogTitle>
+                </DialogHeader>
+
+                {invoiceFetch.loading ? (
+                  <div className="mt-5 space-y-3">
+                    <div className="h-5 w-1/2 animate-pulse rounded bg-muted" />
+                    <div className="h-3 w-2/3 animate-pulse rounded bg-muted" />
+                    <div className="h-24 animate-pulse rounded-lg bg-muted" />
+                    <div className="h-3 w-1/3 animate-pulse rounded bg-muted" />
+                  </div>
+                ) : (
+                  <>
+                    <p className="mt-3 text-sm text-muted-foreground">
+                      {invoiceFetch.empty
+                        ? "No invoice was generated for this session yet. It may still be processing, or the session was closed without billing."
+                        : invoiceFetch.error}
+                    </p>
+                    <div className="mt-5 flex justify-end gap-2">
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          setInvoiceOpen(false);
+                          setInvoiceFetch({
+                            loading: false,
+                            error: null,
+                            empty: false,
+                            retry: null,
+                          });
+                        }}
+                      >
+                        Close
+                      </Button>
+                      {invoiceFetch.retry && (
+                        <Button onClick={() => invoiceFetch.retry?.()}>
+                          <RefreshCw className="mr-2 h-4 w-4" />
+                          Try again
+                        </Button>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
+
+        <ShiftSidebar
+          open={shiftOpen}
+          onClose={() => setShiftOpen(false)}
+          shift={shift}
+          onStartShift={() => setShift(newShift("Staff"))}
+          onEndShift={() => setShift(null)}
+          bookings={bookings}
+          onAddBooking={(b) => setBookings((prev) => [...prev, b])}
+        />
+
+        <TransferStationModal
+          open={transferOpen}
+          onOpenChange={setTransferOpen}
+          stations={stations}
+          onTransfer={handleTransfer}
+        />
+      </div>
+    </TooltipProvider>
+  );
+}

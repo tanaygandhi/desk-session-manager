@@ -14,6 +14,121 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-09-29 — India only, analytics on India time, starter prices, profile lock-down
+
+- **India only for now:** onboarding shows "India · ₹ INR · India time (IST)" instead of country / currency /
+  language pickers (the app runs on India time and +91 phones; the language picker had no translations).
+- **Analytics on India time** (migration `20260929_analytics_india_days.sql`, live): the rollups cut days at
+  UTC midnight and labelled hours in UTC, so every venue's heatmap / peak hours were 5.5 h early (WAGMI's
+  real 3-7 PM peak showed around noon) and 00:00-05:30 sessions counted on the previous day. Rollups,
+  `get_heatmap` and both cron jobs now use the venue's (India) day; all history recomputed. Backups of the
+  four metrics tables are in `backup.*_20260929` (not exposed). Checked: every venue's analytics revenue equals
+  its completed sessions (WAGMI ₹62,004.56 both); smoke test #143 passed.
+- **Starter prices for new venues** (migration `20260929_seed_starter_prices.sql`, live): replaced placeholder
+  49/99 prices (30 min cost more than 60) with Indian-market starters -- gaming: Regular ₹150/hr, ₹80/30 min,
+  Happy Hour ₹100/hr (a real weekday 10AM-1PM card), rig slots ₹150/250/350/450; plus salon, co-working, spa
+  and repair services. Existing venues untouched.
+- **Profiles lock-down** (migration `20260929_profiles_column_grants.sql`, live): users can edit only their
+  own name and photo -- see SECURITY.md.
+- **Split payment** says "Still to collect ₹X" / "Over by ₹X" and warns when the split lines don't equal the
+  bill (it showed "Total ₹52.48" under lines adding to ₹120).
+
+## 2026-09-29 — QA fixes: currency, receipt layout, names, friendlier errors
+
+From a full sign-up → onboarding → bill run-through on a new test venue (Germany/EUR).
+
+- **Currency follows the venue** (`src/lib/currency.ts`, + tests): every amount on the dashboard, bill,
+  receipt, invoices, F&B, services, rewards, analytics, staff and shift screens used a hard-coded "₹", so a
+  EUR venue billed "₹58.31 incl. VAT". The dashboard now sets the venue's saved symbol; all existing venues
+  have "₹", so nothing changes for them. Public booking / online payments stay ₹ (Razorpay is INR).
+- **Receipt and onboarding summary** wrap long names: an 80-character business name pushed the amounts and
+  the Close button out of view.
+- **Owner's name from onboarding is saved** (profile + login account): the avatar and Staff page kept the
+  sign-up / Google name.
+- **Staff page credits the owner's sales to the owner**, not "Unknown member" (names now also come from
+  account profiles, not only PIN staff).
+- **Friendly errors for station / type writes** (`src/features/settings/errors.ts`, + tests): no more
+  "duplicate key value violates unique constraint". A refused rename puts the old name back; adding a type
+  that already exists selects it; after a refused "Add type" there's a "Choose existing type" link back.
+- **Onboarding step 1**: Indian mobile check (starts 6–9; `src/features/onboarding/validate.ts`, + tests);
+  each error shows under its own field and clears as you fix it.
+- **Bill screen**: discount boxes explain when the amount is capped or negative; a ₹0 bill (not "Free") asks
+  before closing; receipts say "Paid via: Split" instead of "other".
+- Onboarding no longer claims everything is "pre-configured"; an empty F&B menu points to Settings → Menu Items.
+
+## 2026-09-28 — index.tsx split up, lazy loading, one shared clock (audit structure)
+
+- **Split:** `src/routes/index.tsx` went from 9,885 lines to ~220. Every component and helper moved, unchanged,
+  into `src/features/*` — `dashboard/` (dashboard, nav, nav-config, motion, placeholder), `stations/`
+  (model, station-card, station-stat-bar), `sessions/` (session-details, start-session-form, players-modal,
+  session-history-view), `fnb/` (quick-sale-panel, add-items-modal, tab-actions), `invoices/` (model,
+  invoice-receipt, invoices-view), `analytics/` (analytics-view, ranges), `staff/staff-view`,
+  `settings/settings-page`, `membership/` (model, rewards-view), `customers/customer-lookup-view`,
+  `onboarding/onboarding-wizard`, `auth/login-screen`, `services/addons-dialog`, `lib/local-storage`.
+  Verified line-for-line against the old file (only imports/`export` differ).
+- **Lazy loading** (`src/lib/lazy-screen.tsx`): the sign-in page no longer downloads the dashboard
+  (~0.55 MB → ~0.28 MB gzipped); the dashboard prefetches 3 s after the sign-in page shows. Analytics
+  (charts), Staff, Settings, Rewards, Customers, History, Invoices, Bookings and F&B load when opened. If a
+  screen's file can't load (offline, or a new deploy), that screen shows a "Refresh" card — never a blank page
+  and never an automatic reload.
+- **One clock** (`src/lib/use-now.ts`, + test): the dashboard no longer re-renders everything every second;
+  only station cards, session details and the transfer dialog tick.
+- **Venue settings load failure is visible** (audit M10): if prices or tax/venue settings fail to load, a
+  warning with Retry shows above the stations instead of silently using 18% GST / no rate cards.
+- Removed the fake local invoice counter (`INV-0042`…) and the "Demo Cafe" fallback name (audit L16).
+
+## 2026-09-27 — Two-factor authentication (authenticator app)
+
+- **Database-enforced** (migration `20260927_mfa_enforcement.sql`, live): once a user has 2FA, a session that
+  hasn't passed the code gets no venue at all (`get_my_tenant_id()` → NULL). Nobody is enrolled yet, so nothing
+  changed for anyone on apply; smoke test passed right after.
+- **App:** code prompt after sign-in (`MfaVerifyScreen`), set-up flow with QR code and manual key
+  (`MfaEnrollScreen`), Settings → Security card. Owners are asked to set it up at sign-in — "Not now" allowed
+  through 15 Oct 2026, required from 16 Oct. The reset-password page asks for the code first. `src/features/auth/mfa.ts`
+  (+ tests), `mfa-screens.tsx`.
+- The profile is re-read when the session's 2FA level changes, so a not-yet-verified session can't be mistaken
+  for a brand-new user (which would have offered onboarding to an existing owner).
+- See SECURITY.md → "Two-factor authentication" for recovery.
+
+## 2026-09-27 — F&B removal billed correctly, Terms for Google sign-ups, Incident #8 fix (deploy pending)
+
+- **F&B −/remove/Clear all now change the bill** (audit H1). New server function `remove_session_order`
+  (migration `20260927_remove_session_order.sql`, live): takes units off the newest orders first, returns the stock,
+  and writes a `session.fnb_removed` audit row. The buttons save on the server before the screen changes; a refusal
+  reloads the tab from the database. Helpers: `src/features/fnb/tab.ts` (+ tests). Verified on prod in a
+  rolled-back replay (3 colas → remove 2 → remove all; stock back to 7; other venue's session refused).
+- **Terms for Google sign-ups** (audit M15): "By continuing with Google, you agree to BYOB's Terms" under both
+  Google buttons, and a required Terms checkbox in onboarding step 1 for Google accounts (that step records
+  `terms_accepted_at`).
+- **Incident #8** (checkout billed by the rate card's name): `blockMinutesFor` shared by `src/lib/billing.ts` and
+  `supabase/functions/stop-session/billing.ts`, checkout reads `rate_cards.unit`, cross-check tests cover WAGMI's
+  real cards. **Code only — `stop-session` still needs deploying.**
+
+## 2026-09-27 — index.tsx audit fixes (server first, money, onboarding)
+
+Full audit in `docs/audits/2026-09-27-index-tsx.md`. Fixed in this change:
+- **Server first** for session start, pause/resume, F&B "+" (Session Details and Add Items) and membership
+  assignment: the screen changes only after the server confirms; failures say why (`sessionActionError`). A
+  failed start no longer leaves a running timer for a session that doesn't exist.
+- **Bill dialog stays open** when billing fails; loyalty redeem/award failures after billing now warn staff.
+- **Money:** member discounts use the plan's own F&B % (was: session % on F&B too); point redemption is capped at
+  the bill (was: all selected points deducted even past ₹0) — `src/features/billing/bill-math.ts` (+ tests).
+- **Onboarding** now saves the tax rate/label, currency and owner phone it asks for (every venue used to get
+  ₹/18% GST), stops saving the country as the city, and shows its Stations/Summary steps (they were skipped).
+- **Board:** station list responses can't overwrite newer ones; session ids are rebuilt from the server (stale ids
+  hit "Session is not active"); "loaded" means loaded (no more "No stations yet" flash); F&B stock "left" no
+  longer double-counts open tabs.
+- **Receipts:** GST shown once (server tax line dropped from items), repeated items merged, whole minutes.
+- **Privacy/safety:** customer export only for owners/managers and formula-injection safe; phones masked in search
+  dropdowns and the add-on dialog; phone mask fixed ("+90 0xx xx901"); localStorage can't crash the app.
+- **Sign-in:** real error reasons (unconfirmed email ≠ wrong password); "I've verified" on another device now
+  leads to Sign In with the email filled in.
+- Smaller: "last visit" formatted, running total labelled "before GST", Card on the bill screen, "Reset All"
+  (did nothing) removed, plan delete asks first, loyalty "saved" only when saved, no hard-coded "Gold 2x", no
+  "WAGMI Gaming"/"WG" fallback in the account menu, `demoAuthed` removed.
+Still open (decisions): F&B −/remove/Clear all (need a server remove function), discount limits, login-page
+testimonial, Terms for Google sign-up, Incident #8.
+
 ## 2026-09-27 — Password-reset links must set a new password (Incident #9)
 
 A reset link signed the user in and the app then opened the dashboard like a normal login. The reset link's

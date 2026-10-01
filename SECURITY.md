@@ -61,3 +61,37 @@ S1=<station id of a throwaway tenant> S2=<another> OTHER_TENANT_STATION=<a stati
 ```
 Enable the throwaway tenant first (`booking_enabled`, `booking_slug`, `booking_code`), and delete its
 test bookings afterwards.
+
+## Two-factor authentication (2026-09-27)
+
+**What:** authenticator-app codes (TOTP, Supabase Auth MFA) for email/Google accounts. Staff PIN logins
+(shared counter devices) are not affected.
+
+**Enforced by the database, not the screen.** `get_my_tenant_id()` — used by every tenant RLS policy (109)
+and SECURITY DEFINER function (48) — returns NULL for a user who has a verified factor but whose session
+hasn't passed a code (`aal1`). No venue means no rows and every tenant RPC refuses. Users without a factor,
+PIN sessions and service-role callers are unaffected (`public.mfa_satisfied()`, migration
+`20260927_mfa_enforcement.sql`). Verified on prod in a rolled-back replay: enrolled + aal1 → no venue;
+aal2 → full access; other users unaffected; no measurable query cost.
+
+**Who must enrol:** owners. Until `OWNER_MFA_REQUIRED_FROM` ("Not now" through 2026-10-15, required from 2026-10-16, `src/features/auth/mfa.ts`) they
+can press "Not now" (24 h); from then on the dashboard doesn't open until 2FA is set up, and owners can't
+turn it off. Managers can opt in (Settings → Security). A password-reset link asks for the code before the
+new password can be set.
+
+**Recovery:** Supabase has no backup codes. Owners should add the authenticator on a second device; a lost
+device needs a support reset (delete the user's row in `auth.mfa_factors` — only after verifying identity).
+
+## Profiles: users edit only their name and photo (2026-09-29)
+
+`profiles` drives every permission check (`get_my_tenant_id()`, `get_my_role()`), so the columns that grant
+access must not be user-editable. Before this, `profiles_update` let a signed-in user change any column of
+their own row. Attaching yourself to another venue was already blocked (the SELECT policy rejects the new row,
+verified with a rolled-back test), but changing your own `role` within your venue was not. Every account was an
+owner at the time (staff sign in with PINs), so nothing was exposed.
+
+Migration `20260929_profiles_column_grants.sql`: `authenticated` may UPDATE only `display_name` and
+`avatar_url`; INSERT/UPDATE revoked otherwise (and from `anon`). Profiles are created by `handle_new_user`
+and venues/roles set by `create_tenant_with_owner`, both SECURITY DEFINER -- unaffected (sign-up and
+onboarding verified with rolled-back tests). Any future "change a staff member's role" feature must be a
+SECURITY DEFINER function that checks the caller is the venue's owner.

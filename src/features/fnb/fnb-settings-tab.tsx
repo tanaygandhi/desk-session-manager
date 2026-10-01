@@ -44,6 +44,7 @@ import { useDiscardConfirm } from "@/hooks/use-discard-confirm";
 import * as fnbApi from "./api";
 import type { DbFnbCategory, DbFnbItem } from "./api";
 import { loadFnbMenu } from "./menu-store";
+import { useCurrency } from "@/lib/currency";
 
 interface Draft {
   id?: string;
@@ -61,6 +62,7 @@ const blankDraft = (categoryId = ""): Draft => ({
 });
 
 export function FnbSettingsTab() {
+  const cur = useCurrency();
   const [items, setItems] = useState<DbFnbItem[]>([]);
   const [categories, setCategories] = useState<DbFnbCategory[]>([]);
   const [loading, setLoading] = useState(true);
@@ -472,7 +474,10 @@ export function FnbSettingsTab() {
                     </div>
                   </TableCell>
                   <TableCell className="text-muted-foreground">{item.category}</TableCell>
-                  <TableCell className="tabular-nums">₹{item.price}</TableCell>
+                  <TableCell className="tabular-nums">
+                    {cur}
+                    {item.price}
+                  </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-1.5">
                       <Button
@@ -563,7 +568,7 @@ export function FnbSettingsTab() {
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <Label htmlFor="fnb-price">
-                      Price (₹) <span className="text-destructive">*</span>
+                      Price ({cur}) <span className="text-destructive">*</span>
                     </Label>
                     <Input
                       id="fnb-price"

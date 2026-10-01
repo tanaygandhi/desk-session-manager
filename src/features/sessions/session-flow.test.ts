@@ -5,6 +5,7 @@ import {
   hasMismatch,
   moveSessionId,
   pausedSecondsAfterResume,
+  sessionActionError,
   sessionIdFor,
   settledAmount,
   toPaymentMethod,
@@ -111,5 +112,22 @@ describe("settledAmount", () => {
     expect(settledAmount(354, "abc")).toBe(354);
     expect(settledAmount(354, Number.NaN)).toBe(354);
     expect(settledAmount(354, -5)).toBe(354);
+  });
+});
+
+describe("sessionActionError", () => {
+  it("explains the common server refusals in plain words", () => {
+    expect(sessionActionError(new Error("Session is not active (status: completed)"))).toMatch(
+      /already ended/,
+    );
+    expect(sessionActionError({ message: "Failed to fetch" })).toMatch(/No connection/);
+    expect(sessionActionError(new Error("duplicate key value violates unique constraint"))).toMatch(
+      /already has a session/,
+    );
+  });
+
+  it("falls back to the server's text, or a generic line", () => {
+    expect(sessionActionError(new Error("Station not found"))).toBe("Station not found");
+    expect(sessionActionError(undefined)).toMatch(/Nothing changed/);
   });
 });

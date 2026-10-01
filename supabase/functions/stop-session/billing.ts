@@ -13,6 +13,8 @@ export interface RateCardRow {
   extra_player_price?: number | null;
   day_player_pricing?: Record<string, Record<string, number>> | null;
   grace_period_minutes?: number | null;
+  /** "per hour" / "per 30 min" / "fixed" -- decides the billing block. */
+  unit?: string | null;
 }
 
 /**
@@ -60,4 +62,25 @@ export function resolveCardPrice(card: RateCardRow, day: number, playerCount: nu
       ? (billablePlayers - 1) * card.extra_player_price
       : 0;
   return (card.price_per_unit ?? 0) + extra;
+}
+
+/**
+ * Billing block size in minutes for a rate card, or null for a flat charge.
+ * The card's unit decides ("per 30 min" -> 30, "per hour" -> 60, "fixed" /
+ * "slot" / "session" -> flat); the label is only a fallback for a session
+ * whose card was deleted. Checkout used to read only the label ("Rig ..." =
+ * flat, contains "30" = 30-min blocks), so WAGMI's "sim racing" at ₹150 per
+ * 30 min was billed per hour -- Incident #8. Identical in
+ * src/lib/billing.ts and supabase/functions/stop-session/billing.ts; the
+ * cross-check suite keeps them the same.
+ */
+export function blockMinutesFor(label: string, unit?: string | null): number | null {
+  if (label.startsWith("Rig ")) return null;
+  const u = (unit ?? "").toLowerCase();
+  if (u.includes("fixed") || u.includes("slot") || u.includes("session")) return null;
+  const m = u.match(/(\d+)\s*min/);
+  if (m) return Number(m[1]);
+  if (u.includes("hour")) return 60;
+  if (/\b30\b/.test(label)) return 30;
+  return 60;
 }

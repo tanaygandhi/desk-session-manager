@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import * as api from "@/features/settings/api";
 import type { Service, ServiceCategory } from "./types";
+import { useCurrency } from "@/lib/currency";
 
 interface Draft {
   id?: string;
@@ -42,6 +43,7 @@ export function ServicesTab({
   services: Service[];
   setServices: (fn: (prev: Service[]) => Service[]) => void;
 }) {
+  const cur = useCurrency();
   const [newCategory, setNewCategory] = useState("");
   const [editingCat, setEditingCat] = useState<string | null>(null);
   const [catName, setCatName] = useState("");
@@ -399,7 +401,8 @@ export function ServicesTab({
                           )}
                         </div>
                         <div className="truncate text-xs text-muted-foreground">
-                          ₹{s.price}
+                          {cur}
+                          {s.price}
                           {s.estimatedMinutes ? ` · ${s.estimatedMinutes} min` : ""}
                           {s.taxRate != null ? ` · ${s.taxRate}% tax` : ""}
                           {s.description ? ` · ${s.description}` : ""}
@@ -464,7 +467,7 @@ export function ServicesTab({
                       </div>
                       <div className="space-y-1.5">
                         <Label>
-                          Price (₹) <span className="text-destructive">*</span>
+                          Price ({cur}) <span className="text-destructive">*</span>
                         </Label>
                         <Input
                           type="number"

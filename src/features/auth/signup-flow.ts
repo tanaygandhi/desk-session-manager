@@ -62,3 +62,18 @@ export function signupErrorMessage(raw: string): {
   if (/password/i.test(raw)) return { message: raw, alreadyRegistered: false };
   return { message: raw || "Could not create account", alreadyRegistered: false };
 }
+
+/**
+ * Sign-in failure, in words that point at the real problem. Every failure used
+ * to read "Invalid email or password" -- including an account whose email
+ * wasn't confirmed yet, which then looked like a wrong password.
+ */
+export function signInErrorMessage(raw: string): string {
+  if (/email not confirmed/i.test(raw))
+    return "Please confirm your email first — use the link we sent you (check spam too).";
+  if (/invalid login credentials|invalid.*password/i.test(raw)) return "Invalid email or password";
+  if (/too many|rate limit/i.test(raw)) return "Too many attempts. Wait a minute and try again.";
+  if (/failed to fetch|network/i.test(raw))
+    return "No connection. Check your internet and try again.";
+  return "Couldn't sign in. Please try again.";
+}

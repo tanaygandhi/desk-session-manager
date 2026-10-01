@@ -1,6 +1,12 @@
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.7";
-import { blocksWithGrace, istDayOfWeek, resolveCardPrice, type RateCardRow } from "./billing.ts";
+import {
+  blockMinutesFor,
+  blocksWithGrace,
+  istDayOfWeek,
+  resolveCardPrice,
+  type RateCardRow,
+} from "./billing.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -82,7 +88,7 @@ serve(async (req) => {
       const { data: cardRow } = await supabase
         .from("rate_cards")
         .select(
-          "price_per_unit, multiplayer_enabled, max_players, extra_player_price, day_player_pricing, grace_period_minutes",
+          "price_per_unit, multiplayer_enabled, max_players, extra_player_price, day_player_pricing, grace_period_minutes, unit",
         )
         .eq("id", session.rate_card_id)
         .single();
@@ -135,25 +141,18 @@ serve(async (req) => {
     let subtotal = 0;
 
     if (session.billing_mode === "time") {
-      const rateUnit = session.rate_label ?? "";
       // The rate card's own live price wins (day/player-aware); a deleted
       // card falls back to the session's snapshotted rate_price, same as
       // before this change.
       const unitPrice = rateCard
         ? resolveCardPrice(rateCard, day, playerCount)
         : (session.rate_price ?? 0);
-
-      if (rateUnit.startsWith("Rig ")) {
-        // Flat/fixed slot price — duration-independent, no grace period applies,
-        // but day/player pricing still does (a rig slot can be priced per day too).
-        subtotal = unitPrice;
-      } else {
-        if (session.rate_label?.includes("30")) {
-          subtotal = blocksWithGrace(durationMinutes, 30, graceMinutes) * unitPrice;
-        } else {
-          subtotal = blocksWithGrace(durationMinutes, 60, graceMinutes) * unitPrice;
-        }
-      }
+      // The card's unit decides the block (Incident #8), exactly like the screen.
+      const block = blockMinutesFor(session.rate_label ?? "", rateCard?.unit);
+      subtotal =
+        block == null
+          ? unitPrice // flat/fixed/slot price: duration-independent, no grace
+          : blocksWithGrace(durationMinutes, block, graceMinutes) * unitPrice;
     } else if (session.billing_mode === "service") {
       // FIX: Read from session_services (migration 012), not service_line_items.
       // Filter out removed services (soft-deleted via removed_at).
