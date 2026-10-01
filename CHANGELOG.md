@@ -14,6 +14,22 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-10-01 — Screens in the address bar, late-night heatmap
+
+- **Refresh keeps your place** (QA #12; `src/features/dashboard/screen-url.ts`, + tests): the open screen
+  is in the URL (`/?view=analytics`, `/?view=history`, `/?view=settings&tab=rates`; Stations is plain `/`).
+  Refresh or a phone reloading the tab reopens the same screen, browser/Android Back goes to the previous
+  screen instead of leaving the app, and screens can be bookmarked. Switching Settings tabs or Live/History
+  updates the address without adding Back steps. A switched-off module's address falls back to Stations
+  once the venue's modules load; unknown addresses open Stations.
+- **Heatmap and peak hours show late nights** (audit L13; `src/features/analytics/heatmap.ts`, + tests):
+  they were fixed to 10AM–11PM, so after-midnight play (WAGMI starts sessions up to 3AM) never showed. The
+  10AM–11PM block now widens to every hour with activity, ordered 6AM → 5AM, and after-midnight hours count
+  as the night before ("Friday night, 1AM"). Hourly rows and the top-customer / payment-mix sessions are now
+  read in pages: 90 days of hourly rows (~2,000) passed the API's 1,000-row cap.
+- Analytics "No data yet" says the numbers refresh every 15 minutes (the QA run looked minutes after its
+  first bill, before the next refresh).
+
 ## 2026-09-29 — India only, analytics on India time, starter prices, profile lock-down
 
 - **India only for now:** onboarding shows "India · ₹ INR · India time (IST)" instead of country / currency /

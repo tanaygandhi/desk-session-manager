@@ -34,6 +34,7 @@ import {
   type AnalyticsExtras,
 } from "@/features/analytics/api";
 import { RANGE_LABEL, RANGE_OPTIONS, type RangeKey } from "@/features/analytics/ranges";
+import { hourLabel, hoursRangeLabel, isLateNight, shapeHourly } from "@/features/analytics/heatmap";
 import { type Station } from "@/features/stations/model";
 import { useCurrency } from "@/lib/currency";
 
@@ -65,15 +66,7 @@ const DAY_FULL: Record<string, string> = {
   Sun: "Sunday",
 };
 
-const HEAT_HOURS = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
-
-function hourLabel(h: number) {
-  const suffix = h >= 12 ? "PM" : "AM";
-  const base = h % 12 === 0 ? 12 : h % 12;
-  return `${base}${suffix}`;
-}
-
-const EMPTY_HEATMAP: number[][] = HEAT_DAYS.map(() => HEAT_HOURS.map(() => 0));
+const EMPTY_HOURLY = shapeHourly([]);
 
 // Sequential "heat" ramp with rising luminance, so more usage always reads as
 // hotter: cold -> blue -> violet -> orange -> yellow (dark theme) / red (light
@@ -169,13 +162,15 @@ export function AnalyticsView() {
   const stats = data?.stats ?? [];
   const trend = data?.trend ?? [];
   const deviceMix = data?.deviceMix ?? [];
-  const heatmap = extras?.hasHeatmap ? extras.heatmap : EMPTY_HEATMAP;
+  const heatHours = extras?.hasHeatmap ? extras.hours : EMPTY_HOURLY.hours;
+  const heatmap = extras?.hasHeatmap ? extras.heatmap : EMPTY_HOURLY.heatmap;
   const topCustomers = extras?.topCustomers ?? [];
   const paySlices: PaySlice[] = (extras?.payments ?? []).map((s, i) => ({
     ...s,
     color: PAY_COLORS[i % PAY_COLORS.length],
   }));
   const peakHours = extras?.hasPeakHours ? extras.peakHours : [];
+  const peakRange = hoursRangeLabel(extras?.hasPeakHours ? extras.hours : EMPTY_HOURLY.hours);
 
   const trendTitle =
     range === "1d"
@@ -290,7 +285,8 @@ export function AnalyticsView() {
             <BarChart3 className="h-8 w-8 text-muted-foreground/60" />
             <h2 className="text-base font-semibold">No data yet for this period</h2>
             <p className="max-w-sm text-sm text-muted-foreground">
-              Metrics appear here once sessions are billed for {RANGE_LABEL[range]}.
+              Metrics appear here once sessions are billed for {RANGE_LABEL[range]}. Numbers refresh
+              every 15 minutes, so a bill closed just now can take a few minutes to show.
             </p>
           </CardContent>
         </Card>
@@ -425,34 +421,38 @@ export function AnalyticsView() {
         </>
       ) : (
         <>
-          <UtilizationHeatmap data={heatmap} />
+          <UtilizationHeatmap data={heatmap} hours={heatHours} />
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <TopCustomersCard rows={topCustomers} />
             <PaymentMethodsCard slices={paySlices} />
           </div>
 
-          <PeakHoursCard data={peakHours} range={range} />
+          <PeakHoursCard data={peakHours} range={range} hoursLabel={peakRange} />
         </>
       )}
     </div>
   );
 }
 
-function UtilizationHeatmap({ data }: { data: number[][] }) {
+function UtilizationHeatmap({ data, hours }: { data: number[][]; hours: number[] }) {
   const dark = useIsDark();
   // Scale the ramp to the busiest slot (floor of 10%) instead of a fixed 0-100%,
   // so a shop running at 5-20% utilization still shows clear contrast. The
   // tooltip and legend keep the real percentages.
   const peak = Math.max(0, ...data.flat());
   const scaleMax = Math.max(10, peak);
+  const cols = `40px repeat(${hours.length}, minmax(0, 1fr))`;
   return (
     <Card>
       <CardContent className="p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold">Station Utilization Heatmap</h2>
-            <p className="text-xs text-muted-foreground">10AM – 11PM by day of week</p>
+            <p className="text-xs text-muted-foreground">
+              {hoursRangeLabel(hours)} by day of week
+              {hours.some(isLateNight) && " · after-midnight hours count as the night before"}
+            </p>
           </div>
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <span>0%</span>
@@ -469,10 +469,10 @@ function UtilizationHeatmap({ data }: { data: number[][] }) {
         </div>
 
         <div className="overflow-x-auto">
-          <div className="min-w-[640px]">
-            <div className="mb-1 grid grid-cols-[40px_repeat(14,minmax(0,1fr))] gap-1">
+          <div style={{ minWidth: 40 + hours.length * 43 }}>
+            <div className="mb-1 grid gap-1" style={{ gridTemplateColumns: cols }}>
               <div />
-              {HEAT_HOURS.map((h) => (
+              {hours.map((h) => (
                 <div key={h} className="text-center text-[10px] text-muted-foreground">
                   {hourLabel(h)}
                 </div>
@@ -481,22 +481,26 @@ function UtilizationHeatmap({ data }: { data: number[][] }) {
             {HEAT_DAYS.map((day, di) => (
               <div
                 key={day}
-                className="mb-1 grid grid-cols-[40px_repeat(14,minmax(0,1fr))] items-center gap-1"
+                className="mb-1 grid items-center gap-1"
+                style={{ gridTemplateColumns: cols }}
               >
                 <div className="text-[11px] text-muted-foreground">{day}</div>
-                {HEAT_HOURS.map((h, hi) => {
+                {hours.map((h, hi) => {
                   const pct = data[di][hi];
+                  const when = isLateNight(h)
+                    ? `${DAY_FULL[day]} night, ${hourLabel(h)}`
+                    : `${DAY_FULL[day]} ${hourLabel(h)}`;
                   return (
                     <Tooltip key={h}>
                       <TooltipTrigger asChild>
                         <div
                           className="h-7 rounded-[4px] transition-transform hover:scale-105"
                           style={{ backgroundColor: heatColor(pct, dark, scaleMax) }}
-                          aria-label={`${DAY_FULL[day]} ${hourLabel(h)} — ${pct}% utilized`}
+                          aria-label={`${when} — ${pct}% utilized`}
                         />
                       </TooltipTrigger>
                       <TooltipContent>
-                        {DAY_FULL[day]} {hourLabel(h)} — {pct}% utilized
+                        {when} — {pct}% utilized
                       </TooltipContent>
                     </Tooltip>
                   );
@@ -635,9 +639,11 @@ function PaymentMethodsCard({ slices }: { slices: PaySlice[] }) {
 function PeakHoursCard({
   data,
   range,
+  hoursLabel,
 }: {
   data: { hour: string; sessions: number }[];
   range: RangeKey;
+  hoursLabel: string;
 }) {
   if (data.length === 0) {
     return (
@@ -645,7 +651,7 @@ function PeakHoursCard({
         <CardContent className="p-6">
           <div className="mb-4">
             <h2 className="text-base font-semibold">Peak Hours — Average Sessions per Hour</h2>
-            <p className="text-xs text-muted-foreground">10AM – 11PM</p>
+            <p className="text-xs text-muted-foreground">{hoursLabel}</p>
           </div>
           <p className="py-10 text-center text-sm text-muted-foreground">
             No hourly activity recorded for {RANGE_LABEL[range]}.
@@ -659,7 +665,7 @@ function PeakHoursCard({
       <CardContent className="p-6">
         <div className="mb-4">
           <h2 className="text-base font-semibold">Peak Hours — Average Sessions per Hour</h2>
-          <p className="text-xs text-muted-foreground">10AM – 11PM</p>
+          <p className="text-xs text-muted-foreground">{hoursLabel}</p>
         </div>
 
         <div className="h-64 w-full">
