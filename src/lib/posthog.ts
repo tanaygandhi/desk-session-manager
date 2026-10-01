@@ -74,4 +74,27 @@ export const resetAnalytics = () => {
   }
 };
 
+/**
+ * Errors caught by an error boundary never reach window.onerror in production
+ * React, so capture_exceptions above misses them -- report them by hand. Only
+ * where analytics was started (the app itself, not the public pages).
+ */
+export const captureError = (error: unknown, props?: Record<string, unknown>) => {
+  if (typeof window === "undefined" || !started) return;
+  try {
+    posthog.captureException(toError(error), props);
+  } catch {
+    /* noop */
+  }
+};
+
+// Loaders commonly throw a raw Response, whose String() is "[object Response]".
+function toError(error: unknown): Error {
+  if (error instanceof Error) return error;
+  if (error instanceof Response) {
+    return new Error(`Response ${error.status}${error.url ? ` at ${error.url}` : ""}`);
+  }
+  return new Error(typeof error === "string" ? error : String(error));
+}
+
 export { posthog };
