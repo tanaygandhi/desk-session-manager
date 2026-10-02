@@ -31,6 +31,12 @@ import {
   typeAccent,
 } from "@/features/stations/model";
 import { useNow } from "@/lib/use-now";
+import {
+  formatHours,
+  LONG_SESSION_HOURS,
+  longLevel,
+  runningMs,
+} from "@/features/sessions/long-running";
 import { useCurrency } from "@/lib/currency";
 
 export function StationCardSkeleton() {
@@ -83,6 +89,9 @@ export function StationCard({
   const Icon = accent.icon;
   const occupied = station.status === "Occupied";
   const paused = occupied && !!station.isPaused;
+  // Left running? (pauses excluded, like the bill) -- see sessions/long-running.ts
+  const running = runningMs(station, now);
+  const longRun = longLevel(running);
   const liveTotal =
     stationTimeCharge(station, now, rateCards, graceMinutes, playerCount) + fnbTotal(station.fnb);
   const rateRecalculated = occupied && isRateRecalculated(station, rateCards);
@@ -95,13 +104,30 @@ export function StationCard({
       className={cn(
         "group relative h-full cursor-pointer overflow-hidden rounded-xl border border-border p-5 shadow-sm transition-all",
         "hover:shadow-lg hover:border-foreground/20",
-        occupied && !paused && "ring-1 ring-amber-500/20",
+        occupied && !paused && !longRun && "ring-1 ring-amber-500/20",
         paused && "ring-1 ring-amber-500/50 shadow-amber-500/10",
         accent.bgClass,
         accent.borderClass,
+        // Left running: its own rose/red look (amber already means occupied / paused).
+        longRun === "long" &&
+          "border-rose-400 bg-rose-50 ring-2 ring-rose-500 dark:border-rose-500/60 dark:bg-rose-950/40",
+        longRun === "very-long" &&
+          "border-red-500 bg-red-50 ring-[3px] ring-red-600 dark:border-red-500/70 dark:bg-red-950/50",
       )}
     >
-      <span className={cn("absolute inset-x-0 top-0 h-1", accent.dotClass)} aria-hidden />
+      {longRun ? (
+        <span
+          className="absolute inset-x-0 top-0 h-1.5"
+          style={{
+            backgroundImage: `repeating-linear-gradient(135deg, ${
+              longRun === "very-long" ? "#dc2626" : "#f43f5e"
+            } 0 8px, transparent 8px 16px)`,
+          }}
+          aria-hidden
+        />
+      ) : (
+        <span className={cn("absolute inset-x-0 top-0 h-1", accent.dotClass)} aria-hidden />
+      )}
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-2 min-w-0">
           <div
@@ -156,7 +182,13 @@ export function StationCard({
             <span
               className={cn(
                 "font-mono text-sm tabular-nums tracking-tight",
-                paused ? "text-amber-600 dark:text-amber-400" : "text-foreground",
+                longRun === "very-long"
+                  ? "font-semibold text-red-600 dark:text-red-400"
+                  : longRun === "long"
+                    ? "font-semibold text-rose-600 dark:text-rose-400"
+                    : paused
+                      ? "text-amber-600 dark:text-amber-400"
+                      : "text-foreground",
               )}
             >
               {formatElapsed(effectiveStart(station, now), now)}
@@ -167,6 +199,23 @@ export function StationCard({
               </span>
             )}
           </div>
+          {longRun && (
+            <div
+              role="status"
+              data-testid="long-session-warning"
+              className={cn(
+                "flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-semibold text-white shadow-sm",
+                longRun === "very-long" ? "bg-red-600" : "bg-rose-600",
+              )}
+            >
+              <AlertTriangle
+                className={cn("h-3.5 w-3.5 shrink-0", longRun === "very-long" && "animate-pulse")}
+              />
+              {longRun === "very-long"
+                ? `Running ${formatHours(running)} — check this session`
+                : `Over ${LONG_SESSION_HOURS} hours — still playing?`}
+            </div>
+          )}
           {playerCount > 1 && (
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <Users className="h-3.5 w-3.5" />

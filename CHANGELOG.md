@@ -14,6 +14,18 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-10-02 — Warning for sessions left running
+
+WAGMI had sessions billed after 17-22 hours (a stop that was forgotten). `src/features/sessions/long-running.ts`
+(+ tests): billable running time, pauses excluded like the timer and the bill.
+
+- **Station card**: from 6 hours a rose card with a hazard-striped top edge and a solid "Over 6 hours — still
+  playing?" badge; from 12 hours red with "Running 22h 24m — check this session". Its own colours, because
+  amber already means occupied / paused.
+- **Banner on Stations** listing every session past 6 hours, longest first, with Open (goes to the session
+  to end, bill or cancel it) and Still playing (hides it from the banner for 2 hours on this device; the card
+  keeps its warning; a new session on the station isn't affected).
+
 ## 2026-10-01 — Branch name
 
 - **Settings → Business Profile → Branch name** (above Address): which location this venue is

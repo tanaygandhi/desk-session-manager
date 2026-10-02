@@ -107,6 +107,7 @@ import {
 } from "@/features/dashboard/screen-url";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { BranchPill, BranchStrip } from "@/features/branches/branch-pill";
+import { LongSessionsBanner } from "@/features/sessions/long-sessions-banner";
 import { MobileBottomNav, SidebarNav } from "@/features/dashboard/nav";
 import { PlaceholderView } from "@/features/dashboard/placeholder-view";
 import { AddItemsModal } from "@/features/fnb/add-items-modal";
@@ -1447,6 +1448,14 @@ export function Dashboard({
                         </Button>
                       </div>
                     )}
+                    <LongSessionsBanner
+                      stations={stations}
+                      onOpen={(st) => {
+                        setStationsSubTab("live");
+                        setDetailsInitialView("details");
+                        setSelected(st);
+                      }}
+                    />
                     <div className="mb-4 inline-flex gap-1 rounded-lg border border-border bg-muted/40 p-1">
                       <button
                         type="button"
