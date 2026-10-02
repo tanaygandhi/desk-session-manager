@@ -286,7 +286,7 @@ export function AnalyticsView() {
             <h2 className="text-base font-semibold">No data yet for this period</h2>
             <p className="max-w-sm text-sm text-muted-foreground">
               Metrics appear here once sessions are billed for {RANGE_LABEL[range]}. Numbers refresh
-              every 15 minutes, so a bill closed just now can take a few minutes to show.
+              every 5 minutes, so a bill closed just now can take a few minutes to show.
             </p>
           </CardContent>
         </Card>

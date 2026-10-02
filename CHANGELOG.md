@@ -14,6 +14,28 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-10-02 — Analytics adds up (C1), refresh every 5 minutes, What's New
+
+Migration `20261002_analytics_counter_sales.sql` (live; previous numbers in `backup.*_20261002`):
+
+- **Counter sales were missing from revenue**: F&B sold without a session (`session_orders` with no
+  session) and invoices outside a session never reached `daily_metrics`. WAGMI: ₹5,920 since 16 Sep; its
+  all-time analytics revenue goes ₹67,164.56 → ₹73,084.56. Daily revenue now = sessions (by start, as
+  before) + counter sales.
+- **The "F&B Revenue" tile showed `service_revenue`** (salon/spa sessions). New `fnb_revenue` (session tabs
+  + counter F&B) and `counter_revenue` columns; the tile reads `fnb_revenue`.
+- **New / returning customers** were never computed; now filled in.
+- **Hourly revenue counted a session's whole bill in every hour it overlapped** (WAGMI 2 Oct: ₹8,120 across
+  hours vs ₹2,710 billed). Now each bill once, in its start hour, plus counter sales; every venue-day's
+  hours now add up to its daily total.
+- **6,871 stale hourly rows** on UTC hour boundaries (left by `20260929_analytics_india_days`) deleted —
+  they doubled hourly revenue and fed UTC hours into the heatmap / peak hours. WAGMI's busiest hours now
+  read 6 PM, 5 PM, 7 PM, 4 PM, 8 PM.
+- Shift totals include counter sales (same cash drawer). Payment Methods includes counter sales.
+- `today-metrics-refresh` runs every 5 minutes (was 15; a run takes ~0.15 s). All history recomputed.
+- **What's New** (`src/features/whats-new/updates.ts`): entries for everything since 21 Sep that owners and
+  staff will notice.
+
 ## 2026-10-02 — QA round 2 fixes: shift totals (C2), F&B after transfer (C3)
 
 - **Shift totals** (INCIDENTS #10; migration `20261002_shift_totals.sql`, live): `shift_summary()` counts

@@ -11,6 +11,60 @@ export interface WhatsNewEntry {
  */
 export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
   {
+    id: "2026-10-02-analytics-adds-up",
+    date: "2026-10-02",
+    title: "Analytics now counts every sale",
+    body: "Revenue now includes food and drink sold at the counter without a session, and anything billed outside a session. The F&B Revenue tile shows food and drink (it was showing something else), New Customers counts the customers you added, and the Today chart counts each bill once instead of once for every hour it ran. Numbers refresh every 5 minutes. Past days have been recalculated.",
+  },
+  {
+    id: "2026-10-02-shift-totals",
+    date: "2026-10-02",
+    title: "Shift totals that match your cash drawer",
+    body: "The shift panel now shows revenue, sessions, cash, UPI and card as you go, refreshing every 20 seconds, and the end-of-shift summary shows the same numbers. Everything billed while the shift was open counts, including counter sales and each part of a split bill. Food and drink also stays on a station's running total after a transfer or a refresh.",
+  },
+  {
+    id: "2026-10-02-long-sessions",
+    date: "2026-10-02",
+    title: "Warning for sessions left running",
+    body: "A session running over 6 hours turns its card rose with a striped top edge (red after 12 hours), and a banner at the top of Stations lists them. Open one to end or bill it, or tap Still playing to hide it from the banner for 2 hours. Paused time doesn't count.",
+  },
+  {
+    id: "2026-10-02-suggestions",
+    date: "2026-10-02",
+    title: "Suggestions box",
+    body: "Have an idea, a problem or something you like? Tap the lightbulb in the sidebar, or Send a suggestion in your account menu. It goes straight to the BYOB team.",
+  },
+  {
+    id: "2026-10-01-branches",
+    date: "2026-10-01",
+    title: "Run more than one branch",
+    body: "The coloured pill next to BYOB shows which branch you're in; tap it to switch. Add a branch from the pill or Settings > Branches: you can copy your current branch's stations, prices, menu and settings, or start fresh. Each branch has its own staff PINs, bills and invoice numbers. Give each branch a name in Settings > Business Profile.",
+  },
+  {
+    id: "2026-10-01-screens-heatmap",
+    date: "2026-10-01",
+    title: "Refresh keeps your place",
+    body: "Each screen now has its own web address, so refreshing the page keeps you where you were and the browser's Back button goes to the previous screen. The heatmap and peak hours now show late nights after 11 PM too.",
+  },
+  {
+    id: "2026-09-29-india-time",
+    date: "2026-09-29",
+    title: "Analytics on India time, clearer bills and errors",
+    body: "Analytics days and busy hours now follow India time. On the bill, the split payment shows what's still to collect, discount boxes explain when an amount is capped, and a zero bill asks before closing. Error messages are now plain English, and long business names no longer push the receipt off the screen.",
+  },
+  {
+    id: "2026-09-27-two-factor",
+    date: "2026-09-27",
+    title: "Two-factor sign-in for owners",
+    body: "Owners can protect their account with an authenticator app code (Settings > Security). It becomes required from 16 October. Password-reset links now always ask for a new password before opening BYOB.",
+  },
+  {
+    id: "2026-09-23-safety",
+    date: "2026-09-23",
+    title: "Safer PINs and transfers",
+    body: "The default owner PIN 1234 has been removed, so set your own PIN in Settings > Staff. Transferring a session between stations now saves reliably, and Cancel (no charge) closes a session at zero.",
+  },
+  {
     id: "2026-09-21-online-booking",
     date: "2026-09-21",
     title: "Customers can book online",

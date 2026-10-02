@@ -102,7 +102,7 @@ interface Totals {
   avgDuration: number;
   occupancy: number;
   newCustomers: number;
-  serviceRevenue: number;
+  fnbRevenue: number;
   hasRows: boolean;
 }
 
@@ -113,7 +113,7 @@ function aggregate(rows: Row[]): Totals {
   let occupancySum = 0;
   let occupancyCount = 0;
   let newCustomers = 0;
-  let serviceRevenue = 0;
+  let fnbRevenue = 0;
 
   for (const r of rows) {
     const s = num(r["total_sessions"]);
@@ -125,7 +125,9 @@ function aggregate(rows: Row[]): Totals {
       occupancyCount += 1;
     }
     newCustomers += num(r["new_customers"]);
-    serviceRevenue += num(r["service_revenue"]);
+    // Food and drink (session tabs + counter sales). This tile used to show
+    // service_revenue (salon / spa sessions) by mistake -- QA C1.
+    fnbRevenue += num(r["fnb_revenue"]);
   }
 
   return {
@@ -134,7 +136,7 @@ function aggregate(rows: Row[]): Totals {
     avgDuration: sessions > 0 ? durationWeighted / sessions : 0,
     occupancy: occupancyCount > 0 ? occupancySum / occupancyCount : 0,
     newCustomers,
-    serviceRevenue,
+    fnbRevenue,
     hasRows: rows.length > 0,
   };
 }
@@ -170,8 +172,8 @@ function buildStats(cur: Totals, prior: Totals | null): AnalyticsStat[] {
     },
     {
       label: "F&B Revenue",
-      value: fmtMoney(cur.serviceRevenue),
-      change: change(cur.serviceRevenue, prior?.serviceRevenue),
+      value: fmtMoney(cur.fnbRevenue),
+      change: change(cur.fnbRevenue, prior?.fnbRevenue),
     },
   ];
 }
@@ -382,6 +384,42 @@ export async function fetchAnalyticsExtras(range: AnalyticsRange): Promise<Analy
 
     const byCustomer = new Map<string, { sessions: number; spent: number }>();
     const byMethod = new Map<string, number>();
+
+    // Counter sales count in the payment mix too (the revenue headline
+    // includes them): F&B sold without a session, invoices outside one.
+    const counterFnb = await fetchAllRows((from, to) =>
+      supabase
+        .from("session_orders")
+        .select("line_total, payment_method")
+        .eq("tenant_id", tenantId)
+        .is("session_id", null)
+        .gte("ordered_at", startOfStart.toISOString())
+        .lt("ordered_at", endExclusive.toISOString())
+        .order("ordered_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to),
+    );
+    const counterInvoices = await fetchAllRows((from, to) =>
+      supabase
+        .from("invoices")
+        .select("total, payment_method")
+        .eq("tenant_id", tenantId)
+        .is("session_id", null)
+        .in("status", ["paid", "issued"])
+        .gte("created_at", startOfStart.toISOString())
+        .lt("created_at", endExclusive.toISOString())
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to),
+    );
+    for (const r of counterFnb) {
+      const method = String(r["payment_method"] ?? "other").toLowerCase();
+      byMethod.set(method, (byMethod.get(method) ?? 0) + num(r["line_total"]));
+    }
+    for (const r of counterInvoices) {
+      const method = String(r["payment_method"] ?? "other").toLowerCase();
+      byMethod.set(method, (byMethod.get(method) ?? 0) + num(r["total"]));
+    }
 
     for (const r of sessionRows) {
       const cid = r["customer_id"] ? String(r["customer_id"]) : null;
