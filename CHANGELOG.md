@@ -14,6 +14,20 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-10-02 — Suggestions box
+
+- Anyone signed in (owners, PIN staff) can send the BYOB team an Idea / Problem / Praise / Other from the
+  sidebar (lightbulb, "Suggestions") or the account menu ("Send a suggestion"). `src/features/suggestions/`
+  (+ tests).
+- Stored in `public.suggestions` (migration `20261002_suggestions.sql`, live) via `submit_suggestion()`:
+  3-2,000 characters, 10 per hour per login, venue / author name / role / screen filled in by the database.
+  Users can't write the table directly and read back only their own; venues never see each other's.
+  `status` (new / read / planned / done / wont_do) is for the BYOB team to track.
+- Also sent to PostHog as `suggestion_submitted` (category, screen, length, first 1,000 characters).
+- **Reading them**: Supabase → Table editor → `suggestions` (newest first), or SQL:
+  `select created_at, category, message, author_name, author_role, screen, status from suggestions order by created_at desc;`
+  -- or PostHog → Activity, event `suggestion_submitted`.
+
 ## 2026-10-02 — Warning for sessions left running
 
 WAGMI had sessions billed after 17-22 hours (a stop that was forgotten). `src/features/sessions/long-running.ts`

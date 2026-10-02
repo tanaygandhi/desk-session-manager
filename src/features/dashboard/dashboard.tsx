@@ -2,7 +2,17 @@ import { BookingBell } from "@/features/booking-notifications/booking-bell";
 import { ConcurrentLogins } from "@/features/logins/concurrent-logins";
 import { loginEnd, loginKeyFor } from "@/features/logins/api";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Moon, Sun, LogOut, History, Menu, Receipt, RefreshCw, AlertCircle } from "lucide-react";
+import {
+  Moon,
+  Sun,
+  LogOut,
+  History,
+  Menu,
+  Receipt,
+  RefreshCw,
+  AlertCircle,
+  Lightbulb,
+} from "lucide-react";
 import { toast } from "sonner";
 import {
   DEFAULT_RATE_CARDS,
@@ -108,6 +118,8 @@ import {
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { BranchPill, BranchStrip } from "@/features/branches/branch-pill";
 import { LongSessionsBanner } from "@/features/sessions/long-sessions-banner";
+import { SuggestionsDialog } from "@/features/suggestions/suggestions-dialog";
+import { openSuggestions, useSuggestionsOpen } from "@/features/suggestions/store";
 import { MobileBottomNav, SidebarNav } from "@/features/dashboard/nav";
 import { PlaceholderView } from "@/features/dashboard/placeholder-view";
 import { AddItemsModal } from "@/features/fnb/add-items-modal";
@@ -245,6 +257,11 @@ export function Dashboard({
   }, [authUser?.id, authProfile?.created_at]);
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  // Opening the suggestions box from the phone menu closes the menu behind it.
+  const suggestionsOpen = useSuggestionsOpen();
+  useEffect(() => {
+    if (suggestionsOpen) setMobileNavOpen(false);
+  }, [suggestionsOpen]);
   const [modules, setModules] = useState<ModuleState[]>(DEFAULT_MODULES);
   // Until the venue's modules load, trust the URL (so /?view=fnb doesn't flash
   // Stations); after that a switched-off module's screen falls back to Stations.
@@ -1373,6 +1390,10 @@ export function Dashboard({
                     )}
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={openSuggestions}>
+                    <Lightbulb className="mr-2 h-4 w-4" />
+                    Send a suggestion
+                  </DropdownMenuItem>
                   <DropdownMenuItem
                     onClick={() => {
                       // Mark this login ended so the list shows "Signed out", then sign out.
@@ -1595,6 +1616,8 @@ export function Dashboard({
         </div>
 
         <MobileBottomNav active={activeNav} onSelect={handleNavClick} items={navItems} />
+
+        <SuggestionsDialog />
 
         {authUser?.id && (
           <ComfortCheckInModal
