@@ -33,6 +33,9 @@ export interface DbActiveSession {
   player_count?: number | null;
   session_players?: { id: string; player_name: string; player_phone?: string | null }[] | null;
   session_pauses?: { paused_at: string; resumed_at: string | null }[] | null;
+  /** Food and drink on the session's tab (the card's running total includes it). */
+  session_orders?:
+    { item_id: string | null; item_name: string; quantity: number; line_total: number }[] | null;
 }
 
 /** Stations + their active sessions. Throws so callers can fall back to mocks. */
@@ -53,7 +56,7 @@ export async function fetchStationsWithSessions(): Promise<{
     const { data, error: sessErr } = await supabase
       .from("sessions")
       .select(
-        "id, station_id, customer_name, started_at, status, billing_mode, rate_label, rate_price, total_paused_seconds, player_count, session_players(id, player_name, player_phone), session_pauses(paused_at, resumed_at)",
+        "id, station_id, customer_name, started_at, status, billing_mode, rate_label, rate_price, total_paused_seconds, player_count, session_players(id, player_name, player_phone), session_pauses(paused_at, resumed_at), session_orders(item_id, item_name, quantity, line_total)",
       )
       // A paused session is still "on" the station -- excluding it here (status
       // used to filter to "active" only) was why a paused-then-reloaded station

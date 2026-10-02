@@ -54,6 +54,8 @@ import type { StaffMember } from "@/components/settings-tabs";
 import {
   endShiftRpc,
   fetchActiveShift,
+  fetchShiftSummary,
+  shiftNumbers,
   startShiftRpc,
   subscribeShift,
   type DbShift,
@@ -180,9 +182,11 @@ export function ShiftSidebar({
   const [assignableStaff, setAssignableStaff] = useState<StaffMember[]>([]);
   const [assignedStaffId, setAssignedStaffId] = useState<string | null>(null);
 
+  // The Duration tile: catch up the moment the panel opens, then tick.
   useEffect(() => {
     if (!open) return;
-    const t = setInterval(() => setNowTs(Date.now()), 30_000);
+    setNowTs(Date.now());
+    const t = setInterval(() => setNowTs(Date.now()), 15_000);
     return () => clearInterval(t);
   }, [open]);
 
@@ -225,19 +229,36 @@ export function ShiftSidebar({
     return subscribeShift(dbShift.id, (row) => setDbShift(row));
   }, [dbShift?.id]);
 
+  // Live totals (QA C2): the shift row is only written when the shift ends, so
+  // while it's open the panel asks the database what's been billed so far --
+  // on open, then every 20 seconds while the panel is open.
+  const [live, setLive] = useState<ShiftSummaryPayload | null>(null);
+  useEffect(() => {
+    setLive(null);
+    if (!open || !dbShift?.id) return;
+    const id = dbShift.id;
+    let cancelled = false;
+    const refresh = () =>
+      fetchShiftSummary(id)
+        .then((p) => {
+          if (!cancelled) setLive(p);
+        })
+        .catch((err) => console.warn("[Supabase] Shift totals failed:", (err as Error)?.message));
+    void refresh();
+    const t = setInterval(refresh, 20_000);
+    return () => {
+      cancelled = true;
+      clearInterval(t);
+    };
+  }, [open, dbShift?.id]);
+
   const liveShift: ShiftState | null = dbShift
-    ? {
-        startedAt: new Date(dbShift.started_at).getTime(),
-        staffName: dbShift.staff_name || staffName,
-        sessions: Number(dbShift.total_sessions ?? 0),
-        revenue: Number(dbShift.total_revenue ?? 0) + Number(dbShift.total_fnb_revenue ?? 0),
-        totalMinutes:
-          Number(dbShift.avg_session_duration_min ?? 0) * Number(dbShift.total_sessions ?? 0),
-        peakOccupancy: Number(dbShift.peak_occupancy ?? 0),
-        cash: Number(dbShift.cash_collected ?? 0),
-        upi: Number(dbShift.upi_collected ?? 0),
-        card: Number(dbShift.card_collected ?? 0),
-      }
+    ? live && live.shift_id === dbShift.id
+      ? shiftNumbers(live, dbShift.staff_name || staffName)
+      : shiftNumbers(
+          { ...dbShift, shift_id: dbShift.id } as unknown as ShiftSummaryPayload,
+          dbShift.staff_name || staffName,
+        )
     : null;
 
   const handleStart = async () => {
@@ -268,17 +289,8 @@ export function ShiftSidebar({
     try {
       const payload: ShiftSummaryPayload = await endShiftRpc(dbShift.id, endNotes.trim() || null);
       setSummary({
-        startedAt: new Date(payload.started_at).getTime(),
-        endedAt: new Date(payload.ended_at).getTime(),
-        staffName: payload.staff_name || staffName,
-        sessions: Number(payload.total_sessions ?? 0),
-        revenue: Number(payload.total_revenue ?? 0) + Number(payload.total_fnb_revenue ?? 0),
-        totalMinutes:
-          Number(payload.avg_session_duration_min ?? 0) * Number(payload.total_sessions ?? 0),
-        peakOccupancy: Number(payload.peak_occupancy ?? 0),
-        cash: Number(payload.cash_collected ?? 0),
-        upi: Number(payload.upi_collected ?? 0),
-        card: Number(payload.card_collected ?? 0),
+        ...shiftNumbers(payload, dbShift.staff_name || staffName),
+        endedAt: payload.ended_at ? new Date(payload.ended_at).getTime() : Date.now(),
       });
       setDbShift(null);
       setEndNotes("");

@@ -123,6 +123,7 @@ import { openSuggestions, useSuggestionsOpen } from "@/features/suggestions/stor
 import { MobileBottomNav, SidebarNav } from "@/features/dashboard/nav";
 import { PlaceholderView } from "@/features/dashboard/placeholder-view";
 import { AddItemsModal } from "@/features/fnb/add-items-modal";
+import { tabFromOrders } from "@/features/fnb/tab";
 import { InvoiceReceipt } from "@/features/invoices/invoice-receipt";
 import { type InvoiceRecord, buildLocalInvoice, normalizeInvoice } from "@/features/invoices/model";
 import {
@@ -384,6 +385,10 @@ export function Dashboard({
           totalPausedSeconds: Number(active?.total_paused_seconds ?? 0),
           isPaused: active?.status === "paused",
           pausedAt: openPause ? new Date(openPause.paused_at) : null,
+          // The tab's food and drink (QA C3): without it the card's running
+          // total dropped F&B after every reload -- a transfer, a refresh,
+          // another device -- while the bill still charged it.
+          fnb: active?.session_orders?.length ? tabFromOrders(active.session_orders) : undefined,
         };
       });
       setStations(mapped);

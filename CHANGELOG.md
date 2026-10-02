@@ -14,6 +14,17 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-10-02 — QA round 2 fixes: shift totals (C2), F&B after transfer (C3)
+
+- **Shift totals** (INCIDENTS #10; migration `20261002_shift_totals.sql`, live): `shift_summary()` counts
+  everything billed while the shift was open (split bills per method, peak occupancy = most sessions at
+  once); `end_shift` saves and returns the same. The panel fetches live totals on open and every 20 s,
+  shows billed revenue (F&B is already in it, it was added twice), and its Duration clock catches up on open.
+- **F&B stays on the card** (INCIDENTS #11): the station reload loads each session's orders, so a transfer,
+  refresh or another device no longer drops food and drink from the running total.
+- `stop-session` branch support (option a: live v12 + branch header only, billing unchanged) is prepared but
+  not deployed: the deploy tool rejected the upload in this session.
+
 ## 2026-10-02 — Suggestions box
 
 - Anyone signed in (owners, PIN staff) can send the BYOB team an Idea / Problem / Praise / Other from the
