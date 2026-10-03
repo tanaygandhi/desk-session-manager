@@ -44,13 +44,19 @@ export function PlayersModal({
     <div>
       <DialogHeader>
         <DialogTitle>Guests — {station.name}</DialogTitle>
-        {Number.isFinite(maxPlayers) && (
-          <p className="text-xs text-muted-foreground">
-            {1 + players.length} of {maxPlayers} {maxPlayers === 1 ? "person" : "people"} on this
-            rate
-            {full ? " — limit reached" : ""}
-          </p>
-        )}
+        {Number.isFinite(maxPlayers) &&
+          (maxPlayers === 1 ? (
+            // QA M4: "Add" looked dead on single-person rates; say why and where to change it.
+            <p className="text-xs text-muted-foreground">
+              {station.billing ?? "This rate"} is for one person. To bill guests, turn on
+              Multi-guest pricing for it in Settings → Rate Cards.
+            </p>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              {1 + players.length} of {maxPlayers} people on this rate
+              {full ? " — limit reached" : ""}
+            </p>
+          ))}
       </DialogHeader>
 
       <div className="mt-4 space-y-3">

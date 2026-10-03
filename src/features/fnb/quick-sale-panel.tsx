@@ -33,7 +33,7 @@ import { addSessionOrder, recordStandaloneSale } from "@/features/fnb/api";
 import { sessionIdFor } from "@/features/sessions/session-flow";
 import { track } from "@/lib/posthog";
 import { type FnbItem, type Station, menuStock } from "@/features/stations/model";
-import { useCurrency } from "@/lib/currency";
+import { priceText, useCurrency } from "@/lib/currency";
 
 const CATEGORY_ICONS: Record<string, ComponentType<{ className?: string }>> = {
   All: LayoutGrid,
@@ -154,7 +154,7 @@ export function FnbQuickSalePanel({
         }
         onUpdateFnb(attachedStation.id, merged);
         setReceipt({ total: cartTotal, method: null, station: attachedStation.name });
-        toast.success(`${cur}${cartTotal} added to ${attachedStation.name}`);
+        toast.success(`${cur}${priceText(cartTotal)} added to ${attachedStation.name}`);
       } else {
         await recordStandaloneSale(
           cartLines.map((l) => ({
@@ -168,7 +168,9 @@ export function FnbQuickSalePanel({
           method.toLowerCase() as "cash" | "upi" | "card",
         );
         setReceipt({ total: cartTotal, method });
-        toast.success("Order complete!", { description: `${cur}${cartTotal} (${method})` });
+        toast.success("Order complete!", {
+          description: `${cur}${priceText(cartTotal)} (${method})`,
+        });
       }
       track("fnb_checkout", {
         item_count: cartLines.length,
@@ -199,7 +201,7 @@ export function FnbQuickSalePanel({
         </h2>
         <p className="mt-2 text-3xl font-bold tabular-nums">
           {cur}
-          {receipt.total}
+          {priceText(receipt.total)}
         </p>
         <p className="mt-1 text-sm text-muted-foreground">
           {receipt.station ? `Charged to ${receipt.station}` : `Paid by ${receipt.method}`}
@@ -249,7 +251,7 @@ export function FnbQuickSalePanel({
                     <td className="px-4 py-2.5 text-center tabular-nums">{l.qty}</td>
                     <td className="px-4 py-2.5 text-right tabular-nums">
                       {cur}
-                      {l.total}
+                      {priceText(l.total)}
                     </td>
                   </tr>
                 ))}
@@ -259,7 +261,7 @@ export function FnbQuickSalePanel({
                   </td>
                   <td className="px-4 py-3 text-right text-lg font-bold tabular-nums">
                     {cur}
-                    {cartTotal}
+                    {priceText(cartTotal)}
                   </td>
                 </tr>
               </tbody>
@@ -306,7 +308,7 @@ export function FnbQuickSalePanel({
           onClick={() => void confirm()}
           disabled={cartLines.length === 0 || busy}
         >
-          {attachedStation ? "Add to session" : `Confirm — ${cur}${cartTotal}`}
+          {attachedStation ? "Add to session" : `Confirm — ${cur}${priceText(cartTotal)}`}
         </Button>
       </div>
     );
@@ -478,33 +480,37 @@ export function FnbQuickSalePanel({
                     <div className="text-sm font-medium">{m.name}</div>
                     <div className="mt-1 text-base font-semibold tabular-nums text-primary">
                       {cur}
-                      {m.unit}
+                      {priceText(m.unit)}
                     </div>
-                    <div
-                      className={cn(
-                        "mt-1 text-xs tabular-nums",
-                        soldOut
-                          ? "text-destructive"
-                          : lowStock || maxedInCart
-                            ? "text-amber-600 dark:text-amber-400"
-                            : "text-muted-foreground",
-                      )}
-                    >
-                      {soldOut
-                        ? "Out of stock"
-                        : maxedInCart
-                          ? "All stock in cart"
-                          : lowStock
-                            ? `Only ${left} left`
-                            : `${left} left`}
-                    </div>
+                    {/* Untracked stock has no count to show. */}
+                    {Number.isFinite(left) && (
+                      <div
+                        className={cn(
+                          "mt-1 text-xs tabular-nums",
+                          soldOut
+                            ? "text-destructive"
+                            : lowStock || maxedInCart
+                              ? "text-amber-600 dark:text-amber-400"
+                              : "text-muted-foreground",
+                        )}
+                      >
+                        {soldOut
+                          ? "Out of stock"
+                          : maxedInCart
+                            ? "All stock in cart"
+                            : lowStock
+                              ? `Only ${left} left`
+                              : `${left} left`}
+                      </div>
+                    )}
                   </button>
                 </motion.div>
               );
             })}
           </div>
 
-          {visible.length === 0 && (
+          {/* An empty menu has its own message above (QA M14). */}
+          {visible.length === 0 && menu.length > 0 && (
             <p className="mt-12 text-center text-sm text-muted-foreground">No items match.</p>
           )}
         </div>
@@ -549,7 +555,7 @@ export function FnbQuickSalePanel({
                       <div className="truncate text-sm font-medium">{l.name}</div>
                       <div className="text-xs text-muted-foreground tabular-nums">
                         {cur}
-                        {l.unit} × {l.qty}
+                        {priceText(l.unit)} × {l.qty}
                       </div>
                     </div>
                     <div className="flex items-center gap-1">
@@ -575,7 +581,7 @@ export function FnbQuickSalePanel({
                     </div>
                     <div className="w-12 text-right text-sm tabular-nums">
                       {cur}
-                      {l.total}
+                      {priceText(l.total)}
                     </div>
                   </div>
                 ))}
@@ -586,7 +592,7 @@ export function FnbQuickSalePanel({
                   <span className="text-sm text-muted-foreground">Total</span>
                   <span className="text-xl font-bold tabular-nums">
                     {cur}
-                    {cartTotal}
+                    {priceText(cartTotal)}
                   </span>
                 </div>
                 <Button
@@ -608,7 +614,7 @@ export function FnbQuickSalePanel({
             <div className="font-medium">{cartCount} items</div>
             <div className="text-muted-foreground tabular-nums">
               {cur}
-              {cartTotal}
+              {priceText(cartTotal)}
             </div>
           </div>
           <Button onClick={() => setView("checkout")}>Checkout</Button>

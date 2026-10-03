@@ -11,6 +11,12 @@ export interface WhatsNewEntry {
  */
 export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
   {
+    id: "2026-10-03-menu-and-rates",
+    date: "2026-10-03",
+    title: "Menu items and rate cards, tidied up",
+    body: "Menu items with no stock count can now be sold (they used to show Out of stock); leave Stock blank to sell an item without counting it. The stock + and − buttons are bigger and keep up with quick taps. Happy Hour only accepts real hours, a rate card with no station type ticked is offered on every type, and Transfer won't move a session to a station its rate isn't set for. Prices show both decimals, e.g. ₹2.50.",
+  },
+  {
     id: "2026-10-03-percent-discount",
     date: "2026-10-03",
     title: "% discounts now cover the whole bill",

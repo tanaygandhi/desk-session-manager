@@ -3,7 +3,7 @@
  * was in the last 24 hours. Also registers this browser's own login and keeps
  * it alive with a heartbeat -- that is what makes "concurrent" measurable.
  */
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Users } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState } from "react";
 
@@ -40,6 +40,7 @@ const HEARTBEAT_MS = 60_000;
 export function ConcurrentLogins({ userId }: { userId: string | undefined }) {
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const queryClient = useQueryClient();
 
   // Register this login and keep it alive. Failures are silent: this is
   // monitoring and must never get in the way of running the floor.
@@ -49,7 +50,12 @@ export function ConcurrentLogins({ userId }: { userId: string | undefined }) {
     const device = describeDevice(navigator.userAgent);
     const beat = () => {
       if (document.visibilityState === "hidden") return;
-      loginHeartbeat(key, device).catch((e) => console.warn("[logins] heartbeat failed:", e));
+      // Re-read the list once this login is saved. The count used to load
+      // alongside the first beat (and on coming back to the tab) and show 0
+      // for up to a minute with one login (QA M6).
+      loginHeartbeat(key, device)
+        .then(() => queryClient.invalidateQueries({ queryKey: ["recent-logins"] }))
+        .catch((e) => console.warn("[logins] heartbeat failed:", e));
     };
     beat();
     const t = window.setInterval(beat, HEARTBEAT_MS);
@@ -58,7 +64,7 @@ export function ConcurrentLogins({ userId }: { userId: string | undefined }) {
       window.clearInterval(t);
       document.removeEventListener("visibilitychange", beat);
     };
-  }, [userId]);
+  }, [userId, queryClient]);
 
   const {
     data: rows = [],

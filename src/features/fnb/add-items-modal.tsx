@@ -10,7 +10,7 @@ import { addSessionOrder } from "@/features/fnb/api";
 import { addToTab } from "@/features/fnb/tab";
 import { removeFromSessionTab } from "@/features/fnb/tab-actions";
 import { type FnbItem, type Station, menuStock, sessionFnbTotal } from "@/features/stations/model";
-import { useCurrency } from "@/lib/currency";
+import { priceText, useCurrency } from "@/lib/currency";
 
 export function AddItemsModal({
   station,
@@ -158,8 +158,9 @@ export function AddItemsModal({
                     )}
                   >
                     {cur}
-                    {m.unit} ·{" "}
-                    {left <= 0 ? "Out of stock" : left <= 3 ? `Only ${left} left` : `${left} left`}
+                    {priceText(m.unit)}
+                    {Number.isFinite(left) &&
+                      ` · ${left <= 0 ? "Out of stock" : left <= 3 ? `Only ${left} left` : `${left} left`}`}
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
@@ -216,7 +217,7 @@ export function AddItemsModal({
                   </span>
                   <span className="flex items-center gap-2 tabular-nums">
                     {cur}
-                    {i.price}
+                    {priceText(i.price)}
                     <Button
                       type="button"
                       variant="ghost"
@@ -235,7 +236,7 @@ export function AddItemsModal({
                 <span>Tab total</span>
                 <span className="tabular-nums">
                   {cur}
-                  {tabTotal}
+                  {priceText(tabTotal)}
                 </span>
               </div>
             </div>

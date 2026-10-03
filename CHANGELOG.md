@@ -14,6 +14,25 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-10-03 — QA leftovers: stock, Happy Hour, station types, smaller fixes
+
+App code only, no database changes. From the 2 Oct QA notes (H3, H5, H6, M1, M4, M6, M13, M14, M17) and the design critique ("Infinity left").
+
+- **Stock that isn't counted** (`features/fnb/api.ts`, `menu-store.ts`, `fnb-settings-tab.tsx`, `quick-sale-panel.tsx`, `add-items-modal.tsx`, `sessions/session-details.tsx`): `fnb_items.stock` NULL means "not counted" to the server (`add_session_order`, `record_standalone_sale` sell it without limit; `create_branch` copies every item with NULL stock). The app read NULL as 0, so those items showed "Out of stock" and couldn't be sold from the counter. NULL now means no count: no stock badge, no "x left", Settings shows "No count", and a blank Stock field saves NULL ("Leave blank to sell without counting"). Stock must be a whole number.
+- **"Infinity left"** (`sessions/session-details.tsx`): the session dialog read the menu without loading it, so after a fresh page load every stock count was "Infinity left" and the "Add an item…" list was empty until another screen loaded the menu. It now loads the menu itself; any count that is still unknown is hidden.
+- **H3, stock "+" in Menu Items** (`features/fnb/stock-saver.ts`): the buttons were 28px (now 36px), and every tap sent its own save, so saves could land out of order. Taps now show at once and save once they pause (400 ms), one save at a time per item; leaving the tab saves straight away.
+- **H5, Happy Hour hours** (`features/settings/rate-card-rules.ts`, `components/settings-tabs.tsx`): a rate card saved with 20:00 to 99:00. Start must be a whole hour 0–23, end 1–24 (24 = midnight), and end after start. A bad hour opens the Happy Hours tab with the message.
+- **H6, station types on rate cards** (`rate-card-rules.ts`, `stations/transfer.ts`, `components/transfer-station-modal.tsx`, `sessions/start-session-form.tsx`):
+  - No type ticked now officially means "every station type" (the starter Happy Hour card has none). The editor no longer forces a type, says so under the checkboxes, and the card shows "All station types".
+  - Start Session matched cards against the broad PS5 / PC / Racing Rig bucket rather than the venue's own type names, so a "Chair" card was hidden from Chair stations (one live venue) and a "PC" card showed on them. It matches the station's own type now. WAGMI's cards (PS5, PC, Racing Rig) match their stations either way.
+  - Transfer greys out stations the running session's rate isn't set for ("Rig 1 hr isn't set for PS5"). A session keeps its rate when it moves, so a PS5-only rate used to carry on billing on a PC. Client-side only; `transfer_station` is unchanged.
+- **M1, trailing zeros** (`lib/currency.ts` `priceText`): F&B screens and the bill dialog showed ₹2.5 / ₹101.5; they show ₹2.50 / ₹101.50 now (whole amounts stay ₹80). The app-wide rupee format is still the separate design step 4.
+- **M4, "Add guests"** (`sessions/players-modal.tsx`): on a one-person rate the dialog now says so and points to Multi-guest pricing in Settings → Rate Cards.
+- **M6, logins counter** (`logins/concurrent-logins.tsx`): it read the list alongside the first heartbeat (and on coming back to the tab), so a single login showed 0 for up to a minute. It re-reads right after each heartbeat.
+- **M13, "Drinks" and "drinks"** (`fnb-settings-tab.tsx`): adding or renaming a category to an existing name (any case) is refused. No live venue has a duplicate.
+- **M14, empty messages**: the F&B counter no longer adds "No items match." under "No menu items yet"; Menu Items says when every item is archived.
+- **M17, price 0.001** and **M9's "Label"**: rate card prices and extra-guest prices allow at most 2 decimals; the missing-name error says "Service name", like the field.
+
 ## 2026-10-03 — % discount covers the whole bill
 
 App code only, no database changes.

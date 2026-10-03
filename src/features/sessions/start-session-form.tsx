@@ -26,6 +26,7 @@ import {
   resolveUnitPrice,
 } from "@/features/stations/model";
 import { useCurrency } from "@/lib/currency";
+import { cardAppliesTo } from "@/features/settings/rate-card-rules";
 
 export function StartSessionForm({
   station,
@@ -161,13 +162,9 @@ export function StartSessionForm({
     () =>
       rateCards
         .filter((rc) => !rc.label.startsWith("Rig "))
-        .filter(
-          (rc) =>
-            !rc.applicableTo ||
-            rc.applicableTo.length === 0 ||
-            rc.applicableTo.includes(station.type),
-        ),
-    [rateCards, station.type],
+        .filter((rc) => cardAppliesTo(rc, station)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only the type matters
+    [rateCards, station.type, station.deviceTypeName],
   );
 
   /** Default-select the first applicable card once the list loads. */

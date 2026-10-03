@@ -61,3 +61,13 @@ function subscribe(listener: () => void) {
 export function useCurrency(): string {
   return useSyncExternalStore(subscribe, currencySymbol, () => DEFAULT_CURRENCY);
 }
+
+/**
+ * An amount without its symbol: "80", "2.50", "1406.50". Whole amounts stay
+ * short; anything with paise shows both digits ("€2.5" and "€101.5" on menus
+ * and bills, QA M1). Rounds to the paisa, so float noise never shows.
+ */
+export function priceText(n: number): string {
+  const r = Math.round((Number(n) || 0) * 100) / 100;
+  return Number.isInteger(r) ? String(r) : r.toFixed(2);
+}

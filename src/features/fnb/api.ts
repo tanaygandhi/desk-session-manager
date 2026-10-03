@@ -18,7 +18,8 @@ export interface DbFnbItem {
   category_id: string;
   /** Resolved category name (joined from fnb_categories), for display/grouping. Read-only. */
   category: string;
-  stock: number;
+  /** null = stock isn't counted for this item (the server sells it without limit). */
+  stock: number | null;
   active: boolean;
   sort_order: number | null;
 }
@@ -50,7 +51,7 @@ interface FnbItemRow {
   name: string;
   price: number;
   category_id: string;
-  stock: number;
+  stock: number | null;
   active: boolean;
   sort_order: number | null;
   // Supabase infers an embedded to-one relation as an array without an
@@ -136,7 +137,7 @@ export async function createFnbItem(item: {
   name: string;
   price: number;
   categoryId: string;
-  stock: number;
+  stock: number | null;
 }): Promise<DbFnbItem> {
   const { tenantId } = await getCurrentUserContext();
   const { data, error } = await supabase
@@ -160,7 +161,7 @@ export async function updateFnbItem(
     name: string;
     price: number;
     categoryId: string;
-    stock: number;
+    stock: number | null;
     active: boolean;
   }>,
 ): Promise<void> {

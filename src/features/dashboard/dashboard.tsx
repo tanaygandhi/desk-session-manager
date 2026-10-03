@@ -1714,6 +1714,7 @@ export function Dashboard({
           open={transferOpen}
           onOpenChange={setTransferOpen}
           stations={stations}
+          rateCards={rateCards}
           onTransfer={handleTransfer}
         />
       </div>

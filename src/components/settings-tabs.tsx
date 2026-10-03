@@ -62,6 +62,7 @@ import {
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { useBranches } from "@/features/branches/branches-context";
+import { rateCardError } from "@/features/settings/rate-card-rules";
 
 /** Label with a short tooltip explaining the practical effect of the field. */
 export function FieldLabel({
@@ -274,6 +275,7 @@ export function RateCardsTab({
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [advancedTab, setAdvancedTab] = useState("day-pricing");
   const discard = useDiscardConfirm<RateCard>();
 
   const playerCols = Array.from(
@@ -360,6 +362,7 @@ export function RateCardsTab({
     setIsNew(true);
     setError(null);
     setAdvancedOpen(false);
+    setAdvancedTab("day-pricing");
   };
 
   const requestCloseEditor = () => {
@@ -377,11 +380,14 @@ export function RateCardsTab({
 
   const save = async () => {
     if (!editing) return;
-    if (!editing.label.trim()) return setError("Label is required");
-    if (!(editing.pricePerUnit > 0)) return setError("Price must be greater than 0");
-    if (editing.applicableTo.length === 0) return setError("Select at least one device type");
-    if (editing.multiplayerEnabled && !((editing.extraPlayerPrice ?? 0) > 0)) {
-      return setError("Extra guest price must be greater than 0");
+    const invalid = rateCardError(editing);
+    if (invalid) {
+      // Happy Hour lives under the folded Advanced section: open it on the field.
+      if (invalid.startsWith("Happy Hour")) {
+        setAdvancedOpen(true);
+        setAdvancedTab("happy-hour");
+      }
+      return setError(invalid);
     }
     if (isNew) {
       const card = { ...editing, id: `rc_${Date.now()}`, label: editing.label.trim() };
@@ -499,6 +505,7 @@ export function RateCardsTab({
                       setIsNew(false);
                       setError(null);
                       setAdvancedOpen(false);
+                      setAdvancedTab("day-pricing");
                     }}
                   >
                     <Pencil className="h-3.5 w-3.5" />
@@ -525,6 +532,11 @@ export function RateCardsTab({
               </div>
 
               <div className="mt-3 flex flex-wrap gap-1.5">
+                {rc.applicableTo.length === 0 && (
+                  <Badge variant="outline" className="text-[10px]">
+                    All station types
+                  </Badge>
+                )}
                 {rc.applicableTo.map((t) => (
                   <Badge
                     key={t}
@@ -621,7 +633,7 @@ export function RateCardsTab({
                 </div>
 
                 <div className="space-y-2">
-                  <FieldLabel tip={"Limits which device types can be billed with this rate at session start."}>Applicable to</FieldLabel>
+                  <FieldLabel tip={"Limits which station types can be billed with this rate, at session start and on transfer. None ticked = every type."}>Applicable to</FieldLabel>
                   <div className="flex flex-wrap gap-4">
                     {deviceTypeNames.length === 0 && (
                       <p className="text-xs text-muted-foreground">
@@ -648,7 +660,11 @@ export function RateCardsTab({
                       );
                     })}
                   </div>
-
+                  {deviceTypeNames.length > 0 && editing.applicableTo.length === 0 && (
+                    <p className="text-xs text-muted-foreground">
+                      None ticked: this rate is offered on every station type.
+                    </p>
+                  )}
                 </div>
 
                 <div className="rounded-lg border border-border">
@@ -673,7 +689,7 @@ export function RateCardsTab({
 
                   {advancedOpen && (
                     <div className="border-t border-border p-3">
-                      <Tabs defaultValue="day-pricing">
+                      <Tabs value={advancedTab} onValueChange={setAdvancedTab}>
                         <TabsList className="mb-3">
                           <TabsTrigger value="day-pricing">Day Pricing</TabsTrigger>
                           <TabsTrigger value="grace">Grace Period</TabsTrigger>
@@ -893,6 +909,7 @@ export function RateCardsTab({
                                     type="number"
                                     min={0}
                                     max={23}
+                                    step={1}
                                     value={editing.happyHourStart ?? 10}
                                     onChange={(e) =>
                                       setEditing({
@@ -905,15 +922,16 @@ export function RateCardsTab({
                                 <div className="space-y-1.5">
                                   <FieldLabel
                                     htmlFor="hh-end"
-                                    tip={"Hour of day this happy-hour rate stops applying."}
+                                    tip={"Hour of day this happy-hour rate stops applying, 1 to 24 (24 = midnight)."}
                                   >
                                     End hour
                                   </FieldLabel>
                                   <Input
                                     id="hh-end"
                                     type="number"
-                                    min={0}
-                                    max={23}
+                                    min={1}
+                                    max={24}
+                                    step={1}
                                     value={editing.happyHourEnd ?? 13}
                                     onChange={(e) =>
                                       setEditing({
