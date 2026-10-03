@@ -4,7 +4,10 @@
 type OS = {
   login: (id: string) => Promise<void>;
   logout: () => Promise<void>;
-  User: { addTags: (t: Record<string, string>) => void };
+  User: {
+    addTags: (t: Record<string, string>) => void;
+    PushSubscription: { optedIn?: boolean; optIn: () => Promise<void> };
+  };
   Notifications: {
     permission: boolean;
     requestPermission: () => Promise<void>;
@@ -33,6 +36,13 @@ export function identifyPushUser(userId: string, tenantId: string | null, role: 
     if (tenantId) tags.tenant_id = tenantId;
     if (role) tags.role = role;
     os.User.addTags(tags);
+    // Chrome may already allow notifications for the site (granted earlier,
+    // or on another login) while OneSignal never subscribed this device: no
+    // push token, so booking alerts reached nobody (2026-10-03). With
+    // permission already given, optIn() subscribes without any prompt.
+    if (pushPermissionGranted() && !os.User.PushSubscription.optedIn) {
+      await os.User.PushSubscription.optIn();
+    }
   });
 }
 
@@ -40,13 +50,37 @@ export function forgetPushUser() {
   withOneSignal((os) => os.logout());
 }
 
-/** Must be called from a click (browsers require a user gesture). */
+/**
+ * Must be called from a click (browsers require a user gesture). Subscribes
+ * this device with OneSignal -- asking the browser first if needed -- and
+ * resolves true only once OneSignal has it. Browser permission alone isn't
+ * enough: requestPermission() did nothing when permission was already given,
+ * so the device stayed unsubscribed while the button said alerts were on.
+ */
 export function askForPushPermission(): Promise<boolean> {
   return new Promise((resolve) => {
+    // The SDK may be blocked (ad blockers) and never run the queue.
+    const giveUp = setTimeout(() => resolve(false), 15_000);
     withOneSignal(async (os) => {
-      if (!os.Notifications.isPushSupported()) return resolve(false);
-      await os.Notifications.requestPermission();
-      resolve(os.Notifications.permission);
+      try {
+        if (!os.Notifications.isPushSupported()) return resolve(false);
+        await os.User.PushSubscription.optIn();
+        resolve(!!os.User.PushSubscription.optedIn);
+      } finally {
+        clearTimeout(giveUp);
+        resolve(false);
+      }
+    });
+  });
+}
+
+/** Whether OneSignal has this device subscribed (false until the SDK answers). */
+export function pushSubscribed(): Promise<boolean> {
+  return new Promise((resolve) => {
+    const giveUp = setTimeout(() => resolve(false), 10_000);
+    withOneSignal((os) => {
+      clearTimeout(giveUp);
+      resolve(!!os.User.PushSubscription.optedIn);
     });
   });
 }

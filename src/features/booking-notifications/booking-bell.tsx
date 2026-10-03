@@ -11,7 +11,7 @@ import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { askForPushPermission, pushPermissionGranted } from "@/features/push/onesignal";
+import { askForPushPermission, pushSubscribed } from "@/features/push/onesignal";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { formatDateLabel, formatTime12 } from "@/features/public-booking/slots";
 
@@ -31,7 +31,18 @@ export function BookingBell({ userId }: { userId: string | undefined }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [fresh, setFresh] = useState<Set<string>>(new Set());
-  const [pushOn, setPushOn] = useState(pushPermissionGranted());
+  // OneSignal's own answer, not the browser's permission: Chrome can allow
+  // notifications while this device was never subscribed (no alerts arrive).
+  const [pushOn, setPushOn] = useState(true);
+  useEffect(() => {
+    let live = true;
+    void pushSubscribed().then((on) => {
+      if (live) setPushOn(on);
+    });
+    return () => {
+      live = false;
+    };
+  }, [open]);
   const announced = useRef<Set<string> | null>(null);
 
   const { data: bookings = [] } = useQuery({
@@ -214,6 +225,11 @@ export function BookingBell({ userId }: { userId: string | undefined }) {
                 askForPushPermission().then((ok) => {
                   setPushOn(ok);
                   if (ok) toast.success("Alerts on for this device");
+                  else
+                    toast.error("Couldn't turn on alerts", {
+                      description:
+                        "Check that notifications are allowed for this site, and that no ad blocker is on.",
+                    });
                 })
               }
             >

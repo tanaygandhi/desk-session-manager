@@ -14,9 +14,14 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
-## 2026-10-03 — Push alerts for online bookings are live
+## 2026-10-03 — Push alerts: devices weren't actually subscribing
 
-`ONESIGNAL_REST_API_KEY` set as a Supabase Edge Function secret (by the owner, in the dashboard). Verified end to end on Test Cafe: a test online booking ("Push Test (Claude)", since cancelled) went bookings trigger → `notify-booking` → OneSignal, which accepted it (200, `push_sent_at` stamped). From now on every online booking pushes to that venue's devices that turned alerts on (the bell → "turn on alerts"), WAGMI included. Each device must opt in once; iPhones need BYOB added to the home screen first.
+`ONESIGNAL_REST_API_KEY` set as a Supabase Edge Function secret (by the owner). The server side works (bookings trigger → `notify-booking` → OneSignal), but checked through the OneSignal connector, **no alert ever reached a device**: the owner's Chrome had notifications allowed for the site, yet its OneSignal subscription had no push token (`notification_types -99`), so OneSignal dropped every alert ("All included players are not subscribed") while answering 200.
+
+- **Cause** (`features/push/onesignal.ts`): "Get booking alerts on this device" only called `Notifications.requestPermission()`. With permission already granted that does nothing, so OneSignal never subscribed the device -- and the bell then hid the button because it read the browser permission, so alerts looked on.
+- **Fix**: the button calls `User.PushSubscription.optIn()` and reports OneSignal's own subscribed state; the bell shows the button whenever OneSignal says this device isn't subscribed (`booking-bell.tsx`). Signing in on a device that already allows notifications now subscribes it silently (`identifyPushUser`). A blocked SDK (ad blocker) gives up after 15 s with a message instead of hanging.
+- **`notify-booking` v4** (deployed, matched the repo before): reports `no_subscribers` (with OneSignal's reason) instead of `ok` when no device matched, so this can't look like a send again. Verified on the QA venue "Test".
+- Test bookings "Push Test (Claude)" on Test Cafe and on the QA venue "Test" were cancelled afterwards.
 
 ## 2026-10-03 — Design step 5: polish
 

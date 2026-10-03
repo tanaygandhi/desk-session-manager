@@ -67,7 +67,12 @@ serve(async (req) => {
       await db.from("bookings").update({ push_sent_at: null }).eq("id", booking_id);
       return json({ ok: false, error: "onesignal_" + res.status });
     }
-    return json({ ok: true });
+    // OneSignal answers 200 with an empty id when no device matched (nobody at
+    // the venue has alerts on): say so instead of reporting a send
+    // (2026-10-03). The claim stays -- there is no one to retry for.
+    const sent = await res.json().catch(() => ({}));
+    if (!sent?.id) return json({ ok: false, error: "no_subscribers", detail: sent?.errors ?? null });
+    return json({ ok: true, notification_id: sent.id });
   } catch {
     return json({ ok: false, error: "internal" });
   }
