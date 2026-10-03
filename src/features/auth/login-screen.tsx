@@ -27,8 +27,6 @@ import { track } from "@/lib/posthog";
 import { GoogleGlyph } from "@/features/auth/google-glyph";
 import { SignupForm } from "@/features/auth/signup-form";
 import { signInErrorMessage } from "@/features/auth/signup-flow";
-import { Dashboard } from "@/features/dashboard/dashboard";
-import { type Station } from "@/features/stations/model";
 import stationsPreview from "@/assets/byob-preview-stations.png.asset.json";
 import fnbPreview from "@/assets/byob-preview-fnb.png.asset.json";
 import analyticsPreview from "@/assets/byob-preview-analytics.png.asset.json";
