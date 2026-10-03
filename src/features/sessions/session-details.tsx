@@ -74,6 +74,7 @@ import {
   unitPrice,
 } from "@/features/stations/model";
 import { useNow } from "@/lib/use-now";
+import { paymentLabel } from "@/features/invoices/receipt-lines";
 import { priceText, useCurrency } from "@/lib/currency";
 
 type PayMethod = "Cash" | "UPI" | "Card" | "Free" | "Split";
@@ -1048,7 +1049,7 @@ export function SessionDetails({
                   <div className="mt-1 space-y-1 text-sm">
                     {splitPayments.map((sp, i) => (
                       <div key={i} className="flex justify-between">
-                        <span className="capitalize text-muted-foreground">{sp.method}</span>
+                        <span className="text-muted-foreground">{paymentLabel(sp.method)}</span>
                         <span className="tabular-nums">
                           {cur}
                           {sp.amount}

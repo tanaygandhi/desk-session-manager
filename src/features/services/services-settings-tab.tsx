@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import * as api from "@/features/settings/api";
 import type { Service, ServiceCategory } from "./types";
+import { serviceTaxRateError } from "./addon-quote";
 import { useCurrency } from "@/lib/currency";
 
 interface Draft {
@@ -182,6 +183,11 @@ export function ServicesTab({
     }
     if (!Number.isFinite(price) || price < 0) {
       toast.error("Enter a valid price");
+      return;
+    }
+    const taxError = serviceTaxRateError(draft.taxRate.trim() ? Number(draft.taxRate) : null);
+    if (taxError) {
+      toast.error(taxError);
       return;
     }
     const patch = {
@@ -462,7 +468,7 @@ export function ServicesTab({
                         <Input
                           value={draft.name}
                           onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
-                          placeholder="e.g. Haircut"
+                          placeholder="Service name"
                         />
                       </div>
                       <div className="space-y-1.5">
@@ -483,10 +489,14 @@ export function ServicesTab({
                           type="number"
                           min={0}
                           inputMode="numeric"
+                          max={100}
                           value={draft.taxRate}
                           onChange={(e) => setDraft((d) => ({ ...d, taxRate: e.target.value }))}
-                          placeholder="Tenant default"
+                          placeholder="Business rate"
                         />
+                        <p className="text-xs text-muted-foreground">
+                          Used for add-on sales. Leave blank to use your business rate.
+                        </p>
                       </div>
                       <div className="space-y-1.5">
                         <Label>Estimated minutes (optional)</Label>

@@ -88,7 +88,9 @@ export function SettingsPage({
         }}
         className="w-full"
       >
-        <TabsList className="mb-6 flex-wrap">
+        {/* h-auto: the base pill is a fixed 36px, so the wrapped second row of tabs
+            spilled outside it at phone width (QA round 3). */}
+        <TabsList className="mb-6 h-auto flex-wrap justify-start gap-y-1">
           <TabsTrigger value="modules">Modules</TabsTrigger>
           <TabsTrigger value="rates">Rate Cards</TabsTrigger>
           <TabsTrigger value="services">Services</TabsTrigger>

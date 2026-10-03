@@ -47,6 +47,9 @@ export interface ShiftSummaryPayload {
   free_sessions: number;
   peak_occupancy: number;
   avg_session_duration_min: number;
+  /** Cash counted when the shift ended, and counted minus billed cash (null = not counted). */
+  cash_counted?: number | null;
+  cash_difference?: number | null;
 }
 
 /** What the shift panel shows. */
@@ -118,11 +121,13 @@ export async function startShiftRpc(staffName: string, staffId: string | null = 
 export async function endShiftRpc(
   shiftId: string,
   notes: string | null,
+  cashCounted: number | null = null,
 ): Promise<ShiftSummaryPayload> {
   const { data, error } = await supabase.rpc("end_shift", {
     p_shift_id: shiftId,
     p_notes: notes,
-  });
+    p_cash_counted: cashCounted,
+  } as never);
   if (error) throw error;
   return (Array.isArray(data) ? data[0] : data) as ShiftSummaryPayload;
 }

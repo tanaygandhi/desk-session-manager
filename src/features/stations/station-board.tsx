@@ -12,6 +12,7 @@ import { formatHours, LONG_SESSION_HOURS, runningMs } from "@/features/sessions/
 import { useStillPlaying } from "@/features/sessions/still-playing";
 import { useCurrency } from "@/lib/currency";
 import { useNow } from "@/lib/use-now";
+import { shiftPill } from "@/features/shifts/shift-rules";
 import { cn } from "@/lib/utils";
 import {
   type BillContext,
@@ -46,7 +47,8 @@ export interface StationBoardProps {
   /** Shown when the venue has no stations at all. */
   emptyState: ReactNode;
   todayRevenue?: number | null;
-  shiftActive: boolean;
+  /** When the open shift started; null when no shift is open. */
+  shiftStartedAt: number | null;
   onToggleShift: () => void;
   onTransfer: () => void;
   sessionCustomers: Record<string, CustomerRecord>;
@@ -68,6 +70,7 @@ export function StationBoard(p: StationBoardProps) {
   const cur = useCurrency();
   const now = useNow();
   const { stillPlaying, isSnoozed } = useStillPlaying();
+  const shift = shiftPill(p.shiftStartedAt, now);
   const [addonOpen, setAddonOpen] = useState(false);
   const [showRevenue, setShowRevenue] = useState(false);
   const ctx: BillContext = {
@@ -175,15 +178,25 @@ export function StationBoard(p: StationBoardProps) {
           </p>
         </div>
         <div className="flex items-center gap-2 sm:ml-auto">
-          <button type="button" className={pill} onClick={p.onToggleShift}>
+          <button
+            type="button"
+            className={cn(
+              pill,
+              shift.long && "border-amber-500/60 text-amber-800 dark:text-amber-200",
+            )}
+            onClick={p.onToggleShift}
+            title={shift.long ? "This shift may have been left open overnight" : undefined}
+          >
             <span
               className={cn(
                 "h-2 w-2 rounded-full",
-                p.shiftActive ? "bg-emerald-600" : "animate-pulse bg-amber-500",
+                p.shiftStartedAt == null || shift.long
+                  ? "animate-pulse bg-amber-500"
+                  : "bg-emerald-600",
               )}
               aria-hidden
             />
-            {p.shiftActive ? "Shift on" : "Start shift"}
+            {shift.label}
           </button>
           <button type="button" className={pill} onClick={() => setAddonOpen(true)}>
             Add-ons
@@ -285,6 +298,8 @@ export function StationBoard(p: StationBoardProps) {
         onOpenChange={setAddonOpen}
         stations={p.stations}
         sessionCustomers={p.sessionCustomers}
+        taxRate={p.taxRate}
+        taxLabel={p.taxLabel || "Tax"}
       />
     </div>
   );

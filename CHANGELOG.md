@@ -14,6 +14,31 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-10-03 — QA round 3: bookings, add-ons, rewards, shifts, branches
+
+Database changes, all live (each dry-run on Test Cafe in a rolled-back transaction first):
+`20261003_booking_checks`, `20261003_booking_midnight_checkin`, `20261003_membership_plan_checks`,
+`20261003_addon_service_tax`, `20261003_shift_cash_count`, `20261003_invoice_branch_name`,
+`20261003_adjust_fnb_stock`. App changes go live when `main` is published.
+
+- **Bookings (R1, R5, R6, R14)**: see INCIDENTS.md #12.
+  - `create_booking`: "Any station" books a free station of the type or refuses; no past times (15-minute grace), nothing past 23:59, 15 min–12 h.
+  - `checkin_booking`: same day only, from 30 minutes before the start until its end; returns the customer.
+  - App: the form checks first (`features/bookings/booking-rules.ts`) and no longer adds a booking the server refused. Check-in opens Start Session for the booked station, filled in, and links the session (`bookings.session_id`) (`features/bookings/checkin-flow.ts`). Booking lists show the station.
+  - The first click after picking from any dropdown was swallowed: the dropdown's closing animation kept the page click-blocked, forever in a background tab (`components/ui/select.tsx`, no closing animation now).
+- **Loyalty (R2)**: no ceiling, as decided (the owner chooses); the screen shows the share of every bill given back and warns above 10%. Negatives refused (`features/membership/rules.ts`).
+- **Membership plans (R4, R12)**: 1–3,650 days, discounts 0–100%, multiplier 0–10, free hours up to 744 a month, price 0 or more. Same limits as a database check (new and edited rows). Delete uses the in-app confirm.
+- **Add-ons (R3, R9, R13)**:
+  - The confirm button shows tax: €3 at 19% says €3.57, matching the invoice (`features/services/addon-quote.ts`).
+  - A service's own tax rate was never saved (the field was dropped on save) or used. It's saved now (0–100%) and `record_addon_sale` taxes each line at it, else the business rate, with a tax line per rate. Quantity must be 1–999.
+  - Optional customer phone for walk-in add-ons; a receipt view after confirming.
+  - Not yet: service-billed *sessions* still use the business rate at checkout (that's the separately deployed `stop-session`).
+- **Shifts (R7, R8)**: the dashboard reads the open shift on load (it said "Start shift" after a reload) and shows "Shift open 20h" from 12 hours, with a warning in the panel. End shift takes the cash counted; `shifts.cash_counted` / `cash_difference` store it and the summary says "₹50 short" (`features/shifts/shift-rules.ts`).
+- **Branch receipts (R10)**: a branch keeps the business name, so receipts at "Bristol 2 Branch" read "Test". Invoices at a named branch now read "Test · Bristol 2 Branch" (trigger on `invoices`); Business Profile previews it. WAGMI has no branch name, so its receipts are unchanged.
+- **Display (R15)**: Revenue tiles use a currency-neutral icon (not ₹); Staff keeps paise (€2.50 not €3); "UPI" not "Upi"; booking rows show their station; neutral service placeholder; Settings tabs no longer spill outside their background on phones; Station Utilization is occupied ÷ available minutes for the period, one decimal below 10% (0.1%, not 0% beside a −70% badge) (`features/analytics/utilization.ts`).
+- **Audit follow-ups**: Menu Items stock +/− sends the change to `adjust_fnb_stock` (it overwrote counter sales made since the page loaded) and isn't shown for items with no count; rate cards saved with Happy Hour on but no hours can be edited again; the logins list re-reads only on the first heartbeat and on returning to the tab.
+- **Transfer F&B (C3)**: fixed 2 Oct (`5ffbd01`) and live; round 3 didn't re-test it.
+
 ## 2026-10-03 — QA leftovers: stock, Happy Hour, station types, smaller fixes
 
 App code only, no database changes. From the 2 Oct QA notes (H3, H5, H6, M1, M4, M6, M13, M14, M17) and the design critique ("Infinity left").

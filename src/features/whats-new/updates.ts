@@ -11,6 +11,12 @@ export interface WhatsNewEntry {
  */
 export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
   {
+    id: "2026-10-03-bookings-addons-shifts",
+    date: "2026-10-03",
+    title: "Safer bookings, clearer add-ons and shifts",
+    body: 'Bookings with "Any station" now take a free station of that type, and are refused when none is free or the time has passed. Checking in a booking opens Start Session for its station with the customer filled in. Add-on sales show the price with tax before you confirm, use each service\'s own tax rate, and end with a receipt. When you end a shift you can enter the cash in the drawer, and the summary shows any shortfall. The shift button warns when a shift has been open over 12 hours.',
+  },
+  {
     id: "2026-10-03-menu-and-rates",
     date: "2026-10-03",
     title: "Menu items and rate cards, tidied up",

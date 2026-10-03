@@ -175,6 +175,19 @@ export async function updateFnbItem(
   if (error) throw error;
 }
 
+/** Adds `delta` to an item's stock on the server (never below 0); returns the new stock. */
+export async function adjustFnbStock(id: string, delta: number): Promise<number> {
+  const { data, error } = await supabase.rpc(
+    "adjust_fnb_stock" as never,
+    {
+      p_item_id: id,
+      p_delta: delta,
+    } as never,
+  );
+  if (error) throw error;
+  return Number(data);
+}
+
 export type DeleteFnbItemResult = "deleted" | "archived";
 
 /**

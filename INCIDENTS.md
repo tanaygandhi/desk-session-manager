@@ -773,3 +773,45 @@ card's tab is rebuilt from them with the existing `tabFromOrders` helper.
 
 F&B was only tested within one screen load; nothing reloaded the board between
 adding an item and reading the total.
+
+---
+
+## Incident #12 — "Any station" bookings double-book a station; refused bookings show as saved
+
+| | |
+|---|---|
+| **Date** | 2026-10-03 (QA round 3, items R1, R5, R14) |
+| **Severity** | High (bookings) — a venue could promise the same station to two customers at once. No real impact: WAGMI has never made a booking; only test venues had any. |
+| **Tenant(s) affected** | Every venue using staff bookings (online bookings were not affected). |
+| **Reported by** | QA test run: PS5 1 booked 18:00–19:00, then "PS5, Any station" at 18:30 was confirmed with one PS5. |
+| **Status** | **Fixed on the server 2026-10-03** (migrations `20261003_booking_checks`, `20261003_booking_midnight_checkin`, live); app fixes live once `main` is published. |
+
+### Root cause
+
+1. `create_booking` only checked for a clash when a specific station was picked.
+   With a device type and "Any", it inserted with no check at all, and never
+   assigned a station, so later checks couldn't see it either.
+2. It accepted any date (a 20 Sep booking went straight to Past) and any time
+   past midnight. Booking times are clock times on one date, so 23:30 + 60 min
+   ended at 00:30 and `OVERLAPS` treated it as covering almost the whole day.
+3. The staff form had an "offline fallback": any server refusal other than
+   "already booked" still added the booking to the list on that screen, so a
+   refused booking looked saved until the next refresh.
+
+### Fix
+
+- "Any" with a type books the first free station of that type (board order) and
+  refuses when none is free, counting older unassigned bookings too. One booking
+  at a time per venue (advisory lock).
+- Refused: starts more than 15 minutes ago (venue time), bookings past 23:59,
+  durations outside 15 minutes–12 hours. The form checks the same rules first
+  (`features/bookings/booking-rules.ts`).
+- The fallback is gone: the form shows the server's reason and adds nothing.
+- Check-in only works on the day, from 30 minutes before the start until the
+  end, and now opens Start Session for the booked station with the session
+  linked to the booking.
+
+### Why didn't this get caught earlier
+
+Bookings were never tested hands-on until round 3, and the fallback hid every
+server refusal behind what looked like success.

@@ -21,7 +21,13 @@ import {
   type MembershipPlan,
   planBadgeClass,
 } from "@/features/membership/model";
-import { useCurrency } from "@/lib/currency";
+import { priceText, useCurrency } from "@/lib/currency";
+import {
+  GENEROUS_RETURN_PERCENT,
+  loyaltyError,
+  loyaltyReturnPercent,
+  planError,
+} from "@/features/membership/rules";
 
 const REWARD_FEATURES = [
   {
@@ -62,6 +68,7 @@ export function RewardsView({
   const [tab, setTab] = useState("plans");
   const [editing, setEditing] = useState<MembershipPlan | null>(null);
   const [draft, setDraft] = useState<LoyaltySettings>(loyalty);
+  const [deletePlan, setDeletePlan] = useState<MembershipPlan | null>(null);
 
   useEffect(() => setDraft(loyalty), [loyalty]);
 
@@ -79,8 +86,9 @@ export function RewardsView({
   const [savingPlan, setSavingPlan] = useState(false);
   const savePlan = async () => {
     if (!editing) return;
-    if (!editing.name.trim()) {
-      toast.error("Plan name is required");
+    const invalid = planError(editing);
+    if (invalid) {
+      toast.error(invalid);
       return;
     }
     const exists = plans.some((p) => p.id === editing.id);
@@ -174,15 +182,8 @@ export function RewardsView({
                         size="sm"
                         variant="ghost"
                         className="text-destructive"
-                        onClick={async () => {
-                          if (!window.confirm(`Delete the ${p.name} plan?`)) return;
-                          try {
-                            await onDeletePlan(p.id);
-                            toast.success(`${p.name} removed`);
-                          } catch (err) {
-                            toast.error((err as Error)?.message || "Could not remove plan");
-                          }
-                        }}
+                        aria-label={`Delete the ${p.name} plan`}
+                        onClick={() => setDeletePlan(p)}
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>
@@ -192,6 +193,39 @@ export function RewardsView({
               ))}
             </div>
           )}
+
+          {/* In-app confirm like every other delete (it was the browser's pop-up, QA R12). */}
+          <Dialog open={!!deletePlan} onOpenChange={(o) => !o && setDeletePlan(null)}>
+            <DialogContent className="sm:max-w-sm">
+              <DialogHeader>
+                <DialogTitle>Delete the {deletePlan?.name} plan?</DialogTitle>
+              </DialogHeader>
+              <p className="text-sm text-muted-foreground">
+                New customers can't join it after this. This can't be undone.
+              </p>
+              <DialogFooter className="gap-2">
+                <Button variant="outline" onClick={() => setDeletePlan(null)}>
+                  Keep
+                </Button>
+                <Button
+                  variant="destructive"
+                  onClick={async () => {
+                    const p = deletePlan;
+                    setDeletePlan(null);
+                    if (!p) return;
+                    try {
+                      await onDeletePlan(p.id);
+                      toast.success(`${p.name} removed`);
+                    } catch (err) {
+                      toast.error((err as Error)?.message || "Could not remove plan");
+                    }
+                  }}
+                >
+                  Delete plan
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
 
           <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
             <DialogContent className="sm:max-w-md">
@@ -301,7 +335,11 @@ export function RewardsView({
                     {Math.floor(500 * draft.pointsPerRupee)} pts
                   </span>{" "}
                   (worth {cur}
-                  {Math.round(500 * draft.pointsPerRupee * draft.pointValue)}).
+                  {priceText(500 * draft.pointsPerRupee * draft.pointValue)}): that's{" "}
+                  <span className="font-medium text-foreground">
+                    {loyaltyReturnPercent(draft)}%
+                  </span>{" "}
+                  of every bill given back.
                   {(() => {
                     const best = [...plans].sort(
                       (a, b) => b.points_multiplier - a.points_multiplier,
@@ -313,9 +351,21 @@ export function RewardsView({
                 </p>
               </div>
 
+              {loyaltyReturnPercent(draft) > GENEROUS_RETURN_PERCENT && (
+                <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200">
+                  These settings give back more than {GENEROUS_RETURN_PERCENT}% of every bill. Most
+                  venues give back 1–5%. You can still save them.
+                </p>
+              )}
+
               <div className="flex justify-end">
                 <Button
                   onClick={async () => {
+                    const invalid = loyaltyError(draft);
+                    if (invalid) {
+                      toast.error(invalid);
+                      return;
+                    }
                     if (await onSaveLoyalty(draft)) toast.success("Loyalty settings saved");
                   }}
                 >

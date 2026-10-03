@@ -10,7 +10,7 @@ import {
   type ServiceCategory,
   type SessionService,
 } from "./types";
-import { useCurrency } from "@/lib/currency";
+import { priceText, useCurrency } from "@/lib/currency";
 
 /** Category tabs + searchable list of active services with an Add button. */
 export function ServicePicker({
@@ -110,10 +110,13 @@ export function SelectedServices({
   items,
   onRemove,
   emptyLabel = "No services selected yet",
+  showTotal = true,
 }: {
   items: SessionService[];
   onRemove: (serviceId: string) => void;
   emptyLabel?: string;
+  /** Off where the screen shows its own total (with tax) right below. */
+  showTotal?: boolean;
 }) {
   const cur = useCurrency();
   if (items.length === 0) {
@@ -135,13 +138,13 @@ export function SelectedServices({
             {l.serviceName}
             <span className="ml-1 text-xs text-muted-foreground">
               {cur}
-              {l.unitPrice} ea
+              {priceText(l.unitPrice)} ea
             </span>
           </span>
           <span className="flex shrink-0 items-center gap-2">
             <span className="tabular-nums">
               {cur}
-              {l.lineTotal}
+              {priceText(l.lineTotal)}
             </span>
             <Button
               type="button"
@@ -156,13 +159,15 @@ export function SelectedServices({
           </span>
         </div>
       ))}
-      <div className="flex items-center justify-between bg-muted/40 px-3 py-2 text-sm font-semibold">
-        <span>Total</span>
-        <span className="tabular-nums">
-          {cur}
-          {servicesTotal(items)}
-        </span>
-      </div>
+      {showTotal && (
+        <div className="flex items-center justify-between bg-muted/40 px-3 py-2 text-sm font-semibold">
+          <span>Total</span>
+          <span className="tabular-nums">
+            {cur}
+            {priceText(servicesTotal(items))}
+          </span>
+        </div>
+      )}
     </div>
   );
 }

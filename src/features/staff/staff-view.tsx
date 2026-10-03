@@ -18,7 +18,12 @@ import { currencySymbol } from "@/lib/currency";
 
 // ---------------------------------------------------------------- Staff view
 
-const staffMoney = (v: number) => `${currencySymbol()}${Math.round(v).toLocaleString("en-IN")}`;
+/** "₹1,250" or "€2.50": paise are kept (€2.50 of F&B used to read €3, QA round 3). */
+const staffMoney = (v: number) => {
+  const r = Math.round(v * 100) / 100;
+  const paise = Number.isInteger(r) ? 0 : 2;
+  return `${currencySymbol()}${r.toLocaleString("en-IN", { minimumFractionDigits: paise, maximumFractionDigits: paise })}`;
+};
 
 function staffDuration(min: number | null) {
   if (min == null) return "—";

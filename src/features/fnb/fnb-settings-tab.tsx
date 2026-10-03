@@ -266,10 +266,14 @@ export function FnbSettingsTab() {
 
   const stockSaver = useRef<ReturnType<typeof createStockSaver> | null>(null);
   stockSaver.current ??= createStockSaver({
-    save: async (id, stock) => {
-      await fnbApi.updateFnbItem(id, { stock });
-      await loadFnbMenu();
+    save: async (id, delta) => {
+      const stock = await fnbApi.adjustFnbStock(id, delta);
+      void loadFnbMenu();
+      return stock;
     },
+    // The server's count, which includes any sales made since the page loaded.
+    onSaved: (id, stock) =>
+      setItems((prev) => prev.map((i) => (i.id === id ? { ...i, stock } : i))),
     onError: (_id, err) => {
       console.warn("[Supabase] Stock update failed:", (err as Error)?.message);
       toast.error("Could not update stock");
@@ -508,38 +512,40 @@ export function FnbSettingsTab() {
                     {priceText(item.price)}
                   </TableCell>
                   <TableCell>
-                    <div className="flex items-center gap-1">
-                      <Button
-                        variant="outline"
-                        size="icon"
-                        className="h-9 w-9"
-                        aria-label={`Decrease stock for ${item.name}`}
-                        disabled={!item.active || item.stock === null || item.stock <= 0}
-                        onClick={() => adjustStock(item, -1)}
+                    {item.stock === null ? (
+                      // Not counted: no stepper, so a stray tap can't start a
+                      // count of 1. Set a number in Edit to start counting.
+                      <span
+                        className="text-xs text-muted-foreground"
+                        title="Stock isn't counted for this item. Set a number in Edit to start counting."
                       >
-                        <Minus className="h-3.5 w-3.5" />
-                      </Button>
-                      {item.stock === null ? (
-                        <span
-                          className="w-10 text-center text-xs text-muted-foreground"
-                          title="Stock isn't counted for this item. Tap + to start counting."
+                        No count
+                      </span>
+                    ) : (
+                      <div className="flex items-center gap-1">
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          className="h-9 w-9"
+                          aria-label={`Decrease stock for ${item.name}`}
+                          disabled={!item.active || item.stock <= 0}
+                          onClick={() => adjustStock(item, -1)}
                         >
-                          No count
-                        </span>
-                      ) : (
+                          <Minus className="h-3.5 w-3.5" />
+                        </Button>
                         <span className="w-10 text-center tabular-nums">{item.stock}</span>
-                      )}
-                      <Button
-                        variant="outline"
-                        size="icon"
-                        className="h-9 w-9"
-                        aria-label={`Increase stock for ${item.name}`}
-                        disabled={!item.active}
-                        onClick={() => adjustStock(item, 1)}
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                      </Button>
-                    </div>
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          className="h-9 w-9"
+                          aria-label={`Increase stock for ${item.name}`}
+                          disabled={!item.active}
+                          onClick={() => adjustStock(item, 1)}
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    )}
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-1">

@@ -10,6 +10,7 @@ import { supabase } from "@/lib/supabase";
 import { getCurrentUserContext } from "@/lib/tenant-context";
 import { istDayOfWeek, istHour, istMidnightUtc, istStartOfDay, istWallClockNow } from "@/lib/time";
 import { currencySymbol } from "@/lib/currency";
+import { formatUtilization, utilizationPercent } from "./utilization";
 import { shapeHourly } from "./heatmap";
 
 export type AnalyticsRange = "1d" | "7d" | "30d" | "90d";
@@ -110,8 +111,6 @@ function aggregate(rows: Row[]): Totals {
   let revenue = 0;
   let sessions = 0;
   let durationWeighted = 0;
-  let occupancySum = 0;
-  let occupancyCount = 0;
   let newCustomers = 0;
   let fnbRevenue = 0;
 
@@ -120,10 +119,6 @@ function aggregate(rows: Row[]): Totals {
     revenue += num(r["total_revenue"]);
     sessions += s;
     durationWeighted += num(r["avg_session_duration"]) * s;
-    if (r["avg_occupancy_rate"] != null) {
-      occupancySum += num(r["avg_occupancy_rate"]);
-      occupancyCount += 1;
-    }
     newCustomers += num(r["new_customers"]);
     // Food and drink (session tabs + counter sales). This tile used to show
     // service_revenue (salon / spa sessions) by mistake -- QA C1.
@@ -134,7 +129,7 @@ function aggregate(rows: Row[]): Totals {
     revenue,
     sessions,
     avgDuration: sessions > 0 ? durationWeighted / sessions : 0,
-    occupancy: occupancyCount > 0 ? occupancySum / occupancyCount : 0,
+    occupancy: utilizationPercent(rows),
     newCustomers,
     fnbRevenue,
     hasRows: rows.length > 0,
@@ -144,9 +139,6 @@ function aggregate(rows: Row[]): Totals {
 function buildStats(cur: Totals, prior: Totals | null): AnalyticsStat[] {
   const change = (c: number, p: number | undefined) =>
     prior && prior.hasRows && p !== undefined ? pctChange(c, p) : null;
-
-  // Occupancy in the rollup may be stored as 0-1 or 0-100; normalise to percent.
-  const asPercent = (v: number) => (v > 0 && v <= 1 ? v * 100 : v);
 
   return [
     { label: "Revenue", value: fmtMoney(cur.revenue), change: change(cur.revenue, prior?.revenue) },
@@ -162,8 +154,8 @@ function buildStats(cur: Totals, prior: Totals | null): AnalyticsStat[] {
     },
     {
       label: "Station Utilization",
-      value: `${Math.round(asPercent(cur.occupancy))}%`,
-      change: change(asPercent(cur.occupancy), prior ? asPercent(prior.occupancy) : undefined),
+      value: formatUtilization(cur.occupancy),
+      change: change(cur.occupancy, prior?.occupancy),
     },
     {
       label: "New Customers",

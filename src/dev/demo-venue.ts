@@ -291,6 +291,28 @@ function data() {
       { id: "c1", name: "Drinks", sort_order: 1 },
       { id: "c2", name: "Snacks", sort_order: 2 },
     ],
+    // Add-ons: one on the business rate, one with its own rate.
+    service_categories: [{ id: "sc1", name: "Extras", sort_order: 1 }],
+    services: [
+      {
+        id: "sv1",
+        category_id: "sc1",
+        name: "Controller rental",
+        price: 50,
+        tax_rate: null,
+        active: true,
+        sort_order: 1,
+      },
+      {
+        id: "sv2",
+        category_id: "sc1",
+        name: "Headset rental",
+        price: 100,
+        tax_rate: 5,
+        active: true,
+        sort_order: 2,
+      },
+    ],
     invoices,
     shifts: [shift],
     daily_metrics: daily,

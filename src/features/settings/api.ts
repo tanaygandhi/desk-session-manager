@@ -476,7 +476,9 @@ export async function fetchServiceCategories(): Promise<ServiceCategory[]> {
 export async function fetchServices(): Promise<Service[]> {
   const { data, error } = await supabase
     .from("services")
-    .select("id, name, price, estimated_minutes, active, category_id, sort_order, description")
+    .select(
+      "id, name, price, estimated_minutes, active, category_id, sort_order, description, tax_rate",
+    )
     .order("sort_order");
   if (error) throw error;
   return (data ?? []).map((s: Row) => ({
@@ -486,6 +488,8 @@ export async function fetchServices(): Promise<Service[]> {
     price: Number(s.price ?? 0),
     description: s.description ?? undefined,
     estimatedMinutes: s.estimated_minutes != null ? Number(s.estimated_minutes) : undefined,
+    // Saved and read since 2026-10-03; it used to be dropped on save (QA round 3).
+    taxRate: s.tax_rate != null ? Number(s.tax_rate) : undefined,
     active: s.active !== false,
     sortOrder: Number(s.sort_order ?? 0),
   }));
@@ -517,6 +521,7 @@ export async function createService(svc: Service): Promise<void> {
     price: svc.price,
     description: svc.description ?? null,
     estimated_minutes: svc.estimatedMinutes ?? null,
+    tax_rate: svc.taxRate ?? null,
     category_id: svc.categoryId,
     active: true,
     sort_order: svc.sortOrder,
@@ -532,6 +537,7 @@ export async function updateService(svc: Service): Promise<void> {
       price: svc.price,
       description: svc.description ?? null,
       estimated_minutes: svc.estimatedMinutes ?? null,
+      tax_rate: svc.taxRate ?? null,
       active: svc.active,
       category_id: svc.categoryId,
     })

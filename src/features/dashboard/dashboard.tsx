@@ -136,6 +136,9 @@ import {
 import { PlayersModal } from "@/features/sessions/players-modal";
 import { SessionDetails } from "@/features/sessions/session-details";
 import { StartSessionForm } from "@/features/sessions/start-session-form";
+import { fetchActiveShift } from "@/features/shifts/api";
+import { type CheckedIn, onCheckin } from "@/features/bookings/checkin-flow";
+import { linkBookingSession } from "@/features/bookings/api";
 import {
   BASE_FILTERS,
   type DeviceType,
@@ -194,6 +197,8 @@ export function Dashboard({
   const [filter, setFilter] = useState<string>("All");
   const [booted, setBooted] = useState(false);
   const [selected, setSelected] = useState<Station | null>(null);
+  // A booking just checked in: Start Session opens for its station, filled in.
+  const [checkinStart, setCheckinStart] = useState<CheckedIn | null>(null);
   const [detailsInitialView, setDetailsInitialView] = useState<"details" | "bill">("details");
   // The open screen comes from the address bar (screen-url.ts): refresh keeps
   // it, Back returns to the previous screen.
@@ -239,6 +244,28 @@ export function Dashboard({
   // Detect a newer deploy on this long-lived tab and prompt a refresh -- see
   // src/features/version-check for why this matters for a counter/kiosk tab.
   useEffect(() => startVersionCheck(), []);
+
+  // A booking checked in on the Bookings screen or sidebar: open Start Session
+  // for its station with the customer filled in (QA round 3, item 6).
+  const stationsNow = useRef(stations);
+  stationsNow.current = stations;
+  useEffect(
+    () =>
+      onCheckin((c) => {
+        const st = c.stationId ? stationsNow.current.find((s) => s.id === c.stationId) : undefined;
+        if (st?.status === "Available") {
+          setCheckinStart(c);
+          setSelected(st);
+        } else {
+          toast.info(
+            st
+              ? `${st.name} is in use. Start ${c.name}'s session there when it's free.`
+              : `Start ${c.name}'s session on a free station.`,
+          );
+        }
+      }),
+    [],
+  );
 
   // "Welcome back" comfort check-in for returning users (skipped for brand-new
   // accounts — the onboarding wizard + welcome toasts already cover those).
@@ -332,6 +359,26 @@ export function Dashboard({
   };
   const [shiftOpen, setShiftOpen] = useState(false);
   const [shift, setShift] = useState<ShiftState | null>(null);
+  // The open shift from the server: a reload used to forget it, so the button
+  // said "Start shift" while a shift had been open for 20 hours (QA R7).
+  useEffect(() => {
+    let live = true;
+    fetchActiveShift()
+      .then((row) => {
+        if (!live || !row) return;
+        setShift(
+          (prev) =>
+            prev ?? {
+              ...newShift(row.staff_name || "Staff"),
+              startedAt: new Date(row.started_at).getTime(),
+            },
+        );
+      })
+      .catch((err) => console.warn("[Supabase] Active shift lookup failed:", err));
+    return () => {
+      live = false;
+    };
+  }, []);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [transferOpen, setTransferOpen] = useState(false);
 
@@ -741,6 +788,12 @@ export function Dashboard({
     }
 
     sessionIds.current[stationId] = String(row.id);
+    if (checkinStart?.stationId === stationId) {
+      linkBookingSession(checkinStart.bookingId, String(row.id)).catch((err) =>
+        console.warn("[Bookings] link to session failed:", (err as Error)?.message),
+      );
+      setCheckinStart(null);
+    }
     if (linked) setSessionCustomers((prev) => ({ ...prev, [stationId]: linked as CustomerRecord }));
     const stored = Number(row.rate_price);
     setStations((prev) =>
@@ -1198,7 +1251,7 @@ export function Dashboard({
         />
       }
       todayRevenue={todayRevenue}
-      shiftActive={!!shift}
+      shiftStartedAt={shift?.startedAt ?? null}
       onToggleShift={() => setShiftOpen((v) => !v)}
       onTransfer={() => {
         if (stations.every((s) => s.status !== "Occupied")) {
@@ -1548,11 +1601,20 @@ export function Dashboard({
           />
         )}
 
-        <Dialog open={!!selected} onOpenChange={(o) => !o && setSelected(null)}>
+        <Dialog
+          open={!!selected}
+          onOpenChange={(o) => {
+            if (o) return;
+            setSelected(null);
+            setCheckinStart(null);
+          }}
+        >
           <DialogContent className="sm:max-w-lg">
             {selected?.status === "Available" ? (
               <StartSessionForm
+                key={`${selected.id}-${checkinStart?.bookingId ?? ""}`}
                 station={selected}
+                prefill={checkinStart?.stationId === selected.id ? checkinStart : undefined}
                 rateCards={rateCards}
                 onCancel={() => setSelected(null)}
                 onStart={handleStart}

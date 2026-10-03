@@ -34,8 +34,11 @@ export function StartSessionForm({
   onStart,
   plans = [],
   rateCards = [],
+  prefill,
 }: {
   station: Station;
+  /** A checked-in booking's customer. */
+  prefill?: { name: string; phone: string | null };
   rateCards?: RateCard[];
   onCancel: () => void;
   /** Resolves true once the session exists on the server. */
@@ -54,8 +57,8 @@ export function StartSessionForm({
   const isService = station.billingMode === "service";
   const isRig = !isService && station.type === "Racing Rig";
 
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
+  const [name, setName] = useState(prefill?.name ?? "");
+  const [phone, setPhone] = useState(prefill?.phone ?? "");
   const [billingLabel, setBillingLabel] = useState<string | null>(null);
   const [rigSlot, setRigSlot] = useState<RigSlotKey | null>(null);
   const [errors, setErrors] = useState<{

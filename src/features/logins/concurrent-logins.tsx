@@ -48,21 +48,31 @@ export function ConcurrentLogins({ userId }: { userId: string | undefined }) {
     if (!userId) return;
     const key = loginKeyFor(userId);
     const device = describeDevice(navigator.userAgent);
+    // Re-read the list once this login is saved, on the first beat and on
+    // coming back to the tab. The count used to load alongside those beats
+    // and show 0 for up to a minute with one login (QA M6). The regular
+    // minute beats don't need it: the list polls on its own.
+    let rereadAfterBeat = true;
     const beat = () => {
       if (document.visibilityState === "hidden") return;
-      // Re-read the list once this login is saved. The count used to load
-      // alongside the first beat (and on coming back to the tab) and show 0
-      // for up to a minute with one login (QA M6).
+      const reread = rereadAfterBeat;
+      rereadAfterBeat = false;
       loginHeartbeat(key, device)
-        .then(() => queryClient.invalidateQueries({ queryKey: ["recent-logins"] }))
+        .then(() => {
+          if (reread) void queryClient.invalidateQueries({ queryKey: ["recent-logins"] });
+        })
         .catch((e) => console.warn("[logins] heartbeat failed:", e));
+    };
+    const onVisible = () => {
+      rereadAfterBeat = true;
+      beat();
     };
     beat();
     const t = window.setInterval(beat, HEARTBEAT_MS);
-    document.addEventListener("visibilitychange", beat);
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       window.clearInterval(t);
-      document.removeEventListener("visibilitychange", beat);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [userId, queryClient]);
 

@@ -499,7 +499,13 @@ export function RateCardsTab({
                     className="h-8 w-8"
                     aria-label={`Edit ${rc.label}`}
                     onClick={() => {
-                      const draft = { ...rc };
+                      // Hold the hours the form shows (10-13) when a Happy Hour card
+                      // was saved without any, or it couldn't be saved again (audit).
+                      const draft = {
+                        ...rc,
+                        happyHourStart: rc.happyHourStart ?? 10,
+                        happyHourEnd: rc.happyHourEnd ?? 13,
+                      };
                       setEditing(draft);
                       discard.markSnapshot(draft);
                       setIsNew(false);
@@ -1976,7 +1982,7 @@ export function BusinessProfileTab({
           <div className="space-y-1.5 sm:col-span-2">
             <FieldLabel
               htmlFor="bp-branch"
-              tip={"Which location this is, e.g. Indiranagar. Shown on the branch switcher; bills keep the business name. Leave empty if you have one location."}
+              tip={"Which location this is, e.g. Indiranagar. Shown on the branch switcher and after the business name on receipts. Leave empty if you have one location."}
             >
               Branch name
             </FieldLabel>
@@ -1987,6 +1993,12 @@ export function BusinessProfileTab({
               placeholder="e.g. Indiranagar"
               onChange={(e) => set("branchName", e.target.value)}
             />
+            {profile.branchName.trim() && (
+              <p className="text-xs text-muted-foreground">
+                Receipts here read “{profile.businessName.trim() || "Your business"} ·{" "}
+                {profile.branchName.trim()}”.
+              </p>
+            )}
           </div>
           <div className="space-y-1.5 sm:col-span-2">
             <FieldLabel htmlFor="bp-address" tip={"Full address printed on customer invoices."}>Address</FieldLabel>
