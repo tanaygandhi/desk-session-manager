@@ -696,7 +696,9 @@ export function SessionDetails({
             </div>
           </div>
 
-          <DialogFooter className="mt-4 gap-2 sm:justify-between">
+          {/* Three buttons only just fit a 512px dialog: let the row wrap rather
+              than run under the wrapper's overflow-hidden and clip Generate Bill. */}
+          <DialogFooter className="mt-4 gap-2 sm:flex-wrap sm:items-center sm:justify-between sm:space-x-0">
             <Button
               variant="ghost"
               disabled={cancelling}
@@ -708,18 +710,18 @@ export function SessionDetails({
                   setCancelling(false);
                 }
               }}
-              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+              className="text-destructive hover:bg-destructive/10 hover:text-destructive sm:px-3"
             >
               {cancelling ? "Cancelling…" : "Cancel Session (no charge)"}
             </Button>
-            <div className="flex gap-2">
+            <div className="flex gap-2 sm:ml-auto">
               <Button variant="ghost" onClick={onClose}>
                 Cancel
               </Button>
               <Button
                 onClick={() => setView("bill")}
                 size="lg"
-                className="bg-emerald-600 text-white hover:bg-emerald-700"
+                className="bg-emerald-600 px-4 text-white hover:bg-emerald-700"
               >
                 <Receipt className="mr-1.5 h-4 w-4" />
                 Generate Bill

@@ -14,6 +14,12 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-10-03 — Generate Bill no longer cut off
+
+App code only, no database changes.
+
+- **Session dialog footer** (`features/sessions/session-details.tsx`): "Cancel Session (no charge)", "Cancel" and the large "Generate Bill" button needed ~474px in a 462px-wide row. The overflow ran under the dialog body's `overflow-hidden` wrapper, which clipped the right edge of Generate Bill on desktop (phones stack the buttons, so they were fine). The buttons have slightly less side padding now, so the row fits with ~17px to spare. The row also wraps instead of clipping if it ever runs out of room again (a longer currency, label or font).
+
 ## 2026-10-03 — Rounded corners everywhere
 
 App code only, no database changes.
