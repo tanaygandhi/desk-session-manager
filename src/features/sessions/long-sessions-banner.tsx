@@ -1,42 +1,18 @@
 import { AlertTriangle } from "lucide-react";
-import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { type Station } from "@/features/stations/model";
-import { readLocal, writeLocal } from "@/lib/local-storage";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
-import {
-  formatHours,
-  LONG_SESSION_HOURS,
-  longRunningSessions,
-  sessionKey,
-  STILL_PLAYING_SNOOZE_MS,
-} from "./long-running";
-
-const SNOOZE_KEY = "byob_still_playing";
-
-function readSnoozes(): Record<string, number> {
-  try {
-    const raw = JSON.parse(readLocal(SNOOZE_KEY) ?? "{}") as Record<string, unknown>;
-    const now = Date.now();
-    // Keep only live snoozes, so the stored list never grows.
-    return Object.fromEntries(
-      Object.entries(raw).filter(
-        (e): e is [string, number] => typeof e[1] === "number" && e[1] > now,
-      ),
-    );
-  } catch {
-    return {};
-  }
-}
+import { formatHours, LONG_SESSION_HOURS, longRunningSessions } from "./long-running";
+import { useStillPlaying } from "./still-playing";
 
 /**
  * Top of Stations: sessions running past LONG_SESSION_HOURS (pauses excluded),
  * longest first, so a forgotten stop is caught before it becomes a 20-hour
  * bill. "Open" goes to the session (end, bill or cancel it there); "Still
- * playing" hides it from this banner for 2 hours on this device -- the card
- * keeps its warning.
+ * playing" hides it from this banner for 2 hours on this device (shared with
+ * the card's own "Still playing", see still-playing.ts).
  */
 export function LongSessionsBanner({
   stations,
@@ -46,16 +22,11 @@ export function LongSessionsBanner({
   onOpen: (station: Station) => void;
 }) {
   const now = useNow();
-  const [snoozes, setSnoozes] = useState(readSnoozes);
+  const { snoozes, stillPlaying } = useStillPlaying();
   const rows = longRunningSessions(stations, now, snoozes);
   if (rows.length === 0) return null;
 
   const urgent = rows.some((r) => r.level === "very-long");
-  const stillPlaying = (station: Station) => {
-    const next = { ...readSnoozes(), [sessionKey(station)]: Date.now() + STILL_PLAYING_SNOOZE_MS };
-    writeLocal(SNOOZE_KEY, JSON.stringify(next));
-    setSnoozes(next);
-  };
 
   return (
     <div

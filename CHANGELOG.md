@@ -14,6 +14,23 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-10-03 — Stations board redesign (Impeccable critique, "counter speed")
+
+Chosen in Impeccable live mode from three board designs (variant 1, "Live grid + free strip"); app code only, no database changes.
+
+- **New `src/features/stations/station-board.tsx`** replaces `station-card.tsx` and `station-stat-bar.tsx` (deleted).
+  - One header row: "N of M in use · ₹X to collect · today ₹*****", then Shift / Add-ons / Transfer.
+  - Filters read All N / Playing N / Free N, then the device types.
+  - Compact cards in an auto-fill grid with the amount to collect as the biggest number and 44px Bill / Pause / Item buttons.
+  - Free stations sit in one strip of Start buttons.
+- **The card's number is now what the bill opens with.** It used to show a pre-tax "running total". `board-model.ts` `toCollect()` runs the checkout's own `computeBill()` (no discount yet), so the card's ₹1,416 equals the bill's ₹1,200 + 18% GST. Service-billed stations say "F&B so far · services added on bill" instead of a wrong total.
+- **Board order:** left running past 12h / 6h first, then by start time. Pausing doesn't move a card.
+- **"Still playing" on the card**: `sessions/still-playing.ts`, shared with the banner. It calms the card and hides the banner row for 2 hours.
+- **Hint "+₹177 in 51m"**: what the next block adds, tax included (`nextIncrease()`).
+- Tests: `board-model.test.ts`.
+- **Layout fix (all screens):** between 640 and 767px wide (portrait tablets), `sm:py-8` overrode the main area's `pb-24`, so the bottom nav covered the last ~60px of every page. It is now `sm:pt-8`.
+- **Dev only, `src/dev/demo-venue.ts`:** `?demo=1` on `localhost` swaps Supabase for an offline demo venue (fake session, stations, rate cards), for design work without touching real data; `?demo=0` turns it off. It is behind `import.meta.env.DEV`, so it is not in production builds (checked: not in `dist/`).
+
 ## 2026-10-02 — Analytics adds up (C1), refresh every 5 minutes, What's New
 
 Migration `20261002_analytics_counter_sales.sql` (live; previous numbers in `backup.*_20261002`):

@@ -11,6 +11,12 @@ export interface WhatsNewEntry {
  */
 export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
   {
+    id: "2026-10-03-stations-board",
+    date: "2026-10-03",
+    title: "A faster Stations screen",
+    body: "Each session now shows the amount to collect, with GST included, as its biggest number, plus what the next block will add and when. Sessions left running over 6 hours come first. Bill, Pause and Item are bigger buttons, and free stations sit in one strip with a Start button each. Shift, Add-ons and Transfer are at the top, and today's revenue is still hidden until you tap the eye.",
+  },
+  {
     id: "2026-10-02-analytics-adds-up",
     date: "2026-10-02",
     title: "Analytics now counts every sale",

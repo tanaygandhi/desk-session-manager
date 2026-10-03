@@ -1,0 +1,128 @@
+import { type RateCard } from "@/components/settings-tabs";
+import { computeBill } from "@/features/billing/bill-math";
+import { longLevel, runningMs, type LongLevel } from "@/features/sessions/long-running";
+import {
+  type Station,
+  fnbTotal,
+  nextBlockInfo,
+  stationTimeCharge,
+} from "@/features/stations/model";
+
+/**
+ * The Stations board (2026-10-03, Impeccable critique "counter speed"): one
+ * compact card per live session, most urgent first, with what the customer
+ * owes as the biggest number on it. Free stations sit in a strip below.
+ */
+
+export interface BillContext {
+  rateCards: RateCard[];
+  graceMinutes: number;
+  /** 0 when the venue doesn't charge tax. */
+  taxRate: number;
+}
+
+export interface ToCollect {
+  /** Time (or nothing, for service billing) + F&B, before tax. */
+  preTax: number;
+  /** What the bill will ask for before any discount: tax included. */
+  total: number;
+}
+
+/**
+ * The amount the bill screen will open with: the same computeBill the checkout
+ * uses, with no discount, points or member plan applied yet. Service-billed
+ * stations only count F&B here; their services are added on the bill.
+ */
+export function toCollect(
+  station: Station,
+  now: number,
+  ctx: BillContext,
+  playerCount = 1,
+): ToCollect {
+  const time =
+    station.billingMode === "service"
+      ? 0
+      : stationTimeCharge(station, now, ctx.rateCards, ctx.graceMinutes, playerCount);
+  const bill = computeBill({
+    sessionCharge: time,
+    fnbCharge: fnbTotal(station.fnb),
+    discountMode: "fixed",
+    discountInput: 0,
+    plan: null,
+    redeemRequested: 0,
+    pointsBalance: 0,
+    pointValue: 0,
+    taxRate: ctx.taxRate,
+  });
+  return { preTax: bill.netAmount, total: bill.finalAmount };
+}
+
+/** How much the next time block adds (tax included) and when, or null for flat/slot rates. */
+export function nextIncrease(
+  station: Station,
+  now: number,
+  ctx: BillContext,
+  playerCount = 1,
+): { amount: number; secondsLeft: number } | null {
+  if (station.status !== "Occupied" || station.isPaused || station.billingMode === "service") {
+    return null;
+  }
+  const next = nextBlockInfo(station, now, ctx.rateCards, ctx.graceMinutes, playerCount);
+  if (!next) return null;
+  const after = toCollect(station, next.at + 1000, ctx, playerCount).total;
+  const amount = Math.round((after - toCollect(station, now, ctx, playerCount).total) * 100) / 100;
+  return amount > 0 ? { amount, secondsLeft: next.secondsLeft } : null;
+}
+
+export type CardState = "free" | "playing" | "paused" | LongLevel;
+
+export function cardState(station: Station, now: number): CardState {
+  if (station.status !== "Occupied") return "free";
+  const level = longLevel(runningMs(station, now));
+  if (level) return level;
+  return station.isPaused ? "paused" : "playing";
+}
+
+const RANK: Record<CardState, number> = {
+  "very-long": 0,
+  long: 1,
+  // Pausing doesn't move a card: the Resume button stays under the finger.
+  playing: 2,
+  paused: 2,
+  free: 3,
+};
+
+/**
+ * Live sessions in board order: left running past 12h / 6h first, then the
+ * rest by when they started (earliest first). Free stations are left out --
+ * they go in the strip, in their configured order.
+ */
+export function boardOrder(stations: Station[], now: number): Station[] {
+  return stations
+    .filter((s) => s.status === "Occupied")
+    .map((s, i) => ({ s, i, rank: RANK[cardState(s, now)], start: s.startedAt ?? 0 }))
+    .sort((a, b) => a.rank - b.rank || a.start - b.start || a.i - b.i)
+    .map((r) => r.s);
+}
+
+/** "₹1,416.00" -- Indian digit grouping, always two decimals. */
+export function formatAmount(cur: string, n: number): string {
+  return `${cur}${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+/** "₹1,416" -- for buttons and hints, rounded to the rupee. */
+export function formatAmountShort(cur: string, n: number): string {
+  return `${cur}${Math.round(n).toLocaleString("en-IN")}`;
+}
+
+/** "1h 24m" / "45m" -- the card timer (seconds tick in the session details). */
+export function formatRunning(ms: number): string {
+  const totalMin = Math.floor(Math.max(0, ms) / 60000);
+  const h = Math.floor(totalMin / 60);
+  return h > 0 ? `${h}h ${String(totalMin % 60).padStart(2, "0")}m` : `${totalMin}m`;
+}
+
+/** "9m" / "45s" -- how long until the next block. */
+export function formatSoon(seconds: number): string {
+  return seconds >= 60 ? `${Math.ceil(seconds / 60)}m` : `${Math.max(0, seconds)}s`;
+}

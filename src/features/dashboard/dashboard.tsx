@@ -147,8 +147,7 @@ import {
   fnbTotal,
   usedStock,
 } from "@/features/stations/model";
-import { StationCard, StationCardSkeleton } from "@/features/stations/station-card";
-import { StationStatBar } from "@/features/stations/station-stat-bar";
+import { StationBoard } from "@/features/stations/station-board";
 import { lazyScreen } from "@/lib/lazy-screen";
 import { setCurrencySymbol, useCurrency } from "@/lib/currency";
 
@@ -1183,133 +1182,50 @@ export function Dashboard({
     });
   }, [activeNav]);
 
-  const filtered = useMemo(() => {
-    return stations.filter((s) => {
-      if (filter === "All") return true;
-      if (filter === "Available" || filter === "Occupied") return s.status === filter;
-      return (s.deviceTypeName ?? s.type) === filter;
-    });
-  }, [stations, filter]);
-
   const stationsView = (
-    <>
-      <div className="mb-6">
-        <h1 className="text-2xl font-semibold tracking-tight">Stations</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {stations.filter((s) => s.status === "Occupied").length} of {stations.length} in use
-        </p>
-      </div>
-
-      {/* Filter bar */}
-      <div className="sticky top-14 z-20 -mx-4 mb-6 flex gap-1.5 overflow-x-auto border-b border-border/60 bg-background/80 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/60 sm:static sm:mx-0 sm:flex-wrap sm:overflow-visible sm:border-0 sm:bg-transparent sm:px-0 sm:py-0 sm:backdrop-blur-none">
-        {filters.map((f) => {
-          const active = filter === f;
-          return (
-            <button
-              key={f}
-              onClick={() => setFilter(f)}
-              className="relative z-10 min-h-9 shrink-0 rounded-full px-4 py-2 text-sm font-medium transition-colors"
-            >
-              {active && (
-                <motion.div
-                  layoutId="station-filter"
-                  className="absolute inset-0 rounded-full bg-foreground"
-                  transition={{ type: "spring", stiffness: 400, damping: 30 }}
-                />
-              )}
-              <span
-                className={cn(
-                  "relative",
-                  active ? "text-background" : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {f}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      <StationStatBar
-        stations={stations}
-        todayRevenue={todayRevenue}
-        shiftActive={!!shift}
-        sessionCustomers={sessionCustomers}
-        onToggleShift={() => setShiftOpen((v) => !v)}
-        onTransfer={() => {
-          if (stations.every((s) => s.status !== "Occupied")) {
-            toast("No active sessions to transfer");
-            return;
-          }
-          setTransferOpen(true);
-        }}
-      />
-
-      {/* Grid */}
-      {booted && stationsError ? (
-        <div className="mt-12 flex flex-col items-center gap-3 text-center">
-          <AlertCircle className="h-8 w-8 text-muted-foreground" />
-          <p className="max-w-sm text-sm text-muted-foreground">{stationsError}</p>
-          <Button variant="outline" size="sm" onClick={() => void refetchStations()}>
-            Retry
-          </Button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {!booted
-            ? Array.from({ length: 8 }).map((_, i) => <StationCardSkeleton key={i} />)
-            : filtered.map((s) => (
-                <motion.div
-                  key={s.id}
-                  layout
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.95 }}
-                  whileHover={{ y: -4, transition: { duration: 0.15 } }}
-                  transition={{ duration: 0.2, ease: "easeOut" }}
-                >
-                  <StationCard
-                    station={s}
-                    rateCards={rateCards}
-                    graceMinutes={cafeProfile.gracePeriodMinutes}
-                    playerCount={1 + (sessionPlayers[s.id]?.length ?? 0)}
-                    taxLabel={
-                      cafeProfile.taxEnabled && Number(cafeProfile.taxRate) > 0
-                        ? cafeProfile.taxLabel || "tax"
-                        : undefined
-                    }
-                    onClick={() => {
-                      setDetailsInitialView("details");
-                      setSelected(s);
-                    }}
-                    onBill={() => {
-                      setDetailsInitialView("bill");
-                      setSelected(s);
-                    }}
-                    onPause={() => handlePause(s.id)}
-                    onResume={() => handleResume(s.id)}
-                    onAddItem={() => setAddItemsFor(s.id)}
-                    onAddPlayers={() => setPlayersFor(s.id)}
-                  />
-                </motion.div>
-              ))}
-        </div>
-      )}
-
-      {booted &&
-        !stationsError &&
-        filtered.length === 0 &&
-        (stations.length === 0 ? (
-          <EmptyStationsState
-            onRefresh={() => refetchStations()}
-            onGoToSettings={() => setActiveNav("settings")}
-          />
-        ) : (
-          <div className="mt-12 text-center text-sm text-muted-foreground">
-            No stations match this filter.
-          </div>
-        ))}
-    </>
+    <StationBoard
+      stations={stations}
+      filters={filters}
+      filter={filter}
+      onFilter={setFilter}
+      booted={booted}
+      error={stationsError}
+      onRetry={() => void refetchStations()}
+      emptyState={
+        <EmptyStationsState
+          onRefresh={() => refetchStations()}
+          onGoToSettings={() => setActiveNav("settings")}
+        />
+      }
+      todayRevenue={todayRevenue}
+      shiftActive={!!shift}
+      onToggleShift={() => setShiftOpen((v) => !v)}
+      onTransfer={() => {
+        if (stations.every((s) => s.status !== "Occupied")) {
+          toast("No active sessions to transfer");
+          return;
+        }
+        setTransferOpen(true);
+      }}
+      sessionCustomers={sessionCustomers}
+      rateCards={rateCards}
+      graceMinutes={cafeProfile.gracePeriodMinutes}
+      taxRate={cafeProfile.taxEnabled ? Number(cafeProfile.taxRate) || 0 : 0}
+      taxLabel={cafeProfile.taxLabel}
+      playerCount={(id) => 1 + (sessionPlayers[id]?.length ?? 0)}
+      onOpen={(s) => {
+        setDetailsInitialView("details");
+        setSelected(s);
+      }}
+      onBill={(s) => {
+        setDetailsInitialView("bill");
+        setSelected(s);
+      }}
+      onPause={handlePause}
+      onResume={handleResume}
+      onAddItem={setAddItemsFor}
+      onAddPlayers={setPlayersFor}
+    />
   );
 
   const handleNavClick = (key: NavKey) => {
@@ -1445,7 +1361,7 @@ export function Dashboard({
             </SheetContent>
           </Sheet>
 
-          <main className="min-w-0 flex-1 px-4 py-6 pb-24 sm:px-6 sm:py-8 md:pb-8">
+          <main className="min-w-0 flex-1 px-4 py-6 pb-24 sm:px-6 sm:pt-8 md:pb-8">
             <div className="mx-auto max-w-7xl">
               <AnimatePresence mode="wait">
                 {activeNav === "stations" ? (

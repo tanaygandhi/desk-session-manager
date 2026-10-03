@@ -7,6 +7,7 @@ import {
   sessionIdOf,
 } from "@/features/auth/recovery";
 import { branchHeaderFor } from "@/features/branches/active-branch";
+import { installDemoVenue } from "@/dev/demo-venue";
 
 export const supabaseUrl = "https://kjiyjftxchvzjqcvyefz.supabase.co";
 export const supabaseAnonKey =
@@ -30,6 +31,10 @@ const fetchWithBranch: typeof fetch = (input, init) => {
   for (const [k, v] of Object.entries(extra)) headers.set(k, v);
   return fetch(input, { ...init, headers });
 };
+
+// Dev only: `?demo=1` swaps the backend for an offline demo venue (design work).
+// import.meta.env.DEV is false in production builds, so this is compiled out.
+if (import.meta.env.DEV) installDemoVenue(supabaseUrl);
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
