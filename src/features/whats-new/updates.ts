@@ -11,6 +11,12 @@ export interface WhatsNewEntry {
  */
 export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
   {
+    id: "2026-10-03-percent-discount",
+    date: "2026-10-03",
+    title: "% discounts now cover the whole bill",
+    body: "A % discount used to come off the session charge only, so 5% off a bill with ₹100 of play and ₹1,380 of food took off just ₹5. It now comes off the whole bill, food and drink included: ₹74 in that example. ₹ discounts work as before.",
+  },
+  {
     id: "2026-10-03-stations-board",
     date: "2026-10-03",
     title: "A faster Stations screen",

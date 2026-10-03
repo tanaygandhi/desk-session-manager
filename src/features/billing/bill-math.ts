@@ -18,7 +18,11 @@ export interface BillPlan {
 export interface BillInput {
   sessionCharge: number;
   fnbCharge: number;
-  /** "%" applies to the session charge only; "₹" to the whole bill. */
+  /**
+   * Both apply to the whole bill (session + F&B). "%" used to cover the
+   * session charge only, so 5% off a ₹100 session + ₹1,380 F&B bill took
+   * ₹5 off, not ₹74 (changed 2026-10-03).
+   */
   discountMode: "fixed" | "percent";
   discountInput: number;
   plan?: BillPlan | null;
@@ -57,7 +61,7 @@ export function computeBill(i: BillInput): Bill {
   const discountPercent = i.discountMode === "percent" ? pct(i.discountInput) : 0;
   const discountValue =
     i.discountMode === "percent"
-      ? round2((session * discountPercent) / 100)
+      ? round2((total * discountPercent) / 100)
       : Math.max(0, Math.min(total, Number(i.discountInput) || 0));
 
   const memberDiscount = i.plan

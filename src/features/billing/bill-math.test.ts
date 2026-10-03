@@ -58,9 +58,20 @@ describe("computeBill", () => {
     ).toBe(0);
   });
 
-  it("keeps the existing discount rules: % of the session, ₹ off the whole bill", () => {
+  it("takes % and ₹ discounts off the whole bill, F&B included", () => {
     const percent = computeBill({ ...base, discountMode: "percent", discountInput: 10 });
-    expect(percent.discountValue).toBe(20);
+    expect(percent.discountValue).toBe(30);
+    // The bill from the field: ₹100 session + ₹1,380 F&B, 5% off is ₹74, not ₹5.
+    const field = computeBill({
+      ...base,
+      sessionCharge: 100,
+      fnbCharge: 1380,
+      discountMode: "percent",
+      discountInput: 5,
+      taxRate: 0,
+    });
+    expect(field.discountValue).toBe(74);
+    expect(field.finalAmount).toBe(1406);
     const fixed = computeBill({ ...base, discountMode: "fixed", discountInput: 1000 });
     expect(fixed.discountValue).toBe(300); // capped at the bill
     expect(fixed.finalAmount).toBe(0);

@@ -14,6 +14,13 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-10-03 — % discount covers the whole bill
+
+App code only, no database changes.
+
+- **Manual % discount** (`features/billing/bill-math.ts`): it applied to the session charge only, so at WAGMI a 5% discount on ₹100 session + ₹1,380 F&B took ₹5 off instead of ₹74. That rule came from an unlabelled Lovable change on 2026-08-14, and the dialog's "(5% of session)" label was the only hint. It now applies to session + F&B, the same base as the ₹ discount. `stop-session` already accepts any discount up to the full subtotal, so no server change. Membership plans are unchanged: they still have separate session and F&B percentages.
+- **Copy** (`features/sessions/session-details.tsx`): "Discount (5% of session)" → "Discount (5%)"; "Capped at 100% of the session" → "of the bill". A What's New entry tells staff.
+
 ## 2026-10-03 — Generate Bill no longer cut off
 
 App code only, no database changes.

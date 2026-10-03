@@ -904,7 +904,7 @@ export function SessionDetails({
                 </p>
               ) : discountMode === "percent" && Number(discount) > 100 ? (
                 <p className="text-xs text-amber-700 dark:text-amber-300">
-                  Capped at 100% of the session.
+                  Capped at 100% of the bill.
                 </p>
               ) : discountMode === "fixed" && Number(discount) > discountValue ? (
                 <p className="text-xs text-amber-700 dark:text-amber-300">
@@ -1002,7 +1002,7 @@ export function SessionDetails({
                 )}
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">
-                    Discount{discountMode === "percent" ? ` (${discountPercent}% of session)` : ""}
+                    Discount{discountMode === "percent" ? ` (${discountPercent}%)` : ""}
                   </span>
                   <span className="tabular-nums">
                     −{cur}
