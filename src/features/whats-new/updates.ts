@@ -11,6 +11,12 @@ export interface WhatsNewEntry {
  */
 export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
   {
+    id: "2026-10-03-safer-cancel",
+    date: "2026-10-03",
+    title: "Cancelling a session now asks first",
+    body: "Cancel Session (no charge) now shows what is being written off and asks why before it cancels, and you can Undo it for a few seconds afterwards. Owners can set an amount in Settings > Staff above which a cancel needs an owner or manager PIN. The shift summary lists cancels separately, with their reasons, instead of counting them as sessions.",
+  },
+  {
     id: "2026-10-03-bookings-addons-shifts",
     date: "2026-10-03",
     title: "Safer bookings, clearer add-ons and shifts",

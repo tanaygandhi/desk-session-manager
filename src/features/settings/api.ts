@@ -105,6 +105,24 @@ export async function saveTaxEnabled(enabled: boolean): Promise<void> {
   }
 }
 
+/**
+ * Cancels at no charge above this amount need an owner or manager PIN
+ * (tenants.void_pin_above; null = never). Saved on its own, like the tax switch.
+ */
+export async function saveVoidPinLimit(limit: number | null): Promise<void> {
+  const tenant = await fetchTenant();
+  if (!tenant?.id) throw new Error("No tenant found");
+  const { data, error } = await supabase
+    .from("tenants")
+    .update({ void_pin_above: limit } as never)
+    .eq("id", tenant.id)
+    .select("id");
+  if (error) throw error;
+  if (!data || data.length === 0) {
+    throw new Error("Only the account owner can change this.");
+  }
+}
+
 export async function saveLoyaltySettings(settings: {
   enabled: boolean;
   pointsPerRupee: number;

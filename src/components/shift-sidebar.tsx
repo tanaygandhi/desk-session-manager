@@ -60,6 +60,7 @@ import {
   subscribeShift,
   type DbShift,
   type ShiftSummaryPayload,
+  type ShiftVoids,
 } from "@/features/shifts/api";
 import { priceText, useCurrency } from "@/lib/currency";
 import {
@@ -81,6 +82,8 @@ export interface ShiftState {
   cash: number;
   upi: number;
   card: number;
+  /** Cancels at no charge (older callers may not have them). */
+  voids?: ShiftVoids;
 }
 
 export interface ShiftSummary extends ShiftState {
@@ -625,6 +628,7 @@ function ShiftTab({
             <div className="mt-3">
               <PaymentBar cash={summary.cash} upi={summary.upi} card={summary.card} />
             </div>
+            {summary.voids && <VoidsLine voids={summary.voids} cur={cur} />}
             {summary.cashCounted != null && summary.cashDifference != null && (
               <p
                 className={cn(
@@ -712,10 +716,38 @@ function ShiftTab({
 
       <PaymentBar cash={shift.cash} upi={shift.upi} card={shift.card} />
 
+      {shift.voids && <VoidsLine voids={shift.voids} cur={cur} />}
+
       <Button variant="destructive" className="w-full" onClick={onRequestEnd}>
         End Shift
       </Button>
     </div>
+  );
+}
+
+/** Sessions cancelled at no charge this shift; not part of the revenue above. */
+function VoidsLine({ voids, cur }: { voids: ShiftVoids; cur: string }) {
+  if (voids.count === 0) return null;
+  return (
+    <details className="mt-3 rounded-lg border border-border bg-muted/40 p-2 text-xs">
+      <summary className="cursor-pointer select-none text-muted-foreground">
+        Cancelled with no charge: {voids.count} · {cur}
+        {priceText(voids.amount)} written off
+      </summary>
+      <ul className="mt-2 space-y-1">
+        {voids.list.map((v, i) => (
+          <li key={i} className="flex justify-between gap-2">
+            <span className="min-w-0 truncate">
+              {formatClockTime(v.at)} · {v.station} · {v.reason}
+              {v.by ? ` · ${v.by}` : ""}
+            </span>
+            <span className="shrink-0 tabular-nums">
+              {v.amount == null ? "—" : `${cur}${priceText(v.amount)}`}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 

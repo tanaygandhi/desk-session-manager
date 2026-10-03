@@ -8,6 +8,7 @@ import {
 import { Pencil, Trash2, Plus, KeyRound, Info, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import * as api from "@/features/settings/api";
+import { VoidPinLimitCard } from "@/features/staff/void-pin-limit";
 import { track } from "@/lib/posthog";
 import { useDiscardConfirm } from "@/hooks/use-discard-confirm";
 
@@ -1662,6 +1663,10 @@ export function StaffTab({
           );
         })}
       </div>
+
+      <VoidPinLimitCard
+        hasApprover={staff.some((m) => m.active && (m.role === "owner" || m.role === "manager"))}
+      />
 
       <Dialog open={!!editing} onOpenChange={(o) => !o && requestCloseEditor()}>
         <DialogContent className="sm:max-w-md">

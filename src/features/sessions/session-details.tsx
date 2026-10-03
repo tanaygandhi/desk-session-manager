@@ -76,6 +76,7 @@ import {
 import { useNow } from "@/lib/use-now";
 import { paymentLabel } from "@/features/invoices/receipt-lines";
 import { priceText, useCurrency } from "@/lib/currency";
+import { type PinOutcome, VoidConfirm } from "@/features/sessions/void-confirm";
 
 type PayMethod = "Cash" | "UPI" | "Card" | "Free" | "Split";
 
@@ -115,7 +116,12 @@ export function SessionDetails({
   onClose: () => void;
   onUpdateFnb: (items: FnbItem[]) => void;
   fnbUsed: Record<string, number>;
-  onCancelSession: () => Promise<void>;
+  /** Cancels at no charge; resolves null when done (or failed with a toast), or the PIN reply. */
+  onCancelSession: (d: {
+    reason: string;
+    amount: number;
+    approverPin?: string;
+  }) => Promise<PinOutcome | null>;
   onBill: (
     amount: number,
     method: PayMethod,
@@ -135,7 +141,7 @@ export function SessionDetails({
 }) {
   const cur = useCurrency();
   const now = useNow();
-  const [view, setView] = useState<"details" | "bill">(initialView);
+  const [view, setView] = useState<"details" | "bill" | "void">(initialView);
   const [method, setMethod] = useState<PayMethod>("Cash");
   const [discount, setDiscount] = useState("0");
   const [discountMode, setDiscountMode] = useState<"fixed" | "percent">("fixed");
@@ -148,7 +154,6 @@ export function SessionDetails({
   // second billing attempt — tracked twice even though only the first write
   // ever lands (the session is no longer "active" for the second one).
   const [submittingBill, setSubmittingBill] = useState(false);
-  const [cancelling, setCancelling] = useState(false);
 
   const items = station.fnb ?? [];
   // Loads the menu if no other screen has yet. Reading it unloaded left the
@@ -389,7 +394,18 @@ export function SessionDetails({
 
   return (
     <div className="relative overflow-hidden">
-      {view === "details" ? (
+      {view === "void" ? (
+        <VoidConfirm
+          stationName={station.name}
+          customer={station.customer ?? "Walk-in"}
+          duration={adjustedStart ? formatElapsed(adjustedStart, now) : "—"}
+          amount={total}
+          taxLabel={taxRate > 0 ? taxLabel : undefined}
+          cur={cur}
+          onBack={() => setView("details")}
+          onConfirm={onCancelSession}
+        />
+      ) : view === "details" ? (
         <div className="animate-fade-in">
           <DialogHeader>
             <div className="flex items-center gap-2">
@@ -711,18 +727,10 @@ export function SessionDetails({
           <DialogFooter className="mt-4 gap-2 sm:flex-wrap sm:items-center sm:justify-between sm:space-x-0">
             <Button
               variant="ghost"
-              disabled={cancelling}
-              onClick={async () => {
-                setCancelling(true);
-                try {
-                  await onCancelSession();
-                } finally {
-                  setCancelling(false);
-                }
-              }}
+              onClick={() => setView("void")}
               className="text-destructive hover:bg-destructive/10 hover:text-destructive sm:px-3"
             >
-              {cancelling ? "Cancelling…" : "Cancel Session (no charge)"}
+              Cancel Session (no charge)
             </Button>
             <div className="flex gap-2 sm:ml-auto">
               <Button variant="ghost" onClick={onClose}>

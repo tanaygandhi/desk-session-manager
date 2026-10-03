@@ -56,11 +56,14 @@ import { shouldShowComfortCheckIn } from "@/features/checkin/comfort-checkin";
 import { ComfortCheckInModal } from "@/features/checkin/ComfortCheckInModal";
 import { startVersionCheck } from "@/features/version-check/version-check";
 import { EmptyStationsState } from "@/features/onboarding/station-setup";
-import { cancelSessionNoCharge } from "@/features/stations/cancel-session";
+import { cancelSessionNoCharge, type VoidDetails } from "@/features/stations/cancel-session";
+import { UNDO_SECONDS } from "@/features/stations/void-rules";
+import type { PinOutcome } from "@/features/sessions/void-confirm";
 import { transferSession } from "@/features/stations/transfer";
 import {
   fetchStationsWithSessions,
   voidSession,
+  restoreVoidedSession,
   fetchDeviceTypes,
   setStationStatus,
   transferStationRpc,
@@ -943,11 +946,20 @@ export function Dashboard({
     ]);
   };
 
-  /** "Cancel Session (no charge)": a ₹0 void, or an error -- never a bill. */
-  const handleEnd = async (stationId: string, stationName: string): Promise<boolean> => {
+  /**
+   * "Cancel Session (no charge)": a ₹0 void, or an error -- never a bill.
+   * Returns true when the session is closed, or the server's PIN reply for
+   * the confirm screen. A finished cancel offers Undo for UNDO_SECONDS.
+   */
+  const handleEnd = async (
+    stationId: string,
+    stationName: string,
+    details: VoidDetails,
+  ): Promise<true | PinOutcome | false> => {
     const sessionId = sessionIdFor(sessionIds.current, stationId);
-    const result = await cancelSessionNoCharge(sessionId, stationId, voidSession);
+    const result = await cancelSessionNoCharge(sessionId, stationId, details, voidSession);
     if (!result.ok) {
+      if ("pin" in result) return result.pin;
       toast.error("Couldn't cancel this session", { description: result.message });
       return false;
     }
@@ -961,8 +973,29 @@ export function Dashboard({
     guests.clearGuests(stationId);
     clearStation(stationId);
     void refetchStations();
-    toast.success(result.alreadyClosed ? "Session was already closed" : "Session cancelled", {
+    if (result.alreadyClosed) {
+      toast.success("Session was already closed", { description: `${stationName} is now available.` });
+      return true;
+    }
+    toast.success("Session cancelled", {
       description: `${stationName} is now available. No charge.`,
+      duration: UNDO_SECONDS * 1000,
+      action: {
+        label: "Undo",
+        onClick: () => {
+          restoreVoidedSession(sessionId)
+            .then(() => {
+              toast.success("Session restored", { description: `${stationName} is running again.` });
+              setSessionLog((prev) => prev.filter((r) => r.sessionId !== sessionId));
+            })
+            .catch((err: unknown) =>
+              toast.error("Couldn't undo", {
+                description: (err as { message?: string })?.message ?? String(err),
+              }),
+            )
+            .finally(() => void refetchStations());
+        },
+      },
     });
     return true;
   };
@@ -1639,8 +1672,10 @@ export function Dashboard({
                 customer={sessionCustomers[selected.id] ?? null}
                 plan={planForCustomer(sessionCustomers[selected.id] ?? null, plans)}
                 loyalty={loyalty}
-                onCancelSession={async () => {
-                  if (await handleEnd(selected.id, selected.name)) setSelected(null);
+                onCancelSession={async (details) => {
+                  const r = await handleEnd(selected.id, selected.name, details);
+                  if (r === true) setSelected(null);
+                  return r === true || r === false ? null : r;
                 }}
                 onBill={async (amount, method, meta) => {
                   // Stay open when billing failed, so staff can retry (audit M5).

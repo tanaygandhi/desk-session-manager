@@ -14,6 +14,17 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-10-03 — Design step 3: safer "Cancel Session (no charge)"
+
+Database change, live (dry-run on Test Cafe in a rolled-back transaction first): `20261003_void_safety`.
+App changes go live when `main` is published; the live app's one-argument call keeps working until then.
+
+- **Confirm + reason** (`features/sessions/void-confirm.tsx`, rules in `features/stations/void-rules.ts`): the button (same label) now opens a confirm screen with the station, customer, time played and the amount written off, and a reason (Started by mistake / Customer left without playing / On the house / Other with a note).
+- **Undo**: "Session cancelled" toast with Undo for 10 seconds; `restore_voided_session` puts the session back (active or paused, same start time and tab) within 2 minutes if the station is still free, and takes back the customer visit the cancel counted.
+- **Manager PIN** (Settings > Staff, `features/staff/void-pin-limit.tsx`): `tenants.void_pin_above`; cancels above it need an owner or manager PIN unless an owner or manager is signed in. Empty = never ask (the default for every venue, so nothing changes until an owner sets it). Checked on the server; 5 wrong PINs in 15 minutes lock approval for that venue.
+- **Recorded**: `sessions.voided_at / voided_by / void_reason / void_amount / void_approved_by / void_prev_status`, plus `audit_log` rows (`session.voided`, `session.void_undone`, `void.pin_failed`). The amount saved is what the screen showed, never less than the tab's food and drink.
+- **Shift summary** (`shift_summary`, `features/shifts/api.ts`, shift panel): cancels are listed on their own ("Cancelled with no charge: 2 · ₹1,450 written off") and no longer counted in Sessions, Free sessions, average duration or F&B revenue -- the food and drink on a cancelled tab was being counted as F&B revenue though never charged. Older cancels are recognised by "Ended without billing" and show "Not recorded" as the reason; no existing row was changed.
+
 ## 2026-10-03 — QA round 3: bookings, add-ons, rewards, shifts, branches
 
 Database changes, all live (each dry-run on Test Cafe in a rolled-back transaction first):

@@ -45,4 +45,35 @@ describe("shiftNumbers", () => {
     expect(s.cash).toBe(0);
     expect(s.staffName).toBe("Owner");
   });
+
+  it("keeps cancels apart, and reads an older server with none", () => {
+    expect(shiftNumbers(base, "Staff").voids).toEqual({ count: 0, amount: 0, list: [] });
+    const s = shiftNumbers(
+      {
+        ...base,
+        voided_sessions: 2,
+        void_amount: "350.5" as never,
+        voids: [
+          {
+            station: "PS5-2",
+            reason: "On the house",
+            amount: 350.5,
+            by: "Ravi",
+            at: "2026-10-02T15:00:00Z",
+          },
+          { station: null, reason: null, amount: null, by: null, at: "2026-10-02T14:30:00Z" },
+        ],
+      },
+      "Staff",
+    );
+    expect(s.voids.count).toBe(2);
+    expect(s.voids.amount).toBe(350.5);
+    expect(s.voids.list[1]).toEqual({
+      station: "Station",
+      reason: "Not recorded",
+      amount: null,
+      by: null,
+      at: Date.parse("2026-10-02T14:30:00Z"),
+    });
+  });
 });

@@ -50,6 +50,23 @@ export interface ShiftSummaryPayload {
   /** Cash counted when the shift ended, and counted minus billed cash (null = not counted). */
   cash_counted?: number | null;
   cash_difference?: number | null;
+  /** Sessions cancelled at no charge (migration 20261003_void_safety.sql): not in the sales figures. */
+  voided_sessions?: number;
+  void_amount?: number;
+  voids?: {
+    station: string | null;
+    reason: string | null;
+    amount: number | null;
+    by: string | null;
+    at: string;
+  }[];
+}
+
+/** Cancels at no charge during a shift: how many, what was written off, the latest few. */
+export interface ShiftVoids {
+  count: number;
+  amount: number;
+  list: { station: string; reason: string; amount: number | null; by: string | null; at: number }[];
 }
 
 /** What the shift panel shows. */
@@ -63,6 +80,7 @@ export interface ShiftNumbers {
   cash: number;
   upi: number;
   card: number;
+  voids: ShiftVoids;
 }
 
 const n = (v: unknown) => (v == null ? 0 : Number(v) || 0);
@@ -80,6 +98,17 @@ export function shiftNumbers(p: ShiftSummaryPayload, fallbackName: string): Shif
     cash: Math.round(n(p.cash_collected) * 100) / 100,
     upi: Math.round(n(p.upi_collected) * 100) / 100,
     card: Math.round(n(p.card_collected) * 100) / 100,
+    voids: {
+      count: n(p.voided_sessions),
+      amount: Math.round(n(p.void_amount) * 100) / 100,
+      list: (Array.isArray(p.voids) ? p.voids : []).map((v) => ({
+        station: v.station ?? "Station",
+        reason: v.reason ?? "Not recorded",
+        amount: v.amount == null ? null : Number(v.amount),
+        by: v.by ?? null,
+        at: new Date(v.at).getTime(),
+      })),
+    },
   };
 }
 

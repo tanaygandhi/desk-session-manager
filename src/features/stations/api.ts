@@ -1,6 +1,7 @@
 import { supabase } from "@/lib/supabase";
 
 import { transferRpcArgs } from "./transfer";
+import { voidOutcome } from "./void-rules";
 
 /** Raw shapes as returned by Supabase (loosely typed on purpose). */
 export interface DbDeviceType {
@@ -100,15 +101,36 @@ export async function addSessionService(sessionId: string, serviceId: string, qu
 /**
  * "Cancel Session (no charge)": closes a session at ₹0 and frees its station.
  * The server (void_session) computes the duration and zeroes every
- * financial field itself -- there's no client-supplied amount here to
- * forge, and RLS doesn't let a plain client update mark a session completed.
+ * financial field itself, and RLS doesn't let a plain client update mark a
+ * session completed. The amount sent is only what was written off, for the
+ * shift summary and the PIN limit; the server never records less than the
+ * tab's food and drink.
  * Called only by cancelSessionNoCharge (./cancel-session.ts); it is never a
  * fallback for a failed bill.
  */
-export async function voidSession(sessionId: string, stationId: string) {
-  const { error } = await supabase.rpc("void_session", { p_session_id: sessionId });
+export async function voidSession(
+  sessionId: string,
+  stationId: string,
+  details: { reason: string; amount: number; approverPin?: string },
+): Promise<unknown> {
+  const { data, error } = await supabase.rpc("void_session" as never, {
+    p_session_id: sessionId,
+    p_reason: details.reason,
+    p_amount: Math.max(0, Math.round(details.amount * 100) / 100),
+    p_approver_pin: details.approverPin || null,
+  } as never);
   if (error) throw error;
-  await setStationStatus(stationId, "available");
+  // A PIN request isn't a cancel: the session is still running.
+  if (voidOutcome(data).kind === "voided") await setStationStatus(stationId, "available");
+  return data;
+}
+
+/** Undo a cancel (restore_voided_session: within 2 minutes, station still free). */
+export async function restoreVoidedSession(sessionId: string): Promise<void> {
+  const { error } = await supabase.rpc("restore_voided_session" as never, {
+    p_session_id: sessionId,
+  } as never);
+  if (error) throw error;
 }
 
 export async function transferStationRpc(params: {
