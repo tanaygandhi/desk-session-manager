@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { fetchTenant, saveVoidPinLimit } from "@/features/settings/api";
 import { parseVoidPinLimit, voidPinLimitError } from "@/features/stations/void-rules";
-import { priceText, useCurrency } from "@/lib/currency";
+import { formatMoney, useCurrency } from "@/lib/currency";
 
 export function VoidPinLimitCard({ hasApprover }: { hasApprover: boolean }) {
   const cur = useCurrency();
@@ -48,7 +48,7 @@ export function VoidPinLimitCard({ hasApprover }: { hasApprover: boolean }) {
       toast.success(
         next == null
           ? "Cancels no longer need a PIN"
-          : `Cancels over ${cur}${priceText(next)} now need an owner or manager PIN`,
+          : `Cancels over ${formatMoney(next, cur)} now need an owner or manager PIN`,
       );
     } catch (err) {
       toast.error("Couldn't save", { description: (err as Error)?.message });

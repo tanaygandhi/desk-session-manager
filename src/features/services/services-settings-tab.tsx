@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import * as api from "@/features/settings/api";
 import type { Service, ServiceCategory } from "./types";
 import { serviceTaxRateError } from "./addon-quote";
-import { useCurrency } from "@/lib/currency";
+import { formatMoney, useCurrency } from "@/lib/currency";
 
 interface Draft {
   id?: string;
@@ -407,8 +407,7 @@ export function ServicesTab({
                           )}
                         </div>
                         <div className="truncate text-xs text-muted-foreground">
-                          {cur}
-                          {s.price}
+                          {formatMoney(Number(s.price) || 0, cur)}
                           {s.estimatedMinutes ? ` · ${s.estimatedMinutes} min` : ""}
                           {s.taxRate != null ? ` · ${s.taxRate}% tax` : ""}
                           {s.description ? ` · ${s.description}` : ""}

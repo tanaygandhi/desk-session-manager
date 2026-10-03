@@ -75,7 +75,7 @@ import {
 } from "@/features/stations/model";
 import { useNow } from "@/lib/use-now";
 import { paymentLabel } from "@/features/invoices/receipt-lines";
-import { priceText, useCurrency } from "@/lib/currency";
+import { formatMoney, useCurrency } from "@/lib/currency";
 import { type PinOutcome, VoidConfirm } from "@/features/sessions/void-confirm";
 
 type PayMethod = "Cash" | "UPI" | "Card" | "Free" | "Split";
@@ -344,12 +344,12 @@ export function SessionDetails({
       parts.push(
         discountMode === "percent"
           ? `Manual ${discountPercent}% off`
-          : `Manual ${cur}${priceText(discountValue)} off`,
+          : `Manual ${formatMoney(discountValue, cur)} off`,
       );
     }
     if (memberDiscount > 0 && plan) parts.push(`${plan.name} member discount`);
     if (redeemValue > 0)
-      parts.push(`${redeemPoints} pts redeemed (${cur}${priceText(redeemValue)})`);
+      parts.push(`${redeemPoints} pts redeemed (${formatMoney(redeemValue, cur)})`);
     return parts.length > 0 ? parts.join("; ") : undefined;
   })();
   const splitTotal = splitPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
@@ -452,8 +452,8 @@ export function SessionDetails({
               label="Estimated charge"
               value={
                 isRig && station.billing
-                  ? `${cur}${priceText(sessionCharge)} — ${RIG_SLOT_LABEL[station.billing] ?? "slot"}`
-                  : `${cur}${priceText(sessionCharge)}`
+                  ? `${formatMoney(sessionCharge, cur)} — ${RIG_SLOT_LABEL[station.billing] ?? "slot"}`
+                  : `${formatMoney(sessionCharge, cur)}`
               }
             />
           </div>
@@ -568,8 +568,7 @@ export function SessionDetails({
                           <td className="px-3 py-2">
                             {item.name}
                             <span className="ml-1 text-xs text-muted-foreground">
-                              {cur}
-                              {priceText(unitPrice(item))} ea
+                              {formatMoney(unitPrice(item), cur)} ea
                             </span>
                             {/* No count for items whose stock isn't tracked (was "Infinity left"). */}
                             {Number.isFinite(left) && (
@@ -616,8 +615,7 @@ export function SessionDetails({
                           </td>
 
                           <td className="px-3 py-2 text-right tabular-nums">
-                            {cur}
-                            {priceText(item.price)}
+                            {formatMoney(item.price, cur)}
                           </td>
                           <td className="px-2 py-2">
                             <Button
@@ -644,8 +642,7 @@ export function SessionDetails({
                         Subtotal
                       </td>
                       <td className="px-3 py-2 text-right tabular-nums">
-                        {cur}
-                        {priceText(fnbCharge)}
+                        {formatMoney(fnbCharge, cur)}
                       </td>
                       <td />
                     </tr>
@@ -669,8 +666,7 @@ export function SessionDetails({
                       availableFor(m.name) - (items.find((i) => i.name === m.name)?.qty ?? 0);
                     return (
                       <SelectItem key={m.name} value={m.name} disabled={left <= 0}>
-                        {m.name} — {cur}
-                        {priceText(m.unit)}
+                        {m.name} — {formatMoney(m.unit, cur)}
                         {Number.isFinite(left) && (
                           <span className="ml-1 text-xs text-muted-foreground">
                             {left <= 0 ? "· out of stock" : `· ${left} left`}
@@ -701,24 +697,15 @@ export function SessionDetails({
           <div className="mt-4 space-y-1.5 rounded-lg border border-border bg-muted/40 p-4 text-sm">
             <div className="flex justify-between">
               <span className="text-muted-foreground">Session charge</span>
-              <span className="tabular-nums">
-                {cur}
-                {priceText(sessionCharge)}
-              </span>
+              <span className="tabular-nums">{formatMoney(sessionCharge, cur)}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">F&B charge</span>
-              <span className="tabular-nums">
-                {cur}
-                {priceText(fnbCharge)}
-              </span>
+              <span className="tabular-nums">{formatMoney(fnbCharge, cur)}</span>
             </div>
             <div className="flex items-baseline justify-between border-t border-border pt-2">
               <span className="font-semibold">Total</span>
-              <span className="text-2xl font-bold tabular-nums">
-                {cur}
-                {priceText(total)}
-              </span>
+              <span className="text-2xl font-bold tabular-nums">{formatMoney(total, cur)}</span>
             </div>
           </div>
 
@@ -869,9 +856,9 @@ export function SessionDetails({
                     )}
                   >
                     {splitRemaining > 0
-                      ? `Still to collect: ${cur}${splitRemaining.toFixed(2)}`
+                      ? `Still to collect: ${formatMoney(splitRemaining, cur)}`
                       : splitRemaining < 0
-                        ? `Over by ${cur}${Math.abs(splitRemaining).toFixed(2)} — lower a line`
+                        ? `Over by ${formatMoney(Math.abs(splitRemaining), cur)} — lower a line`
                         : "Split adds up to the bill"}
                   </span>
                 </div>
@@ -911,8 +898,7 @@ export function SessionDetails({
               />
               {discountMode === "percent" && (
                 <p className="text-xs text-muted-foreground">
-                  {discountPercent}% = {cur}
-                  {discountValue.toFixed(2)}
+                  {discountPercent}% = {formatMoney(discountValue, cur)}
                 </p>
               )}
               {/* The amount is capped either way; say so instead of leaving 500 or -100 in the box unexplained. */}
@@ -926,8 +912,7 @@ export function SessionDetails({
                 </p>
               ) : discountMode === "fixed" && Number(discount) > discountValue ? (
                 <p className="text-xs text-amber-700 dark:text-amber-300">
-                  Capped at {cur}
-                  {priceText(discountValue)} — the whole bill.
+                  Capped at {formatMoney(discountValue, cur)} — the whole bill.
                 </p>
               ) : null}
             </div>
@@ -970,8 +955,7 @@ export function SessionDetails({
                           className="h-8 w-28"
                         />
                         <span className="text-xs text-muted-foreground">
-                          = {cur}
-                          {priceText(redeemValue)} off
+                          = {formatMoney(redeemValue, cur)} off
                           {redeemPoints < (Number(redeemPts) || 0) &&
                             ` · ${redeemPoints} pts covers this bill`}
                         </span>
@@ -986,25 +970,16 @@ export function SessionDetails({
               <div className="space-y-1.5 text-sm">
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Session charge</span>
-                  <span className="tabular-nums">
-                    {cur}
-                    {priceText(sessionCharge)}
-                  </span>
+                  <span className="tabular-nums">{formatMoney(sessionCharge, cur)}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">F&B charge</span>
-                  <span className="tabular-nums">
-                    {cur}
-                    {priceText(fnbCharge)}
-                  </span>
+                  <span className="tabular-nums">{formatMoney(fnbCharge, cur)}</span>
                 </div>
                 {memberDiscount > 0 && (
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">{plan?.name ?? "Member"} discount</span>
-                    <span className="tabular-nums">
-                      −{cur}
-                      {priceText(memberDiscount)}
-                    </span>
+                    <span className="tabular-nums">−{formatMoney(memberDiscount, cur)}</span>
                   </div>
                 )}
                 {redeemValue > 0 && (
@@ -1012,38 +987,26 @@ export function SessionDetails({
                     <span className="text-muted-foreground">
                       Points redeemed ({redeemPoints} pts)
                     </span>
-                    <span className="tabular-nums">
-                      −{cur}
-                      {priceText(redeemValue)}
-                    </span>
+                    <span className="tabular-nums">−{formatMoney(redeemValue, cur)}</span>
                   </div>
                 )}
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">
                     Discount{discountMode === "percent" ? ` (${discountPercent}%)` : ""}
                   </span>
-                  <span className="tabular-nums">
-                    −{cur}
-                    {priceText(discountValue)}
-                  </span>
+                  <span className="tabular-nums">−{formatMoney(discountValue, cur)}</span>
                 </div>
                 {effectiveTaxRate > 0 && (
                   <>
                     <div className="flex justify-between border-t border-border/60 pt-1.5">
                       <span className="text-muted-foreground">Taxable amount</span>
-                      <span className="tabular-nums">
-                        {cur}
-                        {netAmount.toFixed(2)}
-                      </span>
+                      <span className="tabular-nums">{formatMoney(netAmount, cur)}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">
                         {taxLabel || "Tax"} ({effectiveTaxRate}%)
                       </span>
-                      <span className="tabular-nums">
-                        +{cur}
-                        {taxAmount.toFixed(2)}
-                      </span>
+                      <span className="tabular-nums">+{formatMoney(taxAmount, cur)}</span>
                     </div>
                   </>
                 )}
@@ -1059,30 +1022,25 @@ export function SessionDetails({
                       <div key={i} className="flex justify-between">
                         <span className="text-muted-foreground">{paymentLabel(sp.method)}</span>
                         <span className="tabular-nums">
-                          {cur}
-                          {sp.amount}
+                          {formatMoney(Number(sp.amount) || 0, cur)}
                         </span>
                       </div>
                     ))}
                     <div className="flex justify-between border-t border-border pt-1 font-semibold">
                       <span>Bill total</span>
-                      <span className="tabular-nums">
-                        {cur}
-                        {priceText(finalAmount)}
-                      </span>
+                      <span className="tabular-nums">{formatMoney(finalAmount, cur)}</span>
                     </div>
                     {/* The lines used to add up to more (or less) than "Total" with no word about it. */}
                     {splitRemaining !== 0 && (
                       <p className="text-xs font-medium text-amber-700 dark:text-amber-300">
-                        Split lines add up to {cur}
-                        {splitTotal.toFixed(2)} — they must equal the bill.
+                        Split lines add up to {formatMoney(splitTotal, cur)} — they must equal the
+                        bill.
                       </p>
                     )}
                   </div>
                 ) : (
                   <div className="mt-1 text-3xl font-bold tabular-nums">
-                    {cur}
-                    {priceText(finalAmount)}
+                    {formatMoney(finalAmount, cur)}
                   </div>
                 )}
               </div>
@@ -1133,7 +1091,9 @@ export function SessionDetails({
               }}
               className="bg-emerald-600 text-white hover:bg-emerald-700"
             >
-              {submittingBill ? "Processing…" : `Confirm Payment — ${cur}${priceText(finalAmount)}`}
+              {submittingBill
+                ? "Processing…"
+                : `Confirm Payment — ${formatMoney(finalAmount, cur)}`}
             </Button>
           </DialogFooter>
         </div>

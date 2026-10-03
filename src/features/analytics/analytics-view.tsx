@@ -36,7 +36,7 @@ import {
 import { RANGE_LABEL, RANGE_OPTIONS, type RangeKey } from "@/features/analytics/ranges";
 import { hourLabel, hoursRangeLabel, isLateNight, shapeHourly } from "@/features/analytics/heatmap";
 import { type Station } from "@/features/stations/model";
-import { useCurrency } from "@/lib/currency";
+import { formatMoney, useCurrency } from "@/lib/currency";
 
 type StatCard = {
   label: string;
@@ -339,10 +339,7 @@ export function AnalyticsView() {
                           fontSize: 12,
                         }}
                         labelStyle={{ color: "var(--foreground)" }}
-                        formatter={(value: number) => [
-                          `${cur}${value.toLocaleString()}`,
-                          "Revenue",
-                        ]}
+                        formatter={(value: number) => [formatMoney(Number(value), cur), "Revenue"]}
                       />
                       <Area
                         type="monotone"
@@ -546,8 +543,7 @@ function TopCustomersCard({ rows }: { rows: TopCustomer[] }) {
                   <td className="py-2.5 font-medium">{r.name}</td>
                   <td className="py-2.5 text-right tabular-nums">{r.sessions}</td>
                   <td className="py-2.5 text-right font-medium tabular-nums">
-                    {cur}
-                    {r.spent.toLocaleString("en-IN")}
+                    {formatMoney(r.spent, cur)}
                   </td>
                 </tr>
               ))
@@ -610,7 +606,7 @@ function PaymentMethodsCard({ slices }: { slices: PaySlice[] }) {
                 labelStyle={{ color: "var(--foreground)" }}
                 formatter={(value: number, name: string) => {
                   const slice = slices.find((s) => s.name === name);
-                  return [`${value}% · ${cur}${slice?.amount.toLocaleString("en-IN")}`, name];
+                  return [`${value}% · ${formatMoney(slice?.amount ?? 0, cur)}`, name];
                 }}
               />
             </PieChart>
@@ -624,10 +620,7 @@ function PaymentMethodsCard({ slices }: { slices: PaySlice[] }) {
                 style={{ backgroundColor: s.color }}
               />
               <span className="text-muted-foreground">{s.name}</span>
-              <span className="ml-auto font-medium tabular-nums">
-                {cur}
-                {s.amount.toLocaleString("en-IN")}
-              </span>
+              <span className="ml-auto font-medium tabular-nums">{formatMoney(s.amount, cur)}</span>
             </div>
           ))}
         </div>

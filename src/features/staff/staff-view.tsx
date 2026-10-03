@@ -14,16 +14,12 @@ import {
   type PinStatus,
 } from "@/features/staff/api";
 import { RANGE_LABEL, RANGE_OPTIONS, type RangeKey } from "@/features/analytics/ranges";
-import { currencySymbol } from "@/lib/currency";
+import { formatMoney } from "@/lib/currency";
 
 // ---------------------------------------------------------------- Staff view
 
 /** "₹1,250" or "€2.50": paise are kept (€2.50 of F&B used to read €3, QA round 3). */
-const staffMoney = (v: number) => {
-  const r = Math.round(v * 100) / 100;
-  const paise = Number.isInteger(r) ? 0 : 2;
-  return `${currencySymbol()}${r.toLocaleString("en-IN", { minimumFractionDigits: paise, maximumFractionDigits: paise })}`;
-};
+const staffMoney = (v: number) => formatMoney(v);
 
 function staffDuration(min: number | null) {
   if (min == null) return "—";

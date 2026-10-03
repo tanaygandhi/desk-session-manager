@@ -10,7 +10,7 @@ import {
   type ServiceCategory,
   type SessionService,
 } from "./types";
-import { priceText, useCurrency } from "@/lib/currency";
+import { formatMoney, useCurrency } from "@/lib/currency";
 
 /** Category tabs + searchable list of active services with an Add button. */
 export function ServicePicker({
@@ -88,8 +88,7 @@ export function ServicePicker({
               <div className="min-w-0">
                 <div className="truncate text-sm font-medium">{s.name}</div>
                 <div className="text-xs text-muted-foreground">
-                  {cur}
-                  {s.price}
+                  {formatMoney(Number(s.price) || 0, cur)}
                   {s.estimatedMinutes ? ` · ${s.estimatedMinutes} min` : ""}
                 </div>
               </div>
@@ -137,15 +136,11 @@ export function SelectedServices({
             {l.quantity > 1 && <span className="mr-1 font-medium">{l.quantity}x</span>}
             {l.serviceName}
             <span className="ml-1 text-xs text-muted-foreground">
-              {cur}
-              {priceText(l.unitPrice)} ea
+              {formatMoney(l.unitPrice, cur)} ea
             </span>
           </span>
           <span className="flex shrink-0 items-center gap-2">
-            <span className="tabular-nums">
-              {cur}
-              {priceText(l.lineTotal)}
-            </span>
+            <span className="tabular-nums">{formatMoney(l.lineTotal, cur)}</span>
             <Button
               type="button"
               variant="ghost"
@@ -162,10 +157,7 @@ export function SelectedServices({
       {showTotal && (
         <div className="flex items-center justify-between bg-muted/40 px-3 py-2 text-sm font-semibold">
           <span>Total</span>
-          <span className="tabular-nums">
-            {cur}
-            {priceText(servicesTotal(items))}
-          </span>
+          <span className="tabular-nums">{formatMoney(servicesTotal(items), cur)}</span>
         </div>
       )}
     </div>

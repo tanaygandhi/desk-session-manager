@@ -1,4 +1,4 @@
-import { priceText } from "@/lib/currency";
+import { formatMoney } from "@/lib/currency";
 
 /**
  * Shift button and cash count (QA round 3, items 7 and 8; 2026-10-03).
@@ -39,5 +39,5 @@ export function parseCashCount(raw: string): { value: number | null; error: stri
 export function cashDifferenceText(diff: number, cur: string): string {
   const d = Math.round(diff * 100) / 100;
   if (d === 0) return "Matches the bills";
-  return `${cur}${priceText(Math.abs(d))} ${d < 0 ? "short" : "over"}`;
+  return `${formatMoney(Math.abs(d), cur)} ${d < 0 ? "short" : "over"}`;
 }

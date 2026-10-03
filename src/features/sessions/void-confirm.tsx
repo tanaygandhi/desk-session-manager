@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { priceText } from "@/lib/currency";
+import { formatMoney } from "@/lib/currency";
 import { cn } from "@/lib/utils";
 import {
   pinMessage,
@@ -90,8 +90,7 @@ export function VoidConfirm({
             {stationName} · {customer} · {duration}
           </span>
           <span className="shrink-0 text-xl font-bold tabular-nums">
-            {cur}
-            {priceText(amount)}
+            {formatMoney(amount, cur)}
           </span>
         </div>
         <div className="mt-0.5 text-right text-xs text-muted-foreground">
@@ -173,7 +172,7 @@ export function VoidConfirm({
           Back
         </Button>
         <Button variant="destructive" size="lg" disabled={!ready} onClick={() => void submit()}>
-          {busy ? "Cancelling…" : `Cancel session · ${cur}${priceText(amount)} off`}
+          {busy ? "Cancelling…" : `Cancel session · ${formatMoney(amount, cur)} off`}
         </Button>
       </DialogFooter>
     </div>

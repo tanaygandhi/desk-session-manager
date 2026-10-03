@@ -33,7 +33,7 @@ import {
 import { track } from "@/lib/posthog";
 import { type CustomerRecord } from "@/features/membership/model";
 import { type Station } from "@/features/stations/model";
-import { priceText, useCurrency } from "@/lib/currency";
+import { formatMoney, useCurrency } from "@/lib/currency";
 import { searchCustomerByPhone } from "@/features/customers/api";
 import { paymentLabel } from "@/features/invoices/receipt-lines";
 import { addonQuote } from "@/features/services/addon-quote";
@@ -207,8 +207,7 @@ export function AddonsDialog({
               <div className="mt-2 flex items-baseline justify-between border-t border-border pt-2">
                 <span className="font-semibold">Total</span>
                 <span className="text-xl font-bold tabular-nums">
-                  {cur}
-                  {priceText(receipt.total)}
+                  {formatMoney(receipt.total, cur)}
                 </span>
               </div>
             </div>
@@ -347,30 +346,21 @@ export function AddonsDialog({
                 <>
                   <div className="flex justify-between text-muted-foreground">
                     <span>Subtotal</span>
-                    <span className="tabular-nums">
-                      {cur}
-                      {priceText(quote.subtotal)}
-                    </span>
+                    <span className="tabular-nums">{formatMoney(quote.subtotal, cur)}</span>
                   </div>
                   {quote.taxes.map((t) => (
                     <div key={t.rate} className="flex justify-between text-muted-foreground">
                       <span>
                         {taxLabel} ({t.rate}%)
                       </span>
-                      <span className="tabular-nums">
-                        {cur}
-                        {priceText(t.amount)}
-                      </span>
+                      <span className="tabular-nums">{formatMoney(t.amount, cur)}</span>
                     </div>
                   ))}
                 </>
               )}
               <div className="flex justify-between font-semibold">
                 <span>Total</span>
-                <span className="tabular-nums">
-                  {cur}
-                  {priceText(total)}
-                </span>
+                <span className="tabular-nums">{formatMoney(total, cur)}</span>
               </div>
             </div>
           </div>
@@ -395,7 +385,7 @@ export function AddonsDialog({
                     Processing…
                   </>
                 ) : (
-                  `Confirm · ${cur}${priceText(total)}`
+                  `Confirm · ${formatMoney(total, cur)}`
                 )}
               </Button>
             </DialogFooter>

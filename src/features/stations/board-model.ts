@@ -7,6 +7,7 @@ import {
   nextBlockInfo,
   stationTimeCharge,
 } from "@/features/stations/model";
+import { formatMoney } from "@/lib/currency";
 
 /**
  * The Stations board (2026-10-03, Impeccable critique "counter speed"): one
@@ -105,14 +106,14 @@ export function boardOrder(stations: Station[], now: number): Station[] {
     .map((r) => r.s);
 }
 
-/** "₹1,416.00" -- Indian digit grouping, always two decimals. */
+/** "₹1,416" / "₹389.40": the app-wide amount format (lib/currency.ts). */
 export function formatAmount(cur: string, n: number): string {
-  return `${cur}${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return formatMoney(n, cur);
 }
 
 /** "₹1,416" -- for buttons and hints, rounded to the rupee. */
 export function formatAmountShort(cur: string, n: number): string {
-  return `${cur}${Math.round(n).toLocaleString("en-IN")}`;
+  return formatMoney(Math.round(n), cur);
 }
 
 /** "1h 24m" / "45m" -- the card timer (seconds tick in the session details). */

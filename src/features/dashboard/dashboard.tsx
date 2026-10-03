@@ -155,7 +155,7 @@ import {
 } from "@/features/stations/model";
 import { StationBoard } from "@/features/stations/station-board";
 import { lazyScreen } from "@/lib/lazy-screen";
-import { setCurrencySymbol, useCurrency } from "@/lib/currency";
+import { formatMoney, setCurrencySymbol, useCurrency } from "@/lib/currency";
 
 // Side screens load when first opened (audit structure #2); the station grid,
 // session details and checkout stay in this file's bundle.
@@ -1089,7 +1089,7 @@ export function Dashboard({
     // is only used when the server gave none.
     const finalAmount = settledAmount(amount, serverTotal);
     if (mismatch.total) {
-      toast.warning(`Billed ${cur}${finalAmount}, but the screen showed ${cur}${amount}`, {
+      toast.warning(`Billed ${formatMoney(finalAmount, cur)}, but the screen showed ${formatMoney(amount, cur)}`, {
         description: "The invoice uses the billed amount. Please check with the customer.",
         duration: 15000,
       });
@@ -1173,7 +1173,7 @@ export function Dashboard({
 
     guests.clearGuests(stationId);
     clearStation(stationId);
-    toast.success(`Session ended. ${cur}${finalAmount} collected via ${method}`, {
+    toast.success(`Session ended. ${formatMoney(finalAmount, cur)} collected via ${method}`, {
       description:
         meta && meta.pointsEarned > 0
           ? `${stationName} is now available · +${meta.pointsEarned} loyalty points`

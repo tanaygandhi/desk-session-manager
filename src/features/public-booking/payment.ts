@@ -7,6 +7,8 @@
  * what the visitor did with it.
  */
 
+import { formatMoney } from "@/lib/currency";
+
 const SCRIPT_SRC = "https://checkout.razorpay.com/v1/checkout.js";
 
 export interface RazorpaySuccess {
@@ -95,5 +97,5 @@ export function openCheckout(options: RazorpayOptions): void {
 
 /** Rupees (not paise) -> "₹99" / "₹49.50". */
 export function formatRupees(amount: number): string {
-  return `₹${Number.isInteger(amount) ? amount : amount.toFixed(2)}`;
+  return formatMoney(amount, "₹");
 }

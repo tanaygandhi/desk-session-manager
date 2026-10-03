@@ -21,7 +21,7 @@ import {
   type MembershipPlan,
   planBadgeClass,
 } from "@/features/membership/model";
-import { priceText, useCurrency } from "@/lib/currency";
+import { formatMoney, useCurrency } from "@/lib/currency";
 import {
   GENEROUS_RETURN_PERCENT,
   loyaltyError,
@@ -158,8 +158,7 @@ export function RewardsView({
                         {p.name}
                       </Badge>
                       <span className="text-lg font-semibold tabular-nums">
-                        {cur}
-                        {p.price}
+                        {formatMoney(Number(p.price) || 0, cur)}
                       </span>
                     </div>
                     <ul className="space-y-1 text-xs text-muted-foreground">
@@ -334,8 +333,7 @@ export function RewardsView({
                   <span className="font-medium text-foreground">
                     {Math.floor(500 * draft.pointsPerRupee)} pts
                   </span>{" "}
-                  (worth {cur}
-                  {priceText(500 * draft.pointsPerRupee * draft.pointValue)}): that's{" "}
+                  (worth {formatMoney(500 * draft.pointsPerRupee * draft.pointValue, cur)}): that's{" "}
                   <span className="font-medium text-foreground">
                     {loyaltyReturnPercent(draft)}%
                   </span>{" "}

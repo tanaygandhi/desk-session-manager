@@ -14,6 +14,16 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-10-03 — Design step 4: one amount format
+
+App code only, no database changes. Every amount on screen now goes through `formatMoney` / `priceText` in `lib/currency.ts` (tested in `lib/currency.test.ts`); the same screen used to mix ₹1200, ₹365.8, ₹310.00, ₹4153.60 and ₹13,420.
+
+- Grouped: lakh/crore for ₹ (₹1,20,000), thousands for other currencies (€1,200.50).
+- Whole amounts stay short (₹80); anything with paise shows both digits (₹389.40). A minus goes before the symbol (−₹50).
+- Invoices (`features/invoices/model.ts`) keep two decimals, as GST invoices print them, now grouped: ₹1,416.00.
+- Replaced the separate formatters on the Stations board (`board-model.ts`, was always .00), Staff, Analytics (was rounded to the rupee; chart tooltip used the browser's locale), Customers, the bill (taxable amount, tax, split lines), Start Session prices, toasts, and the public booking page.
+- Unchanged on purpose: the split-payment text saved with a session ("Cash ₹100.00 + UPI ₹50.00"), which the shift summary reads back.
+
 ## 2026-10-03 — Design step 3: safer "Cancel Session (no charge)"
 
 Database change, live (dry-run on Test Cafe in a rolled-back transaction first): `20261003_void_safety`.

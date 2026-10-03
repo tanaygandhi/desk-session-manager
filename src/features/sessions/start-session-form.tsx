@@ -25,7 +25,7 @@ import {
   isCardHappyHourActive,
   resolveUnitPrice,
 } from "@/features/stations/model";
-import { useCurrency } from "@/lib/currency";
+import { formatMoney, useCurrency } from "@/lib/currency";
 import { cardAppliesTo } from "@/features/settings/rate-card-rules";
 
 export function StartSessionForm({
@@ -156,8 +156,10 @@ export function StartSessionForm({
     const price = resolveUnitPrice(label, undefined, rateCards, 1, undefined, station.type);
     if (price == null) return "Rate not set";
     const block = blockMinutesFor(label, rateCardFor(label, rateCards, station.type)?.unit);
-    if (block == null) return `${cur}${price}`;
-    return block === 60 ? `${cur}${price}/hr` : `${cur}${price}/${block} min`;
+    if (block == null) return formatMoney(price, cur);
+    return block === 60
+      ? `${formatMoney(price, cur)}/hr`
+      : `${formatMoney(price, cur)}/${block} min`;
   };
 
   /** Rate cards applicable to this station's device type (excludes rig-slot cards). */
@@ -408,7 +410,7 @@ export function StartSessionForm({
                         active ? "text-primary-foreground/80" : "text-muted-foreground",
                       )}
                     >
-                      {slotPrice != null ? `${cur}${slotPrice}` : "Rate not set"}
+                      {slotPrice != null ? formatMoney(slotPrice, cur) : "Rate not set"}
                     </span>
                   </button>
                 );

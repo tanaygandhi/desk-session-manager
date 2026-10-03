@@ -46,6 +46,7 @@ import {
   relativeDayLabel,
   slotOptions,
 } from "./slots";
+import { formatRupees } from "./payment";
 import { PaymentStep } from "./payment-step";
 import { ActionBar, BigInput, ChoiceButton, Question, Stepper, TimeChip, TopBar } from "./steps";
 import { useCaptcha } from "./use-captcha";
@@ -278,7 +279,10 @@ export function BookingPage({ slug, code }: { slug: string; code: string }) {
             <Row k="Date" v={formatDateLabel(receipt.date)} />
             <Row k="Time" v={`${formatTime12(receipt.start)} · ${receipt.duration} min`} />
             {receipt.payment_required && (
-              <Row k="Advance paid" v={`₹${receipt.deposit_amount} (non-refundable)`} />
+              <Row
+                k="Advance paid"
+                v={`${formatRupees(Number(receipt.deposit_amount) || 0)} (non-refundable)`}
+              />
             )}
           </dl>
           <p className="mt-8 text-xs text-muted-foreground">
@@ -433,7 +437,7 @@ export function BookingPage({ slug, code }: { slug: string; code: string }) {
                           sub={
                             s.available
                               ? s.advance_amount
-                                ? `Available · ₹${s.advance_amount} advance`
+                                ? `Available · ${formatRupees(Number(s.advance_amount) || 0)} advance`
                                 : "Available"
                               : "Booked"
                           }
@@ -548,7 +552,7 @@ export function BookingPage({ slug, code }: { slug: string; code: string }) {
                 {depositRequired && (
                   <ReviewRow
                     k="Advance to pay"
-                    v={`₹${selectedStation!.advance_amount}`}
+                    v={formatRupees(Number(selectedStation!.advance_amount) || 0)}
                     onEdit={() => jumpTo("station")}
                   />
                 )}
@@ -562,8 +566,9 @@ export function BookingPage({ slug, code }: { slug: string; code: string }) {
                     onChange={(e) => setTncAccepted(e.target.checked)}
                   />
                   <span>
-                    I understand the ₹{selectedStation!.advance_amount} advance is{" "}
-                    <strong>non-refundable</strong>, including if I don't show up or cancel.
+                    I understand the {formatRupees(Number(selectedStation!.advance_amount) || 0)}{" "}
+                    advance is <strong>non-refundable</strong>, including if I don't show up or
+                    cancel.
                   </span>
                 </label>
               )}
@@ -635,7 +640,7 @@ export function BookingPage({ slug, code }: { slug: string; code: string }) {
             ) : captcha.status === "solving" ? (
               "Securing your booking…"
             ) : depositRequired ? (
-              `Pay ₹${selectedStation!.advance_amount} to confirm`
+              `Pay ${formatRupees(Number(selectedStation!.advance_amount) || 0)} to confirm`
             ) : (
               "Confirm booking"
             )}

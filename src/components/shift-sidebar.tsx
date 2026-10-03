@@ -62,7 +62,7 @@ import {
   type ShiftSummaryPayload,
   type ShiftVoids,
 } from "@/features/shifts/api";
-import { priceText, useCurrency } from "@/lib/currency";
+import { formatMoney, useCurrency } from "@/lib/currency";
 import {
   LONG_SHIFT_HOURS,
   cashDifferenceText,
@@ -440,8 +440,7 @@ export function ShiftSidebar({
             />
             {liveShift && (
               <p className="text-xs text-muted-foreground">
-                Cash billed this shift: {cur}
-                {priceText(liveShift.cash)}
+                Cash billed this shift: {formatMoney(liveShift.cash, cur)}
                 {(() => {
                   const c = parseCashCount(cashCount);
                   return c.value != null && !c.error
@@ -522,8 +521,7 @@ function PaymentBar({ cash, upi, card }: { cash: number; upi: number; card: numb
             <span className={cn("h-2 w-2 rounded-full", r.dot)} />
             <span className="text-muted-foreground">{r.label}</span>
             <span className="ml-auto font-semibold tabular-nums">
-              {cur}
-              {r.value}
+              {formatMoney(Number(r.value) || 0, cur)}
             </span>
           </div>
         ))}
@@ -610,7 +608,7 @@ function ShiftTab({
               <StatTile
                 icon={Banknote}
                 label="Revenue"
-                value={`${cur}${priceText(summary.revenue)}`}
+                value={`${formatMoney(summary.revenue, cur)}`}
               />
               <StatTile
                 icon={Timer}
@@ -638,8 +636,8 @@ function ShiftTab({
                     : "border-border bg-muted/40 text-muted-foreground",
                 )}
               >
-                Cash counted {cur}
-                {priceText(summary.cashCounted)}: {cashDifferenceText(summary.cashDifference, cur)}
+                Cash counted {formatMoney(summary.cashCounted, cur)}:{" "}
+                {cashDifferenceText(summary.cashDifference, cur)}
               </p>
             )}
             <Button variant="outline" className="mt-3 w-full" onClick={onDismissSummary}>
@@ -709,7 +707,7 @@ function ShiftTab({
       <div className="grid grid-cols-2 gap-2">
         <StatTile icon={Clock} label="Duration" value={fmtMins(elapsed)} />
         <StatTile icon={Users} label="Sessions" value={String(shift.sessions)} />
-        <StatTile icon={Banknote} label="Revenue" value={`${cur}${priceText(shift.revenue)}`} />
+        <StatTile icon={Banknote} label="Revenue" value={`${formatMoney(shift.revenue, cur)}`} />
         <StatTile icon={Timer} label="Avg duration" value={fmtMins(avg)} />
         <StatTile icon={Activity} label="Peak occupancy" value={String(shift.peakOccupancy)} />
       </div>
@@ -731,8 +729,7 @@ function VoidsLine({ voids, cur }: { voids: ShiftVoids; cur: string }) {
   return (
     <details className="mt-3 rounded-lg border border-border bg-muted/40 p-2 text-xs">
       <summary className="cursor-pointer select-none text-muted-foreground">
-        Cancelled with no charge: {voids.count} · {cur}
-        {priceText(voids.amount)} written off
+        Cancelled with no charge: {voids.count} · {formatMoney(voids.amount, cur)} written off
       </summary>
       <ul className="mt-2 space-y-1">
         {voids.list.map((v, i) => (
@@ -742,7 +739,7 @@ function VoidsLine({ voids, cur }: { voids: ShiftVoids; cur: string }) {
               {v.by ? ` · ${v.by}` : ""}
             </span>
             <span className="shrink-0 tabular-nums">
-              {v.amount == null ? "—" : `${cur}${priceText(v.amount)}`}
+              {v.amount == null ? "—" : `${formatMoney(v.amount, cur)}`}
             </span>
           </li>
         ))}

@@ -45,7 +45,7 @@ import * as fnbApi from "./api";
 import type { DbFnbCategory, DbFnbItem } from "./api";
 import { loadFnbMenu } from "./menu-store";
 import { createStockSaver } from "./stock-saver";
-import { priceText, useCurrency } from "@/lib/currency";
+import { formatMoney, useCurrency } from "@/lib/currency";
 
 interface Draft {
   id?: string;
@@ -507,10 +507,7 @@ export function FnbSettingsTab() {
                     </div>
                   </TableCell>
                   <TableCell className="text-muted-foreground">{item.category}</TableCell>
-                  <TableCell className="tabular-nums">
-                    {cur}
-                    {priceText(item.price)}
-                  </TableCell>
+                  <TableCell className="tabular-nums">{formatMoney(item.price, cur)}</TableCell>
                   <TableCell>
                     {item.stock === null ? (
                       // Not counted: no stepper, so a stray tap can't start a

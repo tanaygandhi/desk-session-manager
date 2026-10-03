@@ -63,11 +63,36 @@ export function useCurrency(): string {
 }
 
 /**
- * An amount without its symbol: "80", "2.50", "1406.50". Whole amounts stay
- * short; anything with paise shows both digits ("€2.5" and "€101.5" on menus
- * and bills, QA M1). Rounds to the paisa, so float noise never shows.
+ * The one way the app writes an amount (design step 4, 2026-10-03). It used
+ * to be written five ways side by side: ₹1200, ₹365.8, ₹310.00, ₹4153.60,
+ * ₹13,420.
+ *
+ * - Grouped: lakh/crore for ₹ ("1,20,000"), thousands for others ("1,200").
+ * - Whole amounts stay short ("₹80"); anything with paise shows both digits
+ *   ("₹2.50", QA M1). `paise: "always"` keeps two decimals for invoices,
+ *   which GST invoices print.
+ * - Rounded to the paisa first, so float noise never shows.
  */
-export function priceText(n: number): string {
+function groupingLocale(symbol: string): string {
+  return symbol.trim() === "₹" ? "en-IN" : "en-US";
+}
+
+export type MoneyOptions = { paise?: "auto" | "always" };
+
+/** An amount without its symbol: "80", "2.50", "1,406.50", "1,20,000". */
+export function priceText(n: number, symbol: string = current, opts: MoneyOptions = {}): string {
+  const r = Math.round(Math.abs(Number(n) || 0) * 100) / 100;
+  const digits = opts.paise === "always" || !Number.isInteger(r) ? 2 : 0;
+  const text = r.toLocaleString(groupingLocale(symbol), {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+  return (Number(n) || 0) < 0 && r > 0 ? `−${text}` : text;
+}
+
+/** An amount with the venue's symbol: "₹1,416", "₹389.40", "−₹50", "€1,200.50". */
+export function formatMoney(n: number, symbol: string = current, opts: MoneyOptions = {}): string {
   const r = Math.round((Number(n) || 0) * 100) / 100;
-  return Number.isInteger(r) ? String(r) : r.toFixed(2);
+  const sign = r < 0 ? "−" : "";
+  return `${sign}${symbol}${priceText(Math.abs(r), symbol, opts)}`;
 }

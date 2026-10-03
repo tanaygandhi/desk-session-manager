@@ -9,7 +9,7 @@
 import { supabase } from "@/lib/supabase";
 import { getCurrentUserContext } from "@/lib/tenant-context";
 import { istDayOfWeek, istHour, istMidnightUtc, istStartOfDay, istWallClockNow } from "@/lib/time";
-import { currencySymbol } from "@/lib/currency";
+import { formatMoney } from "@/lib/currency";
 import { formatUtilization, utilizationPercent } from "./utilization";
 import { shapeHourly } from "./heatmap";
 
@@ -87,7 +87,7 @@ function pctChange(current: number, prior: number): number | null {
 }
 
 function fmtMoney(v: number) {
-  return `${currencySymbol()}${Math.round(v).toLocaleString("en-IN")}`;
+  return formatMoney(v);
 }
 
 function fmtDuration(minutes: number) {
