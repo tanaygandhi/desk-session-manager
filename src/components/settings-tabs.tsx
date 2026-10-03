@@ -1233,7 +1233,7 @@ export function StationsSettingsTab({
                 Array.from({ length: 4 }).map((_, i) => (
                   <TableRow key={`sk-${i}`}>
                     <TableCell colSpan={4} className="py-3">
-                      <div className="h-4 w-full animate-pulse rounded bg-muted" />
+                      <div className="h-4 w-full animate-pulse rounded-md bg-muted" />
                     </TableCell>
                   </TableRow>
                 ))}

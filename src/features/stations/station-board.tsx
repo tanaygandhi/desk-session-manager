@@ -386,7 +386,7 @@ function LiveCard({
         <button
           type="button"
           onClick={stop(onOpen)}
-          className="-m-1 flex min-w-0 items-center gap-1.5 rounded p-1 text-left text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="-m-1 flex min-w-0 items-center gap-1.5 rounded-md p-1 text-left text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className={cn("h-2 w-2 shrink-0 rounded-full", accent.dotClass)} aria-hidden />
           <span className="truncate">{s.name}</span>
@@ -418,7 +418,7 @@ function LiveCard({
         {isRateRecalculated(s, ctx.rateCards) && (
           <Tooltip>
             <TooltipTrigger asChild>
-              <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-900 dark:bg-amber-500/15 dark:text-amber-300">
+              <span className="shrink-0 rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-900 dark:bg-amber-500/15 dark:text-amber-300">
                 Live rate
               </span>
             </TooltipTrigger>

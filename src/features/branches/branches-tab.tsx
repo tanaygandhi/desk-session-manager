@@ -80,13 +80,13 @@ export function BranchesTab() {
                     </div>
                     <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
                       <span>Staff PIN Workspace ID:</span>
-                      <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-foreground">
+                      <code className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-foreground">
                         {b.slug}
                       </code>
                       <button
                         type="button"
                         onClick={() => void copySlug(b.slug)}
-                        className="rounded p-1 hover:bg-muted"
+                        className="rounded-md p-1 hover:bg-muted"
                         aria-label={`Copy Workspace ID for ${branchLabel(b)}`}
                       >
                         <Copy className="h-3.5 w-3.5" />

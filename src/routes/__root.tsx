@@ -169,7 +169,8 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-        <Toaster position="bottom-right" richColors />
+        {/* On phones, sit above the dashboard's bottom nav (62px) instead of covering it. */}
+        <Toaster position="bottom-right" richColors mobileOffset={{ bottom: "5rem" }} />
         <Outlet />
       </AuthProvider>
     </QueryClientProvider>

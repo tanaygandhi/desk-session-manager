@@ -71,7 +71,8 @@
 }
 
 :root {
-  --radius: 0.625rem;
+  /* 12px: buttons/inputs 10, cards 16, dialogs 20. Softer, one scale everywhere (2026-10-03). */
+  --radius: 0.75rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.129 0.042 264.695);
   --card: oklch(1 0 0);

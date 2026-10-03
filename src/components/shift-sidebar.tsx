@@ -516,7 +516,7 @@ function ShiftTab({
   if (loading) {
     return (
       <div className="space-y-3">
-        <div className="h-5 w-40 animate-pulse rounded bg-muted" />
+        <div className="h-5 w-40 animate-pulse rounded-md bg-muted" />
         <div className="grid grid-cols-2 gap-2">
           {Array.from({ length: 4 }).map((_, i) => (
             <div key={i} className="h-16 animate-pulse rounded-xl bg-muted" />

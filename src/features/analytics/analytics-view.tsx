@@ -251,8 +251,8 @@ export function AnalyticsView() {
             {Array.from({ length: 6 }).map((_, i) => (
               <Card key={i}>
                 <CardContent className="p-6">
-                  <div className="h-9 w-28 animate-pulse rounded bg-muted" />
-                  <div className="mt-2 h-4 w-20 animate-pulse rounded bg-muted" />
+                  <div className="h-9 w-28 animate-pulse rounded-md bg-muted" />
+                  <div className="mt-2 h-4 w-20 animate-pulse rounded-md bg-muted" />
                 </CardContent>
               </Card>
             ))}
@@ -262,8 +262,8 @@ export function AnalyticsView() {
               <Card key={title}>
                 <CardContent className="p-6">
                   <div className="mb-4">
-                    <div className="h-4 w-36 animate-pulse rounded bg-muted" />
-                    <div className="mt-2 h-3 w-24 animate-pulse rounded bg-muted" />
+                    <div className="h-4 w-36 animate-pulse rounded-md bg-muted" />
+                    <div className="mt-2 h-3 w-24 animate-pulse rounded-md bg-muted" />
                   </div>
                   <div className="flex h-64 w-full items-end gap-2 px-2 pb-2">
                     {[40, 65, 30, 80, 55, 70, 45, 90, 60, 35].map((h, i) => (

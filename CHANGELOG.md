@@ -14,6 +14,16 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-10-03 — Rounded corners everywhere
+
+App code only, no database changes.
+
+- **One softer radius scale:** `--radius` 10px → 12px in `src/styles.css`. Buttons and inputs are now 10px, cards 16px and dialogs 20px. Every `rounded-*` class follows it.
+- **Dialogs and confirm dialogs** (`ui/dialog.tsx`, `ui/alert-dialog.tsx`) were square on phones (`sm:rounded-lg` only rounded from 640px up) and ran edge to edge. They are now `rounded-2xl` at every size, with a 16px margin each side.
+- **Toasts** (`ui/sonner.tsx`): Sonner's own 8px corners now follow the card radius (16px). On phones they sit above the bottom nav instead of covering it (`mobileOffset` in `__root.tsx`).
+- **Side panels** (`ui/sheet.tsx`, including the phone menu) get a rounded inner edge; the drawer top matches.
+- **App code:** the 16 leftover 4px `rounded` uses (chips, small icon buttons, loading placeholders) are now `rounded-md`. The print receipt stays square.
+
 ## 2026-10-03 — Stations board redesign (Impeccable critique, "counter speed")
 
 Chosen in Impeccable live mode from three board designs (variant 1, "Live grid + free strip"); app code only, no database changes.

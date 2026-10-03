@@ -1659,10 +1659,10 @@ export function Dashboard({
 
                 {invoiceFetch.loading ? (
                   <div className="mt-5 space-y-3">
-                    <div className="h-5 w-1/2 animate-pulse rounded bg-muted" />
-                    <div className="h-3 w-2/3 animate-pulse rounded bg-muted" />
+                    <div className="h-5 w-1/2 animate-pulse rounded-md bg-muted" />
+                    <div className="h-3 w-2/3 animate-pulse rounded-md bg-muted" />
                     <div className="h-24 animate-pulse rounded-lg bg-muted" />
-                    <div className="h-3 w-1/3 animate-pulse rounded bg-muted" />
+                    <div className="h-3 w-1/3 animate-pulse rounded-md bg-muted" />
                   </div>
                 ) : (
                   <>
