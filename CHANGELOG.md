@@ -14,6 +14,10 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-10-03 — Push alerts for online bookings are live
+
+`ONESIGNAL_REST_API_KEY` set as a Supabase Edge Function secret (by the owner, in the dashboard). Verified end to end on Test Cafe: a test online booking ("Push Test (Claude)", since cancelled) went bookings trigger → `notify-booking` → OneSignal, which accepted it (200, `push_sent_at` stamped). From now on every online booking pushes to that venue's devices that turned alerts on (the bell → "turn on alerts"), WAGMI included. Each device must opt in once; iPhones need BYOB added to the home screen first.
+
 ## 2026-10-03 — Design step 5: polish
 
 App code only, no database changes. From the Impeccable critique; several items (44px board buttons, keyboard-reachable cards, named filter chips, darker Bill button) were already done by the Stations board redesign.
