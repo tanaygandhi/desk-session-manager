@@ -30,7 +30,9 @@ export function LongSessionsBanner({
 
   return (
     <div
-      role="alert"
+      // status, not alert: the times tick every minute, and an alert was read
+      // out again on each tick.
+      role="status"
       data-testid="long-sessions-banner"
       className={cn(
         // Rose/red, not amber: amber already means occupied / paused / settings warnings.
@@ -71,7 +73,7 @@ export function LongSessionsBanner({
               <Button
                 size="sm"
                 className={cn(
-                  "h-7 text-white",
+                  "h-11 text-white sm:h-8",
                   level === "very-long"
                     ? "bg-red-600 hover:bg-red-700"
                     : "bg-rose-600 hover:bg-rose-700",
@@ -83,7 +85,7 @@ export function LongSessionsBanner({
               <Button
                 size="sm"
                 variant="ghost"
-                className="h-7"
+                className="h-11 sm:h-8"
                 onClick={() => stillPlaying(station)}
               >
                 Still playing

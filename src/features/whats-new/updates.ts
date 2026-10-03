@@ -11,6 +11,12 @@ export interface WhatsNewEntry {
  */
 export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
   {
+    id: "2026-10-03-tidier-screens",
+    date: "2026-10-03",
+    title: "Tidier amounts and screens",
+    body: "Every amount is now written the same way, e.g. ₹1,20,000 and ₹389.40 (invoices keep ₹1,416.00). Revenue in Analytics shows a bar per day, and small changes like −0.4% are grey instead of red. Bill buttons are easier to read and tap, the card's + Item button is now + F&B, and the app follows your device's reduce-motion setting.",
+  },
+  {
     id: "2026-10-03-safer-cancel",
     date: "2026-10-03",
     title: "Cancelling a session now asks first",

@@ -449,7 +449,7 @@ export function SessionDetails({
               </Badge>
             </div>
             <InfoField
-              label="Estimated charge"
+              label="Session charge"
               value={
                 isRig && station.billing
                   ? `${formatMoney(sessionCharge, cur)} — ${RIG_SLOT_LABEL[station.billing] ?? "slot"}`
@@ -726,7 +726,7 @@ export function SessionDetails({
               <Button
                 onClick={() => setView("bill")}
                 size="lg"
-                className="bg-emerald-600 px-4 text-white hover:bg-emerald-700"
+                className="h-11 bg-emerald-700 px-4 text-white hover:bg-emerald-800"
               >
                 <Receipt className="mr-1.5 h-4 w-4" />
                 Generate Bill
@@ -1089,7 +1089,7 @@ export function SessionDetails({
                   setSubmittingBill(false);
                 }
               }}
-              className="bg-emerald-600 text-white hover:bg-emerald-700"
+              className="h-11 bg-emerald-700 text-white hover:bg-emerald-800"
             >
               {submittingBill
                 ? "Processing…"

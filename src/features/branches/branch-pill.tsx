@@ -70,7 +70,8 @@ export function BranchPill({ onManage }: { onManage: () => void }) {
             />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-medium">{branchLabel(b)}</span>
-              <span className="block truncate text-xs text-muted-foreground">
+              {/* Wraps instead of cutting off ("8 stations · 5 liv…"). */}
+              <span className="block text-xs text-muted-foreground [overflow-wrap:anywhere]">
                 {b.branchName && `${b.name} · `}
                 {b.stations} {b.stations === 1 ? "station" : "stations"} · {b.liveSessions} live
                 {b.isHome && " · main"}

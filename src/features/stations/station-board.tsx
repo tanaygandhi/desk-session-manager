@@ -524,7 +524,7 @@ function LiveCard({
             className={cn(btn, outline)}
           >
             <Plus className="h-3.5 w-3.5" aria-hidden />
-            Item
+            F&amp;B
           </button>
         </div>
       )}

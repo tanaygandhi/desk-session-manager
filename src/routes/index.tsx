@@ -78,7 +78,17 @@ function RouteRoot() {
   });
 
   useEffect(() => {
-    document.documentElement.classList.toggle("dark", dark);
+    // Switch with transitions off: every transition-colors element faded on
+    // its own clock, so text sat dark-on-dark for a moment (design step 5).
+    const root = document.documentElement;
+    root.classList.add("theme-switching");
+    root.classList.toggle("dark", dark);
+    void root.offsetHeight;
+    const frame = requestAnimationFrame(() => root.classList.remove("theme-switching"));
+    return () => {
+      cancelAnimationFrame(frame);
+      root.classList.remove("theme-switching");
+    };
   }, [dark]);
 
   const toggleDark = () => {

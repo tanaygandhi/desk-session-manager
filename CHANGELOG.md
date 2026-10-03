@@ -14,6 +14,19 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-10-03 — Design step 5: polish
+
+App code only, no database changes. From the Impeccable critique; several items (44px board buttons, keyboard-reachable cards, named filter chips, darker Bill button) were already done by the Stations board redesign.
+
+- **Contrast**: Generate Bill and Confirm Payment were white on emerald-600 (3.8:1); now emerald-700 (about 5.4:1) and 44px tall (`sessions/session-details.tsx`). Analytics badges use the darker 700 text.
+- **Tap targets**: the long-session banner's Open / Still playing are 44px on phones (`sessions/long-sessions-banner.tsx`).
+- **Words**: "Estimated charge" in session details is now "Session charge", as on the bill. The card's "+ Item" is "+ F&B".
+- **Screen readers**: the long-session banner is `role="status"`, not `alert`; it was read out again every minute as the times ticked.
+- **Reduced motion**: the device's "reduce motion" setting now stops the pulsing dots and other CSS animations (`styles.css`, still ending each animation so Radix unlocks clicks) and Framer Motion animations (`MotionConfig reducedMotion="user"` in `routes/__root.tsx`).
+- **Analytics** (`analytics/analytics-view.tsx`, `analytics/change-badge.ts` + tests): revenue as daily bars instead of a smoothed curve that drew values between days; changes under 1% show grey ("−0.4%") instead of a red alarm; Sessions by Device says "No sessions in this period" instead of rendering blank.
+- **Theme switch** (`routes/index.tsx`): transitions are off for the frame the theme changes, so text no longer sits dark-on-dark for a moment.
+- **Branch menu** (`branches/branch-pill.tsx`): the "8 stations · 5 live" line wraps instead of being cut off.
+
 ## 2026-10-03 — Design step 4: one amount format
 
 App code only, no database changes. Every amount on screen now goes through `formatMoney` / `priceText` in `lib/currency.ts` (tested in `lib/currency.test.ts`); the same screen used to mix ₹1200, ₹365.8, ₹310.00, ₹4153.60 and ₹13,420.
