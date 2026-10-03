@@ -1,11 +1,7 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ComponentType } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import {
-  Monitor,
   User as UserIcon,
-  LayoutGrid,
-  BarChart3,
   Receipt,
-  MapPin,
   Eye,
   EyeOff,
   ChevronDown,
@@ -31,37 +27,33 @@ import { track } from "@/lib/posthog";
 import { GoogleGlyph } from "@/features/auth/google-glyph";
 import { SignupForm } from "@/features/auth/signup-form";
 import { signInErrorMessage } from "@/features/auth/signup-flow";
-import { Dashboard } from "@/features/dashboard/dashboard";
-import { type Station } from "@/features/stations/model";
+import stationsPreview from "@/assets/byob-preview-stations.png.asset.json";
+import fnbPreview from "@/assets/byob-preview-fnb.png.asset.json";
+import analyticsPreview from "@/assets/byob-preview-analytics.png.asset.json";
 
 const LOGIN_FEATURES: {
-  icon: ComponentType<{ className?: string }>;
   title: string;
   subtitle: string;
+  image: string;
+  label: string;
 }[] = [
   {
-    icon: LayoutGrid,
-    title: "Real-Time Station Dashboard",
-    subtitle:
-      "Monitor all your gaming stations at a glance. PS5, PC, Racing Rigs — see who's playing, for how long, and what they owe.",
+    title: "Every station, in view.",
+    subtitle: "Know who’s playing, what’s free, and what’s ready to bill — all in one place.",
+    image: stationsPreview.url,
+    label: "Live stations",
   },
   {
-    icon: Receipt,
-    title: "Smart Billing Engine",
-    subtitle:
-      "Block-based pricing that handles regular sessions, happy hours, and racing rig slots automatically. No manual math.",
+    title: "More than play time.",
+    subtitle: "Keep snacks and drinks alongside the sessions they belong to.",
+    image: fnbPreview.url,
+    label: "Food & drinks",
   },
   {
-    icon: BarChart3,
-    title: "Analytics That Drive Decisions",
-    subtitle:
-      "Revenue trends, peak hour heatmaps, device utilization — know exactly how your cafe performs.",
-  },
-  {
-    icon: MapPin,
-    title: "Multi-Location Ready",
-    subtitle:
-      "One dashboard for all your outlets. Manage staff, rates, and inventory across locations.",
+    title: "See the whole picture.",
+    subtitle: "Track revenue, sessions, and station usage without losing sight of the floor.",
+    image: analyticsPreview.url,
+    label: "Analytics",
   },
 ];
 
@@ -105,9 +97,13 @@ export function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => vo
   }, [lockedUntil]);
 
   useEffect(() => {
-    const id = setInterval(() => setSlide((s) => (s + 1) % LOGIN_FEATURES.length), 5000);
+    if (typeof window === "undefined" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const id = setInterval(() => setSlide((s) => ((s >= 0 && s < LOGIN_FEATURES.length ? s : 0) + 1) % LOGIN_FEATURES.length), 7000);
     return () => clearInterval(id);
   }, []);
+
+  const activeSlide = slide >= 0 && slide < LOGIN_FEATURES.length ? slide : 0;
+  const activeFeature = LOGIN_FEATURES[activeSlide];
 
   const updatePinSlug = (v: string) => {
     const clean = v.replace(/\s+/g, "").toLowerCase();
@@ -291,97 +287,61 @@ export function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => vo
   };
 
   return (
-    <div className="flex min-h-screen w-full bg-background text-foreground">
-      {/* LEFT — showcase */}
-      <div className="relative hidden w-[55%] flex-col overflow-hidden byob-animated-gradient p-10 text-white lg:flex">
-        <div className="pointer-events-none absolute -left-24 -top-24 h-96 w-96 rounded-full bg-indigo-500/30 blur-3xl byob-blob-a" />
-        <div className="pointer-events-none absolute bottom-0 right-0 h-96 w-96 rounded-full bg-blue-500/30 blur-3xl byob-blob-b" />
-        <div
-          className="pointer-events-none absolute top-1/3 right-1/4 h-72 w-72 rounded-full bg-violet-500/20 blur-3xl byob-blob-a"
-          style={{ animationDelay: "-4s" }}
-        />
-
-        <div className="relative flex items-center gap-2">
-          <div className="grid h-9 w-9 place-items-center rounded-lg bg-white/10 backdrop-blur">
+    <div className="flex min-h-screen w-full flex-col bg-background text-foreground lg:flex-row">
+      <section className="flex w-full min-w-0 flex-col bg-showcase px-5 pb-6 pt-6 font-login-body text-showcase-foreground sm:px-8 lg:min-h-screen lg:w-[58%] lg:px-10 lg:pb-9 lg:pt-9 xl:px-14">
+        <div className="flex items-center gap-3">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-md border border-showcase-line bg-showcase-panel text-showcase-lime">
             <Receipt className="h-5 w-5" />
-          </div>
+          </span>
           <div className="leading-tight">
-            <div className="text-lg font-bold tracking-tight">BYOB</div>
-            <div className="text-[10px] uppercase tracking-widest text-white/60">
-              Build Your Own Billing
+            <div className="font-login-display text-xl font-bold">BYOB</div>
+            <div className="text-[10px] font-medium uppercase text-showcase-muted">Build Your Own Billing</div>
+          </div>
+          <span className="ml-auto hidden text-xs text-showcase-muted sm:block">THE CAFÉ OPERATING DESK</span>
+        </div>
+
+        <div className="mt-7 flex min-h-0 flex-1 flex-col justify-center lg:mt-12">
+          <div aria-live="polite" className="mb-5 min-h-24 lg:mb-8 lg:min-h-32">
+            <div className="mb-2 text-xs font-semibold uppercase text-showcase-lime">0{activeSlide + 1} / 0{LOGIN_FEATURES.length} &nbsp;·&nbsp; {activeFeature.label}</div>
+            <h2 className="font-login-display text-3xl font-semibold leading-tight sm:text-4xl xl:text-5xl">{activeFeature.title}</h2>
+            <p className="mt-2 max-w-lg text-sm leading-relaxed text-showcase-muted sm:text-base">{activeFeature.subtitle}</p>
+          </div>
+
+          <div className="overflow-hidden rounded-md border border-showcase-line bg-showcase-panel shadow-showcase">
+            <div className="flex h-9 items-center gap-1.5 border-b border-showcase-line px-3">
+              <span className="h-1.5 w-1.5 rounded-full bg-showcase-coral" />
+              <span className="h-1.5 w-1.5 rounded-full bg-showcase-lime" />
+              <span className="h-1.5 w-1.5 rounded-full bg-showcase-accent" />
+              <span className="ml-3 text-[11px] text-showcase-muted">BYOB / {activeFeature.label}</span>
+            </div>
+            <div className="relative aspect-[16/9] overflow-hidden bg-showcase-panel">
+              {LOGIN_FEATURES.map((feature, index) => (
+                <img
+                  key={feature.label}
+                  src={feature.image}
+                  alt={`${feature.label} interface with illustrative sample data`}
+                  aria-hidden={index !== activeSlide}
+                  className={cn("absolute inset-0 h-full w-full object-cover object-top transition-opacity duration-500 motion-reduce:transition-none", index === activeSlide ? "opacity-100" : "opacity-0")}
+                />
+              ))}
+            </div>
+          </div>
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <span className="text-[11px] text-showcase-muted">Illustrative interface · sample data</span>
+            <div className="flex gap-1.5" role="group" aria-label="Preview screens">
+              {LOGIN_FEATURES.map((feature, index) => (
+                <Button key={feature.label} type="button" variant="ghost" size="icon" onClick={() => setSlide(index)} aria-label={`Show ${feature.label} preview`} aria-pressed={index === activeSlide} className="h-8 w-8 text-showcase-muted hover:bg-showcase-panel hover:text-showcase-foreground">
+                  <span className={cn("h-1.5 w-1.5 rounded-full", index === activeSlide ? "bg-showcase-lime" : "bg-showcase-muted")} />
+                </Button>
+              ))}
             </div>
           </div>
         </div>
-
-        <div className="relative flex flex-1 items-center">
-          <div className="w-full max-w-lg">
-            {LOGIN_FEATURES.map((f, i) => {
-              const Icon = f.icon;
-              const active = i === slide;
-              return (
-                <div
-                  key={f.title}
-                  className={cn(
-                    "transition-opacity duration-700 ease-out",
-                    active ? "relative opacity-100" : "pointer-events-none absolute opacity-0",
-                  )}
-                  aria-hidden={!active}
-                >
-                  <div className="mb-6 grid h-14 w-14 place-items-center rounded-2xl bg-white/10 ring-1 ring-white/15 backdrop-blur">
-                    <Icon className="h-7 w-7" />
-                  </div>
-                  <h2 className="text-3xl font-semibold leading-tight tracking-tight">{f.title}</h2>
-                  <p className="mt-4 max-w-md text-base leading-relaxed text-white/70">
-                    {f.subtitle}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="relative">
-          <div className="mb-8 flex gap-2">
-            {LOGIN_FEATURES.map((_, i) => (
-              <button
-                key={i}
-                onClick={() => setSlide(i)}
-                aria-label={`Show feature ${i + 1}`}
-                className={cn(
-                  "h-1.5 rounded-full transition-all",
-                  i === slide ? "w-8 bg-white" : "w-4 bg-white/25 hover:bg-white/40",
-                )}
-              />
-            ))}
-          </div>
-          <blockquote className="max-w-md text-sm text-white/60">
-            <p className="italic">
-              "BYOB cut our billing errors to zero and saved us 2 hours daily."
-            </p>
-            <footer className="mt-2 text-xs text-white/50">— Tanay G., Cafe Owner</footer>
-          </blockquote>
-        </div>
-      </div>
+      </section>
 
       {/* RIGHT — auth */}
-      <div className="flex w-full flex-col items-center justify-center overflow-y-auto bg-background px-6 py-10 sm:px-10 lg:w-[45%]">
-        <div className="w-full max-w-sm animate-fade-in">
-          {/* Mobile brand — mini animated hero */}
-          <div className="relative mb-8 overflow-hidden rounded-2xl byob-animated-gradient p-5 text-white shadow-lg lg:hidden">
-            <div className="pointer-events-none absolute -top-10 -right-10 h-40 w-40 rounded-full bg-blue-500/30 blur-2xl byob-blob-a" />
-            <div className="pointer-events-none absolute -bottom-10 -left-10 h-40 w-40 rounded-full bg-indigo-500/30 blur-2xl byob-blob-b" />
-            <div className="relative flex items-center gap-3">
-              <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white/10 ring-1 ring-white/15 backdrop-blur">
-                <Receipt className="h-5 w-5" />
-              </div>
-              <div className="min-w-0 leading-tight">
-                <div className="text-xl font-bold tracking-tight">BYOB</div>
-                <div className="text-[11px] uppercase tracking-widest text-white/70">
-                  Build Your Own Billing
-                </div>
-              </div>
-            </div>
-          </div>
+      <div className="flex w-full flex-col items-center justify-center bg-background px-6 py-10 sm:px-10 lg:min-h-screen lg:w-[42%]">
+        <div className="w-full max-w-sm animate-fade-in font-login-body">
 
           {mode === "signup" && pendingEmail ? (
             <div className="animate-fade-in py-4 text-center">
@@ -464,13 +424,15 @@ export function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => vo
                   <h1 className="text-2xl font-semibold tracking-tight">Welcome to BYOB</h1>
                   <p className="mt-1 text-sm text-muted-foreground">Sign in to your BYOB account</p>
 
-                  <button
+                  <Button
+                    type="button"
+                    variant="outline"
                     onClick={handleGoogle}
-                    className="mt-6 flex w-full items-center justify-center gap-3 rounded-lg border border-border bg-white px-4 py-2.5 text-sm font-medium text-slate-800 shadow-sm transition-colors hover:bg-slate-50"
+                    className="mt-6 w-full gap-3"
                   >
                     <GoogleGlyph />
                     <span>Sign in with Google</span>
-                  </button>
+                  </Button>
                   {/* A first Google sign-in creates the account, so Terms belong here too. */}
                   <p className="mt-2 text-center text-[11px] leading-relaxed text-muted-foreground">
                     By continuing with Google, you agree to BYOB&apos;s{" "}

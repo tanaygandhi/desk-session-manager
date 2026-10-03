@@ -68,9 +68,29 @@
   --color-station-rig-from: var(--station-rig-from);
   --color-station-rig-to: var(--station-rig-to);
   --color-station-rig-accent: var(--station-rig-accent);
+  --color-showcase: var(--showcase);
+  --color-showcase-foreground: var(--showcase-foreground);
+  --color-showcase-muted: var(--showcase-muted);
+  --color-showcase-panel: var(--showcase-panel);
+  --color-showcase-line: var(--showcase-line);
+  --color-showcase-lime: var(--showcase-lime);
+  --color-showcase-coral: var(--showcase-coral);
+  --color-showcase-accent: var(--showcase-accent);
+  --shadow-showcase: 0 24px 70px -30px var(--showcase-shadow);
+  --font-login-display: "Space Grotesk", sans-serif;
+  --font-login-body: "DM Sans", sans-serif;
 }
 
 :root {
+  --showcase: oklch(0.215 0.025 260);
+  --showcase-foreground: oklch(0.985 0.005 255);
+  --showcase-muted: oklch(0.72 0.02 255);
+  --showcase-panel: oklch(0.255 0.027 260);
+  --showcase-line: oklch(0.39 0.03 260);
+  --showcase-lime: oklch(0.91 0.19 116);
+  --showcase-coral: oklch(0.71 0.18 24);
+  --showcase-accent: oklch(0.52 0.2 260);
+  --showcase-shadow: oklch(0.08 0.01 260 / 70%);
   --radius: 0.625rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.129 0.042 264.695);
