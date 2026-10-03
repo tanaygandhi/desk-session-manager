@@ -23,6 +23,7 @@ decision and the Mercury/Venus/Earth naming convention.
 - **`notify-booking` v4** (deployed, matched the repo before): reports `no_subscribers` (with OneSignal's reason) instead of `ok` when no device matched, so this can't look like a send again. Verified on the QA venue "Test".
 - Test bookings "Push Test (Claude)" on Test Cafe and on the QA venue "Test" were cancelled afterwards.
 - **Root cause found after publishing** (`public/OneSignalSDKWorker.js`): the push worker imported `cdn.onesignal.com/sdks/web/v16/OneSignalSDKWorker.js`, which is a 404 -- v16's worker is `OneSignalSDK.sw.js`. Chrome logged "ServiceWorker script evaluation failed", so no worker ever installed and no device could get a push token; OneSignal's export showed all 6 subscriptions ever made (WAGMI's included) without one. Broken since the integration shipped on 2026-09-07.
+- **Verified after publishing**: the owner's Chrome got a push token and the test alert was delivered (OneSignal: 1 successful, notification `66ca60e6…`). Devices left "opted in without a token" by the broken worker now re-subscribe on their own when the dashboard loads (`identifyPushUser`), and the bell only counts a device as on when it has a token. Note: DevTools phone emulation (or iOS outside a home-screen app) can't subscribe -- that is what made "Couldn't turn on alerts" appear during testing.
 
 ## 2026-10-03 — Design step 5: polish
 

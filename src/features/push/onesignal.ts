@@ -6,7 +6,12 @@ type OS = {
   logout: () => Promise<void>;
   User: {
     addTags: (t: Record<string, string>) => void;
-    PushSubscription: { optedIn?: boolean; optIn: () => Promise<void> };
+    PushSubscription: {
+      optedIn?: boolean;
+      token?: string | null;
+      optIn: () => Promise<void>;
+      optOut: () => Promise<void>;
+    };
   };
   Notifications: {
     permission: boolean;
@@ -40,8 +45,16 @@ export function identifyPushUser(userId: string, tenantId: string | null, role: 
     // or on another login) while OneSignal never subscribed this device: no
     // push token, so booking alerts reached nobody (2026-10-03). With
     // permission already given, optIn() subscribes without any prompt.
-    if (pushPermissionGranted() && !os.User.PushSubscription.optedIn) {
-      await os.User.PushSubscription.optIn();
+    const sub = os.User.PushSubscription;
+    if (pushPermissionGranted() && !sub.optedIn) {
+      await sub.optIn();
+    } else if (pushPermissionGranted() && sub.optedIn && !sub.token) {
+      // "Subscribed" with no token: the state devices were left in while the
+      // worker file was broken (until 2026-10-03). Subscribe again so Chrome
+      // creates the token. Desktop only -- phone emulation / iOS outside a
+      // home-screen app can't subscribe at all.
+      await sub.optOut();
+      await sub.optIn();
     }
   });
 }
@@ -65,7 +78,7 @@ export function askForPushPermission(): Promise<boolean> {
       try {
         if (!os.Notifications.isPushSupported()) return resolve(false);
         await os.User.PushSubscription.optIn();
-        resolve(!!os.User.PushSubscription.optedIn);
+        resolve(!!os.User.PushSubscription.optedIn && !!os.User.PushSubscription.token);
       } finally {
         clearTimeout(giveUp);
         resolve(false);
@@ -80,7 +93,8 @@ export function pushSubscribed(): Promise<boolean> {
     const giveUp = setTimeout(() => resolve(false), 10_000);
     withOneSignal((os) => {
       clearTimeout(giveUp);
-      resolve(!!os.User.PushSubscription.optedIn);
+      // A token is what actually receives alerts; opted in without one isn't on.
+      resolve(!!os.User.PushSubscription.optedIn && !!os.User.PushSubscription.token);
     });
   });
 }
