@@ -22,6 +22,7 @@ decision and the Mercury/Venus/Earth naming convention.
 - **Fix**: the button calls `User.PushSubscription.optIn()` and reports OneSignal's own subscribed state; the bell shows the button whenever OneSignal says this device isn't subscribed (`booking-bell.tsx`). Signing in on a device that already allows notifications now subscribes it silently (`identifyPushUser`). A blocked SDK (ad blocker) gives up after 15 s with a message instead of hanging.
 - **`notify-booking` v4** (deployed, matched the repo before): reports `no_subscribers` (with OneSignal's reason) instead of `ok` when no device matched, so this can't look like a send again. Verified on the QA venue "Test".
 - Test bookings "Push Test (Claude)" on Test Cafe and on the QA venue "Test" were cancelled afterwards.
+- **Root cause found after publishing** (`public/OneSignalSDKWorker.js`): the push worker imported `cdn.onesignal.com/sdks/web/v16/OneSignalSDKWorker.js`, which is a 404 -- v16's worker is `OneSignalSDK.sw.js`. Chrome logged "ServiceWorker script evaluation failed", so no worker ever installed and no device could get a push token; OneSignal's export showed all 6 subscriptions ever made (WAGMI's included) without one. Broken since the integration shipped on 2026-09-07.
 
 ## 2026-10-03 — Design step 5: polish
 
