@@ -11,6 +11,12 @@ export interface WhatsNewEntry {
  */
 export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
   {
+    id: "2026-10-04-booking-alerts",
+    date: "2026-10-04",
+    title: "Get an alert for every online booking",
+    body: "BYOB can alert this device the moment a customer books online, even when BYOB isn't the open tab. Turn it on once on each counter device:\n1. Click the bell at the top. While alerts are off it shows a pulsing red dot.\n2. Tap \u201cTurn on booking alerts\u201d.\n3. Choose Allow when your browser asks.\nBrowser blocked it? Click the icon left of the web address, set Notifications to Allow, then reload.\nOn iPhone or iPad, first add BYOB to your home screen (Share \u2192 Add to Home Screen) and open it from there.",
+  },
+  {
     id: "2026-10-03-tidier-screens",
     date: "2026-10-03",
     title: "Tidier amounts and screens",

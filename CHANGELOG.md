@@ -14,6 +14,15 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-10-04 — Turning on booking alerts: steps in the bell and What's New
+
+App code only, no database changes.
+
+- **Bell** (`booking-notifications/booking-bell.tsx`): the pulsing red dot now also shows while booking alerts are off on this device (OneSignal has no push token for it), not only for unseen bookings. The panel leads with a red "alerts are off" section: numbered steps and a "Turn on booking alerts" button. If the browser blocks notifications it shows how to allow them; on iPhone/iPad outside the home-screen app it says to add BYOB to the home screen first; browsers without web push are told which to use. Replaces the old button at the bottom of the panel.
+- **Rules** in `push/alert-setup.ts` (+ tests): on / ask / blocked / ios-home-screen / unsupported, and which of them make the bell pulse.
+- **What's New**: "Get an alert for every online booking" with the steps; entries can now have line breaks (`WhatsNewMenu.tsx`, `whitespace-pre-line`).
+- With "reduce motion" on, the dot stays solid red instead of pulsing (design step 5).
+
 ## 2026-10-03 — Push alerts: devices weren't actually subscribing
 
 `ONESIGNAL_REST_API_KEY` set as a Supabase Edge Function secret (by the owner). The server side works (bookings trigger → `notify-booking` → OneSignal), but checked through the OneSignal connector, **no alert ever reached a device**: the owner's Chrome had notifications allowed for the site, yet its OneSignal subscription had no push token (`notification_types -99`), so OneSignal dropped every alert ("All included players are not subscribed") while answering 200.

@@ -76,7 +76,9 @@ export function WhatsNewMenu({ expanded }: { expanded: boolean }) {
                     })}
                   </div>
                 </div>
-                <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{entry.body}</p>
+                <p className="mt-1.5 whitespace-pre-line text-xs leading-relaxed text-muted-foreground">
+                  {entry.body}
+                </p>
               </div>
             ))}
           </div>
