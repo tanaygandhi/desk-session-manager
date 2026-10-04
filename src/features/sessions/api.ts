@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { activeBranchId } from "@/features/branches/active-branch";
 import { getCurrentUserContext } from "@/lib/tenant-context";
 import { istStartOfDay } from "@/lib/time";
 
@@ -40,7 +41,9 @@ export async function stopSession(params: {
   discount_reason?: string;
 }) {
   const { data, error } = await supabase.functions.invoke("stop-session", {
-    body: params,
+    // The branch this tab is in: the function looks the session up as this user
+    // in that branch (the database still checks the user belongs to it).
+    body: { ...params, branch_id: activeBranchId() ?? undefined },
   });
   if (error) throw error;
   if (data.error) throw new Error(data.error);
@@ -55,10 +58,7 @@ export async function getTodayRevenue(): Promise<number> {
     .eq("status", "completed")
     .gte("ended_at", startOfDay.toISOString());
   if (error) throw error;
-  return (data ?? []).reduce(
-    (sum, row: any) => sum + Number(row.total_charged ?? 0),
-    0,
-  );
+  return (data ?? []).reduce((sum, row: any) => sum + Number(row.total_charged ?? 0), 0);
 }
 
 export interface DbSessionHistoryRow {
@@ -83,9 +83,7 @@ export interface DbSessionHistoryRow {
   services_total: number;
 }
 
-export async function fetchSessionHistory(
-  limit = 200,
-): Promise<DbSessionHistoryRow[]> {
+export async function fetchSessionHistory(limit = 200): Promise<DbSessionHistoryRow[]> {
   const { data, error } = await supabase.rpc("get_session_history", {
     p_limit: limit,
   });

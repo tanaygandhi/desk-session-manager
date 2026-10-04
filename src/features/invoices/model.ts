@@ -2,7 +2,7 @@ import { type RateCard, type CafeProfile } from "@/components/settings-tabs";
 import { formatDate, formatDateTime, istDateKey } from "@/lib/time";
 import { paymentLabel, receiptLines } from "@/features/invoices/receipt-lines";
 import { type Station, calcCharge, effectiveStart } from "@/features/stations/model";
-import { currencySymbol } from "@/lib/currency";
+import { currencySymbol, formatMoney } from "@/lib/currency";
 
 export type InvoiceStatus = "paid" | "issued" | "void";
 
@@ -50,8 +50,9 @@ export const EMPTY_INVOICE: InvoiceRecord = {
   status: "issued",
 };
 
+/** Invoices keep two decimals, as GST invoices print them: "₹1,416.00". */
 export function money(n: number): string {
-  return `${currencySymbol()}${n.toFixed(2)}`;
+  return formatMoney(n, currencySymbol(), { paise: "always" });
 }
 
 export function invoiceStatusClass(status: InvoiceStatus): string {

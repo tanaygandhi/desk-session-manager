@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { activeBranchId } from "@/features/branches/active-branch";
 
 export interface CurrentUserContext {
   userId: string;
@@ -32,7 +33,9 @@ export async function getCurrentUserContext(): Promise<CurrentUserContext> {
   if (error) throw error;
   const row = data as { tenant_id?: string; role?: string } | null;
   if (!row?.tenant_id) throw new Error("No workspace found for this account");
-  return { userId: user.id, tenantId: row.tenant_id, role: row.role ?? null };
+  // The branch this tab is in (the database uses the same one, from the
+  // request header); the profile's venue is the home branch.
+  return { userId: user.id, tenantId: activeBranchId() ?? row.tenant_id, role: row.role ?? null };
 }
 
 /** Convenience wrapper for call sites that only need the tenant id. */

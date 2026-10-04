@@ -3,6 +3,7 @@ import { Settings, Menu, GripVertical, Lock, RotateCcw } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { type SettingsTab } from "@/features/dashboard/screen-url";
+import { BranchesTab } from "@/features/branches/branches-tab";
 import {
   RateCardsTab,
   StationsSettingsTab,
@@ -87,7 +88,9 @@ export function SettingsPage({
         }}
         className="w-full"
       >
-        <TabsList className="mb-6 flex-wrap">
+        {/* h-auto: the base pill is a fixed 36px, so the wrapped second row of tabs
+            spilled outside it at phone width (QA round 3). */}
+        <TabsList className="mb-6 h-auto flex-wrap justify-start gap-y-1">
           <TabsTrigger value="modules">Modules</TabsTrigger>
           <TabsTrigger value="rates">Rate Cards</TabsTrigger>
           <TabsTrigger value="services">Services</TabsTrigger>
@@ -95,6 +98,7 @@ export function SettingsPage({
           <TabsTrigger value="fnb">Menu Items</TabsTrigger>
           <TabsTrigger value="staff">Staff</TabsTrigger>
           <TabsTrigger value="business">Business Profile</TabsTrigger>
+          <TabsTrigger value="branches">Branches</TabsTrigger>
           <TabsTrigger value="security">Security</TabsTrigger>
         </TabsList>
 
@@ -258,6 +262,9 @@ export function SettingsPage({
         </TabsContent>
         <TabsContent value="business" className="mt-0">
           <BusinessProfileTab profile={cafeProfile} setProfile={setCafeProfile} />
+        </TabsContent>
+        <TabsContent value="branches" className="mt-0">
+          <BranchesTab />
         </TabsContent>
         <TabsContent value="security" className="mt-0">
           <SecuritySettings />

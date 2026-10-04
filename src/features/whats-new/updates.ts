@@ -11,6 +11,102 @@ export interface WhatsNewEntry {
  */
 export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
   {
+    id: "2026-10-04-booking-alerts",
+    date: "2026-10-04",
+    title: "Get an alert for every online booking",
+    body: "BYOB can alert this device the moment a customer books online, even when BYOB isn't the open tab. Turn it on once on each counter device:\n1. Click the bell at the top. While alerts are off it shows a pulsing red dot.\n2. Tap \u201cTurn on booking alerts\u201d.\n3. Choose Allow when your browser asks.\nBrowser blocked it? Click the icon left of the web address, set Notifications to Allow, then reload.\nOn iPhone or iPad, first add BYOB to your home screen (Share \u2192 Add to Home Screen) and open it from there.",
+  },
+  {
+    id: "2026-10-03-tidier-screens",
+    date: "2026-10-03",
+    title: "Tidier amounts and screens",
+    body: "Every amount is now written the same way, e.g. ₹1,20,000 and ₹389.40 (invoices keep ₹1,416.00). Revenue in Analytics shows a bar per day, and small changes like −0.4% are grey instead of red. Bill buttons are easier to read and tap, the card's + Item button is now + F&B, and the app follows your device's reduce-motion setting.",
+  },
+  {
+    id: "2026-10-03-safer-cancel",
+    date: "2026-10-03",
+    title: "Cancelling a session now asks first",
+    body: "Cancel Session (no charge) now shows what is being written off and asks why before it cancels, and you can Undo it for a few seconds afterwards. Owners can set an amount in Settings > Staff above which a cancel needs an owner or manager PIN. The shift summary lists cancels separately, with their reasons, instead of counting them as sessions.",
+  },
+  {
+    id: "2026-10-03-bookings-addons-shifts",
+    date: "2026-10-03",
+    title: "Safer bookings, clearer add-ons and shifts",
+    body: 'Bookings with "Any station" now take a free station of that type, and are refused when none is free or the time has passed. Checking in a booking opens Start Session for its station with the customer filled in. Add-on sales show the price with tax before you confirm, use each service\'s own tax rate, and end with a receipt. When you end a shift you can enter the cash in the drawer, and the summary shows any shortfall. The shift button warns when a shift has been open over 12 hours.',
+  },
+  {
+    id: "2026-10-03-menu-and-rates",
+    date: "2026-10-03",
+    title: "Menu items and rate cards, tidied up",
+    body: "Menu items with no stock count can now be sold (they used to show Out of stock); leave Stock blank to sell an item without counting it. The stock + and − buttons are bigger and keep up with quick taps. Happy Hour only accepts real hours, a rate card with no station type ticked is offered on every type, and Transfer won't move a session to a station its rate isn't set for. Prices show both decimals, e.g. ₹2.50.",
+  },
+  {
+    id: "2026-10-03-percent-discount",
+    date: "2026-10-03",
+    title: "% discounts now cover the whole bill",
+    body: "A % discount used to come off the session charge only, so 5% off a bill with ₹100 of play and ₹1,380 of food took off just ₹5. It now comes off the whole bill, food and drink included: ₹74 in that example. ₹ discounts work as before.",
+  },
+  {
+    id: "2026-10-03-stations-board",
+    date: "2026-10-03",
+    title: "A faster Stations screen",
+    body: "Each session now shows the amount to collect, with GST included, as its biggest number, plus what the next block will add and when. Sessions left running over 6 hours come first. Bill, Pause and Item are bigger buttons, and free stations sit in one strip with a Start button each. Shift, Add-ons and Transfer are at the top, and today's revenue is still hidden until you tap the eye.",
+  },
+  {
+    id: "2026-10-02-analytics-adds-up",
+    date: "2026-10-02",
+    title: "Analytics now counts every sale",
+    body: "Revenue now includes food and drink sold at the counter without a session, and anything billed outside a session. The F&B Revenue tile shows food and drink (it was showing something else), New Customers counts the customers you added, and the Today chart counts each bill once instead of once for every hour it ran. Numbers refresh every 5 minutes. Past days have been recalculated.",
+  },
+  {
+    id: "2026-10-02-shift-totals",
+    date: "2026-10-02",
+    title: "Shift totals that match your cash drawer",
+    body: "The shift panel now shows revenue, sessions, cash, UPI and card as you go, refreshing every 20 seconds, and the end-of-shift summary shows the same numbers. Everything billed while the shift was open counts, including counter sales and each part of a split bill. Food and drink also stays on a station's running total after a transfer or a refresh.",
+  },
+  {
+    id: "2026-10-02-long-sessions",
+    date: "2026-10-02",
+    title: "Warning for sessions left running",
+    body: "A session running over 6 hours turns its card rose with a striped top edge (red after 12 hours), and a banner at the top of Stations lists them. Open one to end or bill it, or tap Still playing to hide it from the banner for 2 hours. Paused time doesn't count.",
+  },
+  {
+    id: "2026-10-02-suggestions",
+    date: "2026-10-02",
+    title: "Suggestions box",
+    body: "Have an idea, a problem or something you like? Tap the lightbulb in the sidebar, or Send a suggestion in your account menu. It goes straight to the BYOB team.",
+  },
+  {
+    id: "2026-10-01-branches",
+    date: "2026-10-01",
+    title: "Run more than one branch",
+    body: "The coloured pill next to BYOB shows which branch you're in; tap it to switch. Add a branch from the pill or Settings > Branches: you can copy your current branch's stations, prices, menu and settings, or start fresh. Each branch has its own staff PINs, bills and invoice numbers. Give each branch a name in Settings > Business Profile.",
+  },
+  {
+    id: "2026-10-01-screens-heatmap",
+    date: "2026-10-01",
+    title: "Refresh keeps your place",
+    body: "Each screen now has its own web address, so refreshing the page keeps you where you were and the browser's Back button goes to the previous screen. The heatmap and peak hours now show late nights after 11 PM too.",
+  },
+  {
+    id: "2026-09-29-india-time",
+    date: "2026-09-29",
+    title: "Analytics on India time, clearer bills and errors",
+    body: "Analytics days and busy hours now follow India time. On the bill, the split payment shows what's still to collect, discount boxes explain when an amount is capped, and a zero bill asks before closing. Error messages are now plain English, and long business names no longer push the receipt off the screen.",
+  },
+  {
+    id: "2026-09-27-two-factor",
+    date: "2026-09-27",
+    title: "Two-factor sign-in for owners",
+    body: "Owners can protect their account with an authenticator app code (Settings > Security). It becomes required from 16 October. Password-reset links now always ask for a new password before opening BYOB.",
+  },
+  {
+    id: "2026-09-23-safety",
+    date: "2026-09-23",
+    title: "Safer PINs and transfers",
+    body: "The default owner PIN 1234 has been removed, so set your own PIN in Settings > Staff. Transferring a session between stations now saves reliably, and Cancel (no charge) closes a session at zero.",
+  },
+  {
     id: "2026-09-21-online-booking",
     date: "2026-09-21",
     title: "Customers can book online",

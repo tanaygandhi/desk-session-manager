@@ -19,6 +19,7 @@ import {
   sessionIdOf,
   tokenClaim,
 } from "@/features/auth/recovery";
+import { loadActiveBranch, useActiveBranchId } from "@/features/branches/active-branch";
 
 export interface AuthProfile {
   id: string;
@@ -32,7 +33,10 @@ export interface AuthContextValue {
   user: User | null;
   session: Session | null;
   loading: boolean;
+  /** tenant_id is the branch this tab is in (see homeTenantId for the account's own venue). */
   profile: AuthProfile | null;
+  /** The venue the account was created with (its home branch). */
+  homeTenantId: string | null;
   /** Authenticated but no profile row yet — needs onboarding. */
   isNewUser: boolean;
   profileLoading: boolean;
@@ -52,6 +56,7 @@ const AuthCtx = createContext<AuthContextValue>({
   session: null,
   loading: true,
   profile: null,
+  homeTenantId: null,
   isNewUser: false,
   profileLoading: false,
   refreshProfile: async () => null,
@@ -59,6 +64,16 @@ const AuthCtx = createContext<AuthContextValue>({
   recovering: false,
   endRecovery: () => {},
 });
+
+/**
+ * Restores this tab's branch for the signed-in owner before the new session
+ * renders. PIN staff (a tenant_id claim in the token) are always in their own
+ * branch, so they never get one.
+ */
+function syncBranch(session: Session | null) {
+  const pinStaff = Boolean(tokenClaim(session?.access_token, "tenant_id"));
+  loadActiveBranch(session && !pinStaff ? session.user.id : null);
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
@@ -135,6 +150,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           markRecovery(nextSessionId);
         }
         setRecoveryTick((t) => t + 1);
+        syncBranch(next);
         setSession(next);
         setLoading(false);
         // Google is a redirect flow — this listener firing SIGNED_IN is the only
@@ -163,6 +179,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .getSession()
       .then(({ data }) => {
         if (!active) return;
+        syncBranch(data.session ?? null);
         setSession(data.session ?? null);
         setLoading(false);
       })
@@ -216,11 +233,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [session?.user?.id, session?.user?.email, profile?.tenant_id, profile?.role]);
 
+  const branchId = useActiveBranchId();
+
   const value: AuthContextValue = {
     user: session?.user ?? null,
     session,
     loading,
-    profile,
+    profile: profile && branchId ? { ...profile, tenant_id: branchId } : profile,
+    homeTenantId: profile?.tenant_id ?? null,
     profileLoading,
     isNewUser: Boolean(userId) && profileCheckedKey === profileKey && !profile,
     refreshProfile: async () => {
@@ -238,6 +258,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } catch (err) {
         console.warn("[Auth] Sign out failed:", (err as Error)?.message);
       }
+      syncBranch(null);
       setSession(null);
       setProfile(null);
       setProfileCheckedKey(null);

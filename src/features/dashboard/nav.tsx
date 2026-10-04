@@ -1,9 +1,10 @@
-import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { Lightbulb, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { motion } from "framer-motion";
 import { WhatsNewMenu } from "@/features/whats-new/WhatsNewMenu";
+import { openSuggestions } from "@/features/suggestions/store";
 import {
   CUSTOMERS_NAV,
   type NavItem,
@@ -109,6 +110,12 @@ export function SidebarNav({
         />
         <WhatsNewMenu expanded={expanded} />
         <SidebarItem
+          item={SUGGESTIONS_ITEM}
+          expanded={expanded}
+          active={false}
+          onClick={openSuggestions}
+        />
+        <SidebarItem
           item={SETTINGS_NAV}
           expanded={expanded}
           active={active === SETTINGS_NAV.key}
@@ -119,13 +126,16 @@ export function SidebarNav({
   );
 }
 
+/** Opens the suggestions box (not a screen). */
+const SUGGESTIONS_ITEM = { label: "Suggestions", icon: Lightbulb };
+
 function SidebarItem({
   item,
   expanded,
   active,
   onClick,
 }: {
-  item: NavItem;
+  item: Pick<NavItem, "label" | "icon">;
   expanded: boolean;
   active: boolean;
   onClick: () => void;

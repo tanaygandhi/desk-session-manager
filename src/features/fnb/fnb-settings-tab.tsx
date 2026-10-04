@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ListSkeleton, RefreshingBadge } from "@/components/settings-skeletons";
 import { GripVertical, Minus, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -44,7 +44,8 @@ import { useDiscardConfirm } from "@/hooks/use-discard-confirm";
 import * as fnbApi from "./api";
 import type { DbFnbCategory, DbFnbItem } from "./api";
 import { loadFnbMenu } from "./menu-store";
-import { useCurrency } from "@/lib/currency";
+import { createStockSaver } from "./stock-saver";
+import { formatMoney, useCurrency } from "@/lib/currency";
 
 interface Draft {
   id?: string;
@@ -119,9 +120,20 @@ export function FnbSettingsTab() {
     });
   }, [items, search, categoryFilter, showInactive]);
 
+  /** "Drinks" and "drinks" used to sit side by side (QA M13). */
+  const categoryTaken = (name: string, exceptId?: string) =>
+    categories.find(
+      (c) => c.id !== exceptId && c.name.trim().toLowerCase() === name.trim().toLowerCase(),
+    );
+
   const addCategory = async () => {
     const name = newCategory.trim();
     if (!name) return;
+    const taken = categoryTaken(name);
+    if (taken) {
+      toast.error(`"${taken.name}" already exists`);
+      return;
+    }
     setNewCategory("");
     try {
       await fnbApi.createFnbCategory(name, categories.length);
@@ -137,6 +149,11 @@ export function FnbSettingsTab() {
     const name = catName.trim();
     setEditingCatId(null);
     if (!name) return;
+    const taken = categoryTaken(name, id);
+    if (taken) {
+      toast.error(`"${taken.name}" already exists`);
+      return;
+    }
     setCategories((prev) => prev.map((c) => (c.id === id ? { ...c, name } : c)));
     try {
       await fnbApi.updateFnbCategory(id, name);
@@ -196,7 +213,7 @@ export function FnbSettingsTab() {
       name: item.name,
       price: String(item.price),
       categoryId: item.category_id,
-      stock: String(item.stock ?? 0),
+      stock: item.stock == null ? "" : String(item.stock),
     };
     setEditing(draft);
     discard.markSnapshot(draft);
@@ -220,11 +237,14 @@ export function FnbSettingsTab() {
     if (!editing) return;
     const name = editing.name.trim();
     const price = Number(editing.price);
-    const stock = Number(editing.stock);
+    // Blank stock = not counted: the item sells without a limit.
+    const stock = editing.stock.trim() === "" ? null : Number(editing.stock);
     const categoryId = editing.categoryId;
     if (!name) return setError("Item name is required");
     if (!Number.isFinite(price) || price < 0) return setError("Enter a valid price");
-    if (!Number.isFinite(stock) || stock < 0) return setError("Enter a valid stock quantity");
+    if (stock !== null && !(Number.isInteger(stock) && stock >= 0)) {
+      return setError("Stock must be a whole number, 0 or more");
+    }
     if (!categoryId) return setError("Add a category first, then pick it here");
 
     try {
@@ -244,17 +264,28 @@ export function FnbSettingsTab() {
     }
   };
 
-  const adjustStock = async (item: DbFnbItem, delta: number) => {
-    const next = Math.max(0, (item.stock ?? 0) + delta);
-    setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, stock: next } : i)));
-    try {
-      await fnbApi.updateFnbItem(item.id, { stock: next });
-      await loadFnbMenu();
-    } catch (err) {
+  const stockSaver = useRef<ReturnType<typeof createStockSaver> | null>(null);
+  stockSaver.current ??= createStockSaver({
+    save: async (id, delta) => {
+      const stock = await fnbApi.adjustFnbStock(id, delta);
+      void loadFnbMenu();
+      return stock;
+    },
+    // The server's count, which includes any sales made since the page loaded.
+    onSaved: (id, stock) =>
+      setItems((prev) => prev.map((i) => (i.id === id ? { ...i, stock } : i))),
+    onError: (_id, err) => {
       console.warn("[Supabase] Stock update failed:", (err as Error)?.message);
       toast.error("Could not update stock");
-      await refetch();
-    }
+      void refetch();
+    },
+  });
+  // Leaving the tab mid-burst still saves the last count.
+  useEffect(() => () => stockSaver.current?.flush(), []);
+
+  const adjustStock = (item: DbFnbItem, delta: number) => {
+    const next = stockSaver.current!.bump(item.id, item.stock ?? 0, delta);
+    setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, stock: next } : i)));
   };
 
   const toggleActive = async (item: DbFnbItem, active: boolean) => {
@@ -436,7 +467,9 @@ export function FnbSettingsTab() {
           <p className="text-sm text-muted-foreground">
             {items.length === 0
               ? "No menu items yet. Add your first item."
-              : "No items match your filters."}
+              : !showInactive && items.every((i) => !i.active)
+                ? "Every item is archived. Turn on Show archived to see them."
+                : "No items match your filters."}
           </p>
         </div>
       )}
@@ -466,7 +499,7 @@ export function FnbSettingsTab() {
                           Archived
                         </Badge>
                       )}
-                      {item.active && (item.stock ?? 0) <= 0 && (
+                      {item.active && item.stock !== null && item.stock <= 0 && (
                         <Badge variant="destructive" className="rounded-full px-2 py-0 text-[10px]">
                           Out of stock
                         </Badge>
@@ -474,34 +507,42 @@ export function FnbSettingsTab() {
                     </div>
                   </TableCell>
                   <TableCell className="text-muted-foreground">{item.category}</TableCell>
-                  <TableCell className="tabular-nums">
-                    {cur}
-                    {item.price}
-                  </TableCell>
+                  <TableCell className="tabular-nums">{formatMoney(item.price, cur)}</TableCell>
                   <TableCell>
-                    <div className="flex items-center gap-1.5">
-                      <Button
-                        variant="outline"
-                        size="icon"
-                        className="h-7 w-7"
-                        aria-label={`Decrease stock for ${item.name}`}
-                        disabled={!item.active || (item.stock ?? 0) <= 0}
-                        onClick={() => adjustStock(item, -1)}
+                    {item.stock === null ? (
+                      // Not counted: no stepper, so a stray tap can't start a
+                      // count of 1. Set a number in Edit to start counting.
+                      <span
+                        className="text-xs text-muted-foreground"
+                        title="Stock isn't counted for this item. Set a number in Edit to start counting."
                       >
-                        <Minus className="h-3 w-3" />
-                      </Button>
-                      <span className="w-8 text-center tabular-nums">{item.stock ?? 0}</span>
-                      <Button
-                        variant="outline"
-                        size="icon"
-                        className="h-7 w-7"
-                        aria-label={`Increase stock for ${item.name}`}
-                        disabled={!item.active}
-                        onClick={() => adjustStock(item, 1)}
-                      >
-                        <Plus className="h-3 w-3" />
-                      </Button>
-                    </div>
+                        No count
+                      </span>
+                    ) : (
+                      <div className="flex items-center gap-1">
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          className="h-9 w-9"
+                          aria-label={`Decrease stock for ${item.name}`}
+                          disabled={!item.active || item.stock <= 0}
+                          onClick={() => adjustStock(item, -1)}
+                        >
+                          <Minus className="h-3.5 w-3.5" />
+                        </Button>
+                        <span className="w-10 text-center tabular-nums">{item.stock}</span>
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          className="h-9 w-9"
+                          aria-label={`Increase stock for ${item.name}`}
+                          disabled={!item.active}
+                          onClick={() => adjustStock(item, 1)}
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    )}
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-1">
@@ -579,16 +620,20 @@ export function FnbSettingsTab() {
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label htmlFor="fnb-stock">
-                      Stock <span className="text-destructive">*</span>
-                    </Label>
+                    <Label htmlFor="fnb-stock">Stock</Label>
                     <Input
                       id="fnb-stock"
                       type="number"
                       min={0}
+                      step={1}
+                      placeholder="Not counted"
+                      aria-describedby="fnb-stock-hint"
                       value={editing.stock}
                       onChange={(e) => setEditing({ ...editing, stock: e.target.value })}
                     />
+                    <p id="fnb-stock-hint" className="text-xs text-muted-foreground">
+                      Leave blank to sell without counting.
+                    </p>
                   </div>
                 </div>
                 <div className="space-y-1.5">

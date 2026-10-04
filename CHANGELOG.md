@@ -14,6 +14,242 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-10-04 — Turning on booking alerts: steps in the bell and What's New
+
+App code only, no database changes.
+
+- **Bell** (`booking-notifications/booking-bell.tsx`): the pulsing red dot now also shows while booking alerts are off on this device (OneSignal has no push token for it), not only for unseen bookings. The panel leads with a red "alerts are off" section: numbered steps and a "Turn on booking alerts" button. If the browser blocks notifications it shows how to allow them; on iPhone/iPad outside the home-screen app it says to add BYOB to the home screen first; browsers without web push are told which to use. Replaces the old button at the bottom of the panel.
+- **Rules** in `push/alert-setup.ts` (+ tests): on / ask / blocked / ios-home-screen / unsupported, and which of them make the bell pulse.
+- **What's New**: "Get an alert for every online booking" with the steps; entries can now have line breaks (`WhatsNewMenu.tsx`, `whitespace-pre-line`).
+- With "reduce motion" on, the dot stays solid red instead of pulsing (design step 5).
+
+## 2026-10-03 — Push alerts: devices weren't actually subscribing
+
+`ONESIGNAL_REST_API_KEY` set as a Supabase Edge Function secret (by the owner). The server side works (bookings trigger → `notify-booking` → OneSignal), but checked through the OneSignal connector, **no alert ever reached a device**: the owner's Chrome had notifications allowed for the site, yet its OneSignal subscription had no push token (`notification_types -99`), so OneSignal dropped every alert ("All included players are not subscribed") while answering 200.
+
+- **Cause** (`features/push/onesignal.ts`): "Get booking alerts on this device" only called `Notifications.requestPermission()`. With permission already granted that does nothing, so OneSignal never subscribed the device -- and the bell then hid the button because it read the browser permission, so alerts looked on.
+- **Fix**: the button calls `User.PushSubscription.optIn()` and reports OneSignal's own subscribed state; the bell shows the button whenever OneSignal says this device isn't subscribed (`booking-bell.tsx`). Signing in on a device that already allows notifications now subscribes it silently (`identifyPushUser`). A blocked SDK (ad blocker) gives up after 15 s with a message instead of hanging.
+- **`notify-booking` v4** (deployed, matched the repo before): reports `no_subscribers` (with OneSignal's reason) instead of `ok` when no device matched, so this can't look like a send again. Verified on the QA venue "Test".
+- Test bookings "Push Test (Claude)" on Test Cafe and on the QA venue "Test" were cancelled afterwards.
+- **Root cause found after publishing** (`public/OneSignalSDKWorker.js`): the push worker imported `cdn.onesignal.com/sdks/web/v16/OneSignalSDKWorker.js`, which is a 404 -- v16's worker is `OneSignalSDK.sw.js`. Chrome logged "ServiceWorker script evaluation failed", so no worker ever installed and no device could get a push token; OneSignal's export showed all 6 subscriptions ever made (WAGMI's included) without one. Broken since the integration shipped on 2026-09-07.
+- **Verified after publishing**: the owner's Chrome got a push token and the test alert was delivered (OneSignal: 1 successful, notification `66ca60e6…`). Devices left "opted in without a token" by the broken worker now re-subscribe on their own when the dashboard loads (`identifyPushUser`), and the bell only counts a device as on when it has a token. Note: DevTools phone emulation (or iOS outside a home-screen app) can't subscribe -- that is what made "Couldn't turn on alerts" appear during testing.
+
+## 2026-10-03 — Design step 5: polish
+
+App code only, no database changes. From the Impeccable critique; several items (44px board buttons, keyboard-reachable cards, named filter chips, darker Bill button) were already done by the Stations board redesign.
+
+- **Contrast**: Generate Bill and Confirm Payment were white on emerald-600 (3.8:1); now emerald-700 (about 5.4:1) and 44px tall (`sessions/session-details.tsx`). Analytics badges use the darker 700 text.
+- **Tap targets**: the long-session banner's Open / Still playing are 44px on phones (`sessions/long-sessions-banner.tsx`).
+- **Words**: "Estimated charge" in session details is now "Session charge", as on the bill. The card's "+ Item" is "+ F&B".
+- **Screen readers**: the long-session banner is `role="status"`, not `alert`; it was read out again every minute as the times ticked.
+- **Reduced motion**: the device's "reduce motion" setting now stops the pulsing dots and other CSS animations (`styles.css`, still ending each animation so Radix unlocks clicks) and Framer Motion animations (`MotionConfig reducedMotion="user"` in `routes/__root.tsx`).
+- **Analytics** (`analytics/analytics-view.tsx`, `analytics/change-badge.ts` + tests): revenue as daily bars instead of a smoothed curve that drew values between days; changes under 1% show grey ("−0.4%") instead of a red alarm; Sessions by Device says "No sessions in this period" instead of rendering blank.
+- **Theme switch** (`routes/index.tsx`): transitions are off for the frame the theme changes, so text no longer sits dark-on-dark for a moment.
+- **Branch menu** (`branches/branch-pill.tsx`): the "8 stations · 5 live" line wraps instead of being cut off.
+
+## 2026-10-03 — Design step 4: one amount format
+
+App code only, no database changes. Every amount on screen now goes through `formatMoney` / `priceText` in `lib/currency.ts` (tested in `lib/currency.test.ts`); the same screen used to mix ₹1200, ₹365.8, ₹310.00, ₹4153.60 and ₹13,420.
+
+- Grouped: lakh/crore for ₹ (₹1,20,000), thousands for other currencies (€1,200.50).
+- Whole amounts stay short (₹80); anything with paise shows both digits (₹389.40). A minus goes before the symbol (−₹50).
+- Invoices (`features/invoices/model.ts`) keep two decimals, as GST invoices print them, now grouped: ₹1,416.00.
+- Replaced the separate formatters on the Stations board (`board-model.ts`, was always .00), Staff, Analytics (was rounded to the rupee; chart tooltip used the browser's locale), Customers, the bill (taxable amount, tax, split lines), Start Session prices, toasts, and the public booking page.
+- Unchanged on purpose: the split-payment text saved with a session ("Cash ₹100.00 + UPI ₹50.00"), which the shift summary reads back.
+
+## 2026-10-03 — Design step 3: safer "Cancel Session (no charge)"
+
+Database change, live (dry-run on Test Cafe in a rolled-back transaction first): `20261003_void_safety`.
+App changes go live when `main` is published; the live app's one-argument call keeps working until then.
+
+- **Confirm + reason** (`features/sessions/void-confirm.tsx`, rules in `features/stations/void-rules.ts`): the button (same label) now opens a confirm screen with the station, customer, time played and the amount written off, and a reason (Started by mistake / Customer left without playing / On the house / Other with a note).
+- **Undo**: "Session cancelled" toast with Undo for 10 seconds; `restore_voided_session` puts the session back (active or paused, same start time and tab) within 2 minutes if the station is still free, and takes back the customer visit the cancel counted.
+- **Manager PIN** (Settings > Staff, `features/staff/void-pin-limit.tsx`): `tenants.void_pin_above`; cancels above it need an owner or manager PIN unless an owner or manager is signed in. Empty = never ask (the default for every venue, so nothing changes until an owner sets it). Checked on the server; 5 wrong PINs in 15 minutes lock approval for that venue.
+- **Recorded**: `sessions.voided_at / voided_by / void_reason / void_amount / void_approved_by / void_prev_status`, plus `audit_log` rows (`session.voided`, `session.void_undone`, `void.pin_failed`). The amount saved is what the screen showed, never less than the tab's food and drink.
+- **Shift summary** (`shift_summary`, `features/shifts/api.ts`, shift panel): cancels are listed on their own ("Cancelled with no charge: 2 · ₹1,450 written off") and no longer counted in Sessions, Free sessions, average duration or F&B revenue -- the food and drink on a cancelled tab was being counted as F&B revenue though never charged. Older cancels are recognised by "Ended without billing" and show "Not recorded" as the reason; no existing row was changed.
+
+## 2026-10-03 — QA round 3: bookings, add-ons, rewards, shifts, branches
+
+Database changes, all live (each dry-run on Test Cafe in a rolled-back transaction first):
+`20261003_booking_checks`, `20261003_booking_midnight_checkin`, `20261003_membership_plan_checks`,
+`20261003_addon_service_tax`, `20261003_shift_cash_count`, `20261003_invoice_branch_name`,
+`20261003_adjust_fnb_stock`. App changes go live when `main` is published.
+
+- **Bookings (R1, R5, R6, R14)**: see INCIDENTS.md #12.
+  - `create_booking`: "Any station" books a free station of the type or refuses; no past times (15-minute grace), nothing past 23:59, 15 min–12 h.
+  - `checkin_booking`: same day only, from 30 minutes before the start until its end; returns the customer.
+  - App: the form checks first (`features/bookings/booking-rules.ts`) and no longer adds a booking the server refused. Check-in opens Start Session for the booked station, filled in, and links the session (`bookings.session_id`) (`features/bookings/checkin-flow.ts`). Booking lists show the station.
+  - The first click after picking from any dropdown was swallowed: the dropdown's closing animation kept the page click-blocked, forever in a background tab (`components/ui/select.tsx`, no closing animation now).
+- **Loyalty (R2)**: no ceiling, as decided (the owner chooses); the screen shows the share of every bill given back and warns above 10%. Negatives refused (`features/membership/rules.ts`).
+- **Membership plans (R4, R12)**: 1–3,650 days, discounts 0–100%, multiplier 0–10, free hours up to 744 a month, price 0 or more. Same limits as a database check (new and edited rows). Delete uses the in-app confirm.
+- **Add-ons (R3, R9, R13)**:
+  - The confirm button shows tax: €3 at 19% says €3.57, matching the invoice (`features/services/addon-quote.ts`).
+  - A service's own tax rate was never saved (the field was dropped on save) or used. It's saved now (0–100%) and `record_addon_sale` taxes each line at it, else the business rate, with a tax line per rate. Quantity must be 1–999.
+  - Optional customer phone for walk-in add-ons; a receipt view after confirming.
+  - Not yet: service-billed *sessions* still use the business rate at checkout (that's the separately deployed `stop-session`).
+- **Shifts (R7, R8)**: the dashboard reads the open shift on load (it said "Start shift" after a reload) and shows "Shift open 20h" from 12 hours, with a warning in the panel. End shift takes the cash counted; `shifts.cash_counted` / `cash_difference` store it and the summary says "₹50 short" (`features/shifts/shift-rules.ts`).
+- **Branch receipts (R10)**: a branch keeps the business name, so receipts at "Bristol 2 Branch" read "Test". Invoices at a named branch now read "Test · Bristol 2 Branch" (trigger on `invoices`); Business Profile previews it. WAGMI has no branch name, so its receipts are unchanged.
+- **Display (R15)**: Revenue tiles use a currency-neutral icon (not ₹); Staff keeps paise (€2.50 not €3); "UPI" not "Upi"; booking rows show their station; neutral service placeholder; Settings tabs no longer spill outside their background on phones; Station Utilization is occupied ÷ available minutes for the period, one decimal below 10% (0.1%, not 0% beside a −70% badge) (`features/analytics/utilization.ts`).
+- **Audit follow-ups**: Menu Items stock +/− sends the change to `adjust_fnb_stock` (it overwrote counter sales made since the page loaded) and isn't shown for items with no count; rate cards saved with Happy Hour on but no hours can be edited again; the logins list re-reads only on the first heartbeat and on returning to the tab.
+- **Transfer F&B (C3)**: fixed 2 Oct (`5ffbd01`) and live; round 3 didn't re-test it.
+
+## 2026-10-03 — QA leftovers: stock, Happy Hour, station types, smaller fixes
+
+App code only, no database changes. From the 2 Oct QA notes (H3, H5, H6, M1, M4, M6, M13, M14, M17) and the design critique ("Infinity left").
+
+- **Stock that isn't counted** (`features/fnb/api.ts`, `menu-store.ts`, `fnb-settings-tab.tsx`, `quick-sale-panel.tsx`, `add-items-modal.tsx`, `sessions/session-details.tsx`): `fnb_items.stock` NULL means "not counted" to the server (`add_session_order`, `record_standalone_sale` sell it without limit; `create_branch` copies every item with NULL stock). The app read NULL as 0, so those items showed "Out of stock" and couldn't be sold from the counter. NULL now means no count: no stock badge, no "x left", Settings shows "No count", and a blank Stock field saves NULL ("Leave blank to sell without counting"). Stock must be a whole number.
+- **"Infinity left"** (`sessions/session-details.tsx`): the session dialog read the menu without loading it, so after a fresh page load every stock count was "Infinity left" and the "Add an item…" list was empty until another screen loaded the menu. It now loads the menu itself; any count that is still unknown is hidden.
+- **H3, stock "+" in Menu Items** (`features/fnb/stock-saver.ts`): the buttons were 28px (now 36px), and every tap sent its own save, so saves could land out of order. Taps now show at once and save once they pause (400 ms), one save at a time per item; leaving the tab saves straight away.
+- **H5, Happy Hour hours** (`features/settings/rate-card-rules.ts`, `components/settings-tabs.tsx`): a rate card saved with 20:00 to 99:00. Start must be a whole hour 0–23, end 1–24 (24 = midnight), and end after start. A bad hour opens the Happy Hours tab with the message.
+- **H6, station types on rate cards** (`rate-card-rules.ts`, `stations/transfer.ts`, `components/transfer-station-modal.tsx`, `sessions/start-session-form.tsx`):
+  - No type ticked now officially means "every station type" (the starter Happy Hour card has none). The editor no longer forces a type, says so under the checkboxes, and the card shows "All station types".
+  - Start Session matched cards against the broad PS5 / PC / Racing Rig bucket rather than the venue's own type names, so a "Chair" card was hidden from Chair stations (one live venue) and a "PC" card showed on them. It matches the station's own type now. WAGMI's cards (PS5, PC, Racing Rig) match their stations either way.
+  - Transfer greys out stations the running session's rate isn't set for ("Rig 1 hr isn't set for PS5"). A session keeps its rate when it moves, so a PS5-only rate used to carry on billing on a PC. Client-side only; `transfer_station` is unchanged.
+- **M1, trailing zeros** (`lib/currency.ts` `priceText`): F&B screens and the bill dialog showed ₹2.5 / ₹101.5; they show ₹2.50 / ₹101.50 now (whole amounts stay ₹80). The app-wide rupee format is still the separate design step 4.
+- **M4, "Add guests"** (`sessions/players-modal.tsx`): on a one-person rate the dialog now says so and points to Multi-guest pricing in Settings → Rate Cards.
+- **M6, logins counter** (`logins/concurrent-logins.tsx`): it read the list alongside the first heartbeat (and on coming back to the tab), so a single login showed 0 for up to a minute. It re-reads right after each heartbeat.
+- **M13, "Drinks" and "drinks"** (`fnb-settings-tab.tsx`): adding or renaming a category to an existing name (any case) is refused. No live venue has a duplicate.
+- **M14, empty messages**: the F&B counter no longer adds "No items match." under "No menu items yet"; Menu Items says when every item is archived.
+- **M17, price 0.001** and **M9's "Label"**: rate card prices and extra-guest prices allow at most 2 decimals; the missing-name error says "Service name", like the field.
+
+## 2026-10-03 — % discount covers the whole bill
+
+App code only, no database changes.
+
+- **Manual % discount** (`features/billing/bill-math.ts`): it applied to the session charge only, so at WAGMI a 5% discount on ₹100 session + ₹1,380 F&B took ₹5 off instead of ₹74. That rule came from an unlabelled Lovable change on 2026-08-14, and the dialog's "(5% of session)" label was the only hint. It now applies to session + F&B, the same base as the ₹ discount. `stop-session` already accepts any discount up to the full subtotal, so no server change. Membership plans are unchanged: they still have separate session and F&B percentages.
+- **Copy** (`features/sessions/session-details.tsx`): "Discount (5% of session)" → "Discount (5%)"; "Capped at 100% of the session" → "of the bill". A What's New entry tells staff.
+
+## 2026-10-03 — Generate Bill no longer cut off
+
+App code only, no database changes.
+
+- **Session dialog footer** (`features/sessions/session-details.tsx`): "Cancel Session (no charge)", "Cancel" and the large "Generate Bill" button needed ~474px in a 462px-wide row. The overflow ran under the dialog body's `overflow-hidden` wrapper, which clipped the right edge of Generate Bill on desktop (phones stack the buttons, so they were fine). The buttons have slightly less side padding now, so the row fits with ~17px to spare. The row also wraps instead of clipping if it ever runs out of room again (a longer currency, label or font).
+
+## 2026-10-03 — Rounded corners everywhere
+
+App code only, no database changes.
+
+- **One softer radius scale:** `--radius` 10px → 12px in `src/styles.css`. Buttons and inputs are now 10px, cards 16px and dialogs 20px. Every `rounded-*` class follows it.
+- **Dialogs and confirm dialogs** (`ui/dialog.tsx`, `ui/alert-dialog.tsx`) were square on phones (`sm:rounded-lg` only rounded from 640px up) and ran edge to edge. They are now `rounded-2xl` at every size, with a 16px margin each side.
+- **Toasts** (`ui/sonner.tsx`): Sonner's own 8px corners now follow the card radius (16px). On phones they sit above the bottom nav instead of covering it (`mobileOffset` in `__root.tsx`).
+- **Side panels** (`ui/sheet.tsx`, including the phone menu) get a rounded inner edge; the drawer top matches.
+- **App code:** the 16 leftover 4px `rounded` uses (chips, small icon buttons, loading placeholders) are now `rounded-md`. The print receipt stays square.
+
+## 2026-10-03 — Stations board redesign (Impeccable critique, "counter speed")
+
+Chosen in Impeccable live mode from three board designs (variant 1, "Live grid + free strip"); app code only, no database changes.
+
+- **New `src/features/stations/station-board.tsx`** replaces `station-card.tsx` and `station-stat-bar.tsx` (deleted).
+  - One header row: "N of M in use · ₹X to collect · today ₹*****", then Shift / Add-ons / Transfer.
+  - Filters read All N / Playing N / Free N, then the device types.
+  - Compact cards in an auto-fill grid with the amount to collect as the biggest number and 44px Bill / Pause / Item buttons.
+  - Free stations sit in one strip of Start buttons.
+- **The card's number is now what the bill opens with.** It used to show a pre-tax "running total". `board-model.ts` `toCollect()` runs the checkout's own `computeBill()` (no discount yet), so the card's ₹1,416 equals the bill's ₹1,200 + 18% GST. Service-billed stations say "F&B so far · services added on bill" instead of a wrong total.
+- **Board order:** left running past 12h / 6h first, then by start time. Pausing doesn't move a card.
+- **"Still playing" on the card**: `sessions/still-playing.ts`, shared with the banner. It calms the card and hides the banner row for 2 hours.
+- **Hint "+₹177 in 51m"**: what the next block adds, tax included (`nextIncrease()`).
+- Tests: `board-model.test.ts`.
+- **Layout fix (all screens):** between 640 and 767px wide (portrait tablets), `sm:py-8` overrode the main area's `pb-24`, so the bottom nav covered the last ~60px of every page. It is now `sm:pt-8`.
+- **Dev only, `src/dev/demo-venue.ts`:** `?demo=1` on `localhost` swaps Supabase for an offline demo venue (fake session, stations, rate cards), for design work without touching real data; `?demo=0` turns it off. It is behind `import.meta.env.DEV`, so it is not in production builds (checked: not in `dist/`).
+
+## 2026-10-02 — Analytics adds up (C1), refresh every 5 minutes, What's New
+
+Migration `20261002_analytics_counter_sales.sql` (live; previous numbers in `backup.*_20261002`):
+
+- **Counter sales were missing from revenue**: F&B sold without a session (`session_orders` with no
+  session) and invoices outside a session never reached `daily_metrics`. WAGMI: ₹5,920 since 16 Sep; its
+  all-time analytics revenue goes ₹67,164.56 → ₹73,084.56. Daily revenue now = sessions (by start, as
+  before) + counter sales.
+- **The "F&B Revenue" tile showed `service_revenue`** (salon/spa sessions). New `fnb_revenue` (session tabs
+  + counter F&B) and `counter_revenue` columns; the tile reads `fnb_revenue`.
+- **New / returning customers** were never computed; now filled in.
+- **Hourly revenue counted a session's whole bill in every hour it overlapped** (WAGMI 2 Oct: ₹8,120 across
+  hours vs ₹2,710 billed). Now each bill once, in its start hour, plus counter sales; every venue-day's
+  hours now add up to its daily total.
+- **6,871 stale hourly rows** on UTC hour boundaries (left by `20260929_analytics_india_days`) deleted —
+  they doubled hourly revenue and fed UTC hours into the heatmap / peak hours. WAGMI's busiest hours now
+  read 6 PM, 5 PM, 7 PM, 4 PM, 8 PM.
+- Shift totals include counter sales (same cash drawer). Payment Methods includes counter sales.
+- `today-metrics-refresh` runs every 5 minutes (was 15; a run takes ~0.15 s). All history recomputed.
+- **What's New** (`src/features/whats-new/updates.ts`): entries for everything since 21 Sep that owners and
+  staff will notice.
+
+## 2026-10-02 — QA round 2 fixes: shift totals (C2), F&B after transfer (C3)
+
+- **Shift totals** (INCIDENTS #10; migration `20261002_shift_totals.sql`, live): `shift_summary()` counts
+  everything billed while the shift was open (split bills per method, peak occupancy = most sessions at
+  once); `end_shift` saves and returns the same. The panel fetches live totals on open and every 20 s,
+  shows billed revenue (F&B is already in it, it was added twice), and its Duration clock catches up on open.
+- **F&B stays on the card** (INCIDENTS #11): the station reload loads each session's orders, so a transfer,
+  refresh or another device no longer drops food and drink from the running total.
+- `stop-session` branch support (option a: live v12 + branch header only, billing unchanged) is prepared but
+  not deployed: the deploy tool rejected the upload in this session.
+
+## 2026-10-02 — Suggestions box
+
+- Anyone signed in (owners, PIN staff) can send the BYOB team an Idea / Problem / Praise / Other from the
+  sidebar (lightbulb, "Suggestions") or the account menu ("Send a suggestion"). `src/features/suggestions/`
+  (+ tests).
+- Stored in `public.suggestions` (migration `20261002_suggestions.sql`, live) via `submit_suggestion()`:
+  3-2,000 characters, 10 per hour per login, venue / author name / role / screen filled in by the database.
+  Users can't write the table directly and read back only their own; venues never see each other's.
+  `status` (new / read / planned / done / wont_do) is for the BYOB team to track.
+- Also sent to PostHog as `suggestion_submitted` (category, screen, length, first 1,000 characters).
+- **Reading them**: Supabase → Table editor → `suggestions` (newest first), or SQL:
+  `select created_at, category, message, author_name, author_role, screen, status from suggestions order by created_at desc;`
+  -- or PostHog → Activity, event `suggestion_submitted`.
+
+## 2026-10-02 — Warning for sessions left running
+
+WAGMI had sessions billed after 17-22 hours (a stop that was forgotten). `src/features/sessions/long-running.ts`
+(+ tests): billable running time, pauses excluded like the timer and the bill.
+
+- **Station card**: from 6 hours a rose card with a hazard-striped top edge and a solid "Over 6 hours — still
+  playing?" badge; from 12 hours red with "Running 22h 24m — check this session". Its own colours, because
+  amber already means occupied / paused.
+- **Banner on Stations** listing every session past 6 hours, longest first, with Open (goes to the session
+  to end, bill or cancel it) and Still playing (hides it from the banner for 2 hours on this device; the card
+  keeps its warning; a new session on the station isn't affected).
+
+## 2026-10-01 — Branch name
+
+- **Settings → Business Profile → Branch name** (above Address): which location this venue is
+  ("Indiranagar"). Stored in `tenants.branch_name` (migration `20261001_branch_name.sql`, live; max 80
+  characters; NULL for every existing venue). The pill, its list and Settings → Branches show the branch
+  name, else the business name; the list also shows the business name under each branch. Saving refreshes
+  the pill.
+- **Add branch** now asks for the branch name only: the new venue keeps the main branch's business name
+  (receipts read the business name at every branch), its Workspace ID and invoice prefix come from both
+  ("wagmi-gaming-indiranagar", "WGI"). `list_my_branches()` returns `branch_name`.
+- Receipts / invoices don't show the branch name yet: they print the business name stored on each invoice
+  when it's generated (change in the invoice functions -- follow-up).
+
+## 2026-10-01 — Branches: switch branch, add a branch (multi-location, phases 1–3)
+
+Scope: `docs/scopes/2026-10-01-multi-location.md`. Each branch is its own venue (own stations, prices, staff
+PINs, bills, invoice series, booking link) inside an organisation.
+
+- **Database** (migrations `20261001_branches.sql` + `branches_list_slug`, live): `organisations`,
+  `org_members` (back-filled: every venue its own organisation, its owners as organisation owners),
+  `tenants.organisation_id` / `branch_color`; `get_my_tenant_id()` honours the `x-byob-branch` header for
+  members (see SECURITY.md); `list_my_branches()`; `create_branch()` (fresh starter setup, or a copy of an
+  existing branch: settings, tax/GSTIN, device types, stations, rate cards, services, menu without stock,
+  modules, membership plans -- not customers, bills, coupons, staff PINs, address or booking link; own
+  invoice prefix from the branch's initials); `create_tenant_with_owner()` also creates the organisation;
+  `seed_tenant_defaults()` body moved to `_seed_tenant_defaults()` (wrapper keeps its check).
+- **Switcher** (`src/features/branches/`): a neon pill in the header (branch colour fill, dark text,
+  glows in dark mode; short name on phones) with the branch list, "Add branch" and "Manage branches"; a
+  strip in the branch colour across the top once there are 2+ branches. The branch is per browser tab
+  (sessionStorage, survives refresh; last choice seeds new tabs) and sent as a header on database calls;
+  switching re-mounts the dashboard on the same screen. PIN staff get no pill.
+- **Settings → Branches**: every branch with colour, station / live counts, its staff PIN Workspace ID
+  (copy button), Switch, Add branch.
+- **Add branch** runs the onboarding wizard in branch mode: Setup ("Duplicate your existing setup at
+  {branch}" with a Copy-from picker, or Start fresh) → Branch (type locked to the source's when
+  duplicating) → Customize (tax only when fresh) → Stations (the new branch's) → Done (Workspace ID).
+- Checkout sends the tab's branch (`branch_id`) to `stop-session`; the function forwards it (deploy pending).
+- The comfort check-in is considered once per page load (switching branch re-mounts the dashboard).
+
 ## 2026-10-01 — Screens in the address bar, late-night heatmap
 
 - **Refresh keeps your place** (QA #12; `src/features/dashboard/screen-url.ts`, + tests): the open screen
