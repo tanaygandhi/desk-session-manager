@@ -11,6 +11,12 @@ export interface WhatsNewEntry {
  */
 export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
   {
+    id: "2026-10-05-plans",
+    date: "2026-10-05",
+    title: "Your plan, at a glance",
+    body: "BYOB now has three plans: Free, Delta and Sigma. The badge next to your branch name shows which one this branch is on. Tap it to see what's included, or compare all three in Settings > Plan. Every venue that was already using BYOB is on Sigma, so nothing has changed for you.",
+  },
+  {
     id: "2026-10-04-booking-alerts",
     date: "2026-10-04",
     title: "Get an alert for every online booking",

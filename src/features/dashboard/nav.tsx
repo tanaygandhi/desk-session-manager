@@ -53,6 +53,8 @@ export function SidebarNav({
   active,
   onSelect,
   items,
+  showRewards = true,
+  showCustomers = true,
 }: {
   expanded: boolean;
   mobile?: boolean;
@@ -60,6 +62,9 @@ export function SidebarNav({
   active: NavKey;
   onSelect: (key: NavKey) => void;
   items: NavItem[];
+  /** Off when the venue's plan doesn't include them. */
+  showRewards?: boolean;
+  showCustomers?: boolean;
 }) {
   return (
     <nav className="flex h-full flex-col py-3">
@@ -91,23 +96,27 @@ export function SidebarNav({
             onClick={() => onSelect(item.key)}
           />
         ))}
-        <SidebarItem
-          item={REWARDS_NAV}
-          expanded={expanded}
-          active={active === REWARDS_NAV.key}
-          onClick={() => onSelect(REWARDS_NAV.key)}
-        />
+        {showRewards && (
+          <SidebarItem
+            item={REWARDS_NAV}
+            expanded={expanded}
+            active={active === REWARDS_NAV.key}
+            onClick={() => onSelect(REWARDS_NAV.key)}
+          />
+        )}
       </div>
 
       <div className="my-2 mx-2 border-t border-border" />
 
       <div className="space-y-1 px-2">
-        <SidebarItem
-          item={CUSTOMERS_NAV}
-          expanded={expanded}
-          active={active === CUSTOMERS_NAV.key}
-          onClick={() => onSelect(CUSTOMERS_NAV.key)}
-        />
+        {showCustomers && (
+          <SidebarItem
+            item={CUSTOMERS_NAV}
+            expanded={expanded}
+            active={active === CUSTOMERS_NAV.key}
+            onClick={() => onSelect(CUSTOMERS_NAV.key)}
+          />
+        )}
         <WhatsNewMenu expanded={expanded} />
         <SidebarItem
           item={SUGGESTIONS_ITEM}

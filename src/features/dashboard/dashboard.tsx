@@ -120,6 +120,9 @@ import {
 } from "@/features/dashboard/screen-url";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { BranchPill, BranchStrip } from "@/features/branches/branch-pill";
+import { PlanMenu } from "@/features/plans/plan-ui";
+import { NAV_FEATURE, planAllows } from "@/features/plans/plans";
+import { usePlan } from "@/features/plans/use-plan";
 import { LongSessionsBanner } from "@/features/sessions/long-sessions-banner";
 import { SuggestionsDialog } from "@/features/suggestions/suggestions-dialog";
 import { openSuggestions, useSuggestionsOpen } from "@/features/suggestions/store";
@@ -296,8 +299,12 @@ export function Dashboard({
   // Until the venue's modules load, trust the URL (so /?view=fnb doesn't flash
   // Stations); after that a switched-off module's screen falls back to Stations.
   const [modulesLoaded, setModulesLoaded] = useState(false);
+  // The venue's plan (Free / Delta / Sigma): a module it doesn't include is
+  // hidden like a switched-off one. Unknown plan = nothing hidden.
+  const plan = usePlan(!!authUser);
   const navAllowed = (key: NavKey) =>
-    !modulesLoaded || !(key in MODULE_DEFS) || modules.some((m) => m.key === key && m.enabled);
+    (!(key in NAV_FEATURE) || planAllows(plan, NAV_FEATURE[key])) &&
+    (!modulesLoaded || !(key in MODULE_DEFS) || modules.some((m) => m.key === key && m.enabled));
   const activeNav: NavKey = navAllowed(screen.nav) ? screen.nav : "stations";
   useEffect(() => {
     if (activeNav !== screen.nav) goTo("stations", { replace: true });
@@ -643,12 +650,14 @@ export function Dashboard({
     // inside Stations (see stationsSubTab below), so it's excluded here even
     // though it stays a real, toggleable ModuleKey for persisted configs.
     return modules
-      .filter((m) => m.enabled && m.key !== "sessions")
+      .filter(
+        (m) => m.enabled && m.key !== "sessions" && planAllows(plan, NAV_FEATURE[m.key]),
+      )
       .map((m) => {
         const def = MODULE_DEFS[m.key];
         return { key: def.key, label: def.label, icon: def.icon };
       });
-  }, [modules]);
+  }, [modules, plan]);
 
   const moduleConfigId = useRef<string | null>(null);
 
@@ -1310,6 +1319,11 @@ export function Dashboard({
       onPause={handlePause}
       onResume={handleResume}
       onAddItem={setAddItemsFor}
+      can={{
+        shifts: planAllows(plan, "shifts"),
+        addons: planAllows(plan, "addons"),
+        fnb: planAllows(plan, "fnb"),
+      }}
       onAddPlayers={setPlayersFor}
     />
   );
@@ -1344,6 +1358,7 @@ export function Dashboard({
                 <div className="truncate text-base font-bold tracking-tight">BYOB</div>
               </div>
               <BranchPill onManage={() => goTo("settings", { settingsTab: "branches" })} />
+              <PlanMenu onComparePlans={() => goTo("settings", { settingsTab: "plan" })} />
             </div>
             <div className="flex items-center gap-2">
               <WelcomeDialog
@@ -1431,6 +1446,8 @@ export function Dashboard({
               active={activeNav}
               onSelect={handleNavClick}
               items={navItems}
+              showRewards={planAllows(plan, "rewards")}
+              showCustomers={planAllows(plan, "customers")}
             />
           </aside>
 
@@ -1443,6 +1460,8 @@ export function Dashboard({
                 active={activeNav}
                 onSelect={handleNavClick}
                 items={navItems}
+                showRewards={planAllows(plan, "rewards")}
+                showCustomers={planAllows(plan, "customers")}
               />
             </SheetContent>
           </Sheet>

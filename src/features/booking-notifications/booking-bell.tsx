@@ -20,6 +20,9 @@ import {
   type AlertSetup,
 } from "@/features/push/alert-setup";
 import { askForPushPermission, pushSubscribed } from "@/features/push/onesignal";
+import { UpgradeButton } from "@/features/plans/plan-ui";
+import { planAllows, planFor } from "@/features/plans/plans";
+import { usePlan } from "@/features/plans/use-plan";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { formatDateLabel, formatTime12 } from "@/features/public-booking/slots";
 
@@ -44,6 +47,10 @@ export function BookingBell({ userId }: { userId: string | undefined }) {
   // Starts "on" so the dot doesn't flash before OneSignal has answered.
   const [alerts, setAlerts] = useState<AlertSetup>("on");
   const [turningOn, setTurningOn] = useState(false);
+  // Online bookings are a Sigma feature: other plans get no alerts or link.
+  const plan = usePlan(!!userId);
+  const online = planAllows(plan, "online_booking");
+  const onlinePlan = plan ? planFor(plan, "online_booking") : null;
   useEffect(() => {
     let live = true;
     void pushSubscribed().then((subscribed) => {
@@ -134,13 +141,13 @@ export function BookingBell({ userId }: { userId: string | undefined }) {
           aria-label={
             unseen.length
               ? `Online bookings: ${unseen.length} new`
-              : alertsNeedAttention(alerts)
+              : online && alertsNeedAttention(alerts)
                 ? "Online bookings: alerts are off on this device"
                 : "Online bookings"
           }
         >
           <Bell className="h-4 w-4" />
-          {(unseen.length > 0 || alertsNeedAttention(alerts)) && (
+          {(unseen.length > 0 || (online && alertsNeedAttention(alerts))) && (
             <span className="absolute right-1.5 top-1.5 flex h-2.5 w-2.5">
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
               <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-red-500" />
@@ -152,7 +159,7 @@ export function BookingBell({ userId }: { userId: string | undefined }) {
         <div className="border-b border-border px-4 py-3 text-sm font-semibold">
           Online bookings
         </div>
-        {alerts !== "on" && (
+        {online && alerts !== "on" && (
           <div className="border-b border-border bg-red-500/10 px-4 py-3">
             <div className="flex items-center gap-2 text-sm font-semibold text-red-700 dark:text-red-300">
               <BellOff className="h-4 w-4 shrink-0" aria-hidden />
@@ -179,7 +186,9 @@ export function BookingBell({ userId }: { userId: string | undefined }) {
         <div className="max-h-[50vh] overflow-y-auto">
           {bookings.length === 0 ? (
             <div className="px-4 py-8 text-center text-sm text-muted-foreground">
-              No online bookings yet. Share your booking link to start receiving them.
+              {online
+                ? "No online bookings yet. Share your booking link to start receiving them."
+                : "No online bookings."}
             </div>
           ) : (
             bookings.map((b) => (
@@ -229,7 +238,14 @@ export function BookingBell({ userId }: { userId: string | undefined }) {
           )}
         </div>
         <div className="border-t border-border px-4 py-3">
-          {url ? (
+          {!online && onlinePlan ? (
+            <div>
+              <p className="text-sm text-muted-foreground">
+                A public booking page and booking alerts come with {onlinePlan.name}.
+              </p>
+              <UpgradeButton to={onlinePlan} className="mt-2 w-full" />
+            </div>
+          ) : url ? (
             <div className="flex items-center gap-2">
               <input
                 readOnly

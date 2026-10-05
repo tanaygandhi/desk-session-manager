@@ -64,6 +64,8 @@ export interface StationBoardProps {
   onResume: (stationId: string) => void;
   onAddItem: (stationId: string) => void;
   onAddPlayers: (stationId: string) => void;
+  /** What the venue's plan includes (all on when unknown). */
+  can?: { shifts: boolean; addons: boolean; fnb: boolean };
 }
 
 export function StationBoard(p: StationBoardProps) {
@@ -178,29 +180,33 @@ export function StationBoard(p: StationBoardProps) {
           </p>
         </div>
         <div className="flex items-center gap-2 sm:ml-auto">
-          <button
-            type="button"
-            className={cn(
-              pill,
-              shift.long && "border-amber-500/60 text-amber-800 dark:text-amber-200",
-            )}
-            onClick={p.onToggleShift}
-            title={shift.long ? "This shift may have been left open overnight" : undefined}
-          >
-            <span
+          {(p.can?.shifts ?? true) && (
+            <button
+              type="button"
               className={cn(
-                "h-2 w-2 rounded-full",
-                p.shiftStartedAt == null || shift.long
-                  ? "animate-pulse bg-amber-500"
-                  : "bg-emerald-600",
+                pill,
+                shift.long && "border-amber-500/60 text-amber-800 dark:text-amber-200",
               )}
-              aria-hidden
-            />
-            {shift.label}
-          </button>
-          <button type="button" className={pill} onClick={() => setAddonOpen(true)}>
-            Add-ons
-          </button>
+              onClick={p.onToggleShift}
+              title={shift.long ? "This shift may have been left open overnight" : undefined}
+            >
+              <span
+                className={cn(
+                  "h-2 w-2 rounded-full",
+                  p.shiftStartedAt == null || shift.long
+                    ? "animate-pulse bg-amber-500"
+                    : "bg-emerald-600",
+                )}
+                aria-hidden
+              />
+              {shift.label}
+            </button>
+          )}
+          {(p.can?.addons ?? true) && (
+            <button type="button" className={pill} onClick={() => setAddonOpen(true)}>
+              Add-ons
+            </button>
+          )}
           <button type="button" className={pill} onClick={p.onTransfer}>
             Transfer
           </button>
@@ -253,7 +259,7 @@ export function StationBoard(p: StationBoardProps) {
                   onBill={() => p.onBill(s)}
                   onPause={() => p.onPause(s.id)}
                   onResume={() => p.onResume(s.id)}
-                  onAddItem={() => p.onAddItem(s.id)}
+                  onAddItem={p.can?.fnb === false ? undefined : () => p.onAddItem(s.id)}
                   onAddPlayers={() => p.onAddPlayers(s.id)}
                 />
               ))}
@@ -349,7 +355,8 @@ function LiveCard({
   onBill: () => void;
   onPause: () => void;
   onResume: () => void;
-  onAddItem: () => void;
+  /** Absent when the plan has no food and drink: the button is hidden. */
+  onAddItem?: () => void;
   onAddPlayers: () => void;
 }) {
   const cur = useCurrency();
@@ -512,20 +519,27 @@ function LiveCard({
           </button>
         </div>
       ) : (
-        <div className="mt-3 grid grid-cols-[1fr_auto_auto] gap-2">
+        <div
+          className={cn(
+            "mt-3 grid gap-2",
+            onAddItem ? "grid-cols-[1fr_auto_auto]" : "grid-cols-[1fr_auto]",
+          )}
+        >
           <BillButton onClick={stop(onBill)}>Bill</BillButton>
           <button type="button" onClick={stop(onPause)} className={cn(btn, outline)}>
             Pause
           </button>
-          <button
-            type="button"
-            onClick={stop(onAddItem)}
-            aria-label={`Add food or drink to ${s.name}`}
-            className={cn(btn, outline)}
-          >
-            <Plus className="h-3.5 w-3.5" aria-hidden />
-            F&amp;B
-          </button>
+          {onAddItem && (
+            <button
+              type="button"
+              onClick={stop(onAddItem)}
+              aria-label={`Add food or drink to ${s.name}`}
+              className={cn(btn, outline)}
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden />
+              F&amp;B
+            </button>
+          )}
         </div>
       )}
     </motion.article>

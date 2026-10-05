@@ -374,6 +374,8 @@ function data() {
         is_home: false,
       },
     ],
+    // ?plan=free|delta|sigma (default sigma) previews the plan tiers.
+    my_plan: demoPlan(),
     shift_summary: {
       shift_id: "sh1",
       status: "active",
@@ -394,6 +396,77 @@ function data() {
     },
   };
   return { tables, rpc, sessions, shift };
+}
+
+const DEMO_PLANS = [
+  {
+    code: "free",
+    name: "Free",
+    rank: 1,
+    max_stations: 6,
+    max_branches: 1,
+    extra_branch_price: null,
+    features: ["stations", "sessions", "pricing", "services"],
+  },
+  {
+    code: "delta",
+    name: "Delta",
+    rank: 2,
+    max_stations: 10,
+    max_branches: 1,
+    extra_branch_price: null,
+    features: [
+      "stations",
+      "sessions",
+      "pricing",
+      "services",
+      "bookings",
+      "fnb",
+      "shifts",
+      "staff",
+      "analytics",
+      "invoices",
+      "customers",
+      "addons",
+    ],
+  },
+  {
+    code: "sigma",
+    name: "Sigma",
+    rank: 3,
+    max_stations: null,
+    max_branches: null,
+    extra_branch_price: 49,
+    features: [
+      "stations",
+      "sessions",
+      "pricing",
+      "services",
+      "bookings",
+      "fnb",
+      "shifts",
+      "staff",
+      "analytics",
+      "invoices",
+      "customers",
+      "addons",
+      "smart_pricing",
+      "online_booking",
+      "rewards",
+      "branches",
+    ],
+  },
+];
+
+function demoPlan() {
+  let code = "sigma";
+  try {
+    code = new URLSearchParams(window.location.search).get("plan") ?? "sigma";
+  } catch {
+    /* not in a browser */
+  }
+  const p = DEMO_PLANS.find((x) => x.code === code) ?? DEMO_PLANS[2];
+  return { ...p, stations_used: 8, branches_used: p.code === "sigma" ? 2 : 1, plans: DEMO_PLANS };
 }
 
 /** Installs the demo venue when `?demo=1` was used. Must run before the Supabase client is created. */

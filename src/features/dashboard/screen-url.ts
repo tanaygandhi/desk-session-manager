@@ -19,6 +19,7 @@ export const SETTINGS_TABS = [
   "business",
   "branches",
   "security",
+  "plan",
 ] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 

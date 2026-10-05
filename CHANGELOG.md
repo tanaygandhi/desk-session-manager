@@ -14,6 +14,23 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-10-05 — Plan tiers: Free, Delta, Sigma
+
+Database change, live since 2026-10-04 (dry-run on Test Cafe in a rolled-back transaction first): `20261004_plan_tiers`. App changes go live when `main` is published. No prices yet; plans are per branch.
+
+- **Tiers** (`plans` table, `tenants.plan_code`):
+  - **Free**: stations and pricing (live sessions, rate cards, service menu, bills), up to 6 stations.
+  - **Delta**: + bookings calendar, food and drink, shifts, staff logins, analytics, invoices, customer search, add-on sales; up to 10 stations.
+  - **Sigma**: + happy hours / per-player / day / tiered pricing, online booking page and alerts, memberships and loyalty, more branches (extra branch 49 a month, stored for later); unlimited stations.
+- **Who's on what**: all 14 existing venues (WAGMI included) on Sigma, so nothing is locked today. New sign-ups start on Free; a new branch inherits its organisation's plan. Only BYOB changes a plan (an owner editing their venue can't).
+- **Server enforcement** (triggers, so every path is covered): station limit; branches; online bookings (Sigma) and staff bookings (Delta); food and drink; shifts; staff logins other than the owner's; memberships; switching on happy hour / multiplayer / tiered / day pricing, loyalty or online booking. Existing set-ups keep working after a downgrade; billing a running session is never blocked. Not enforced on the server yet: analytics, invoices list, customer search, add-on sales (the app hides them). Smoke test passed after the change.
+- **Starter prices**: new gaming venues no longer get the "Happy Hour" rate card (a Sigma feature).
+- **App** (`src/features/plans/`: `plans.ts` + tests, `use-plan.ts`, `tier-badge.tsx`, `plan-ui.tsx`):
+  - Tier badge in the header, a metal squircle with the tier's mark: bronze ring (Free), silver Δ (Delta), gold Σ (Sigma). Opens a panel with stations used, what the next plan adds and "Ask to upgrade" (sent to the BYOB team through the suggestions box; staff are told to ask the owner).
+  - Settings > Plan: comparison of the three plans, the current one highlighted.
+  - Locked modules disappear from the nav and show a plan tag in Settings > Modules; Menu Items, Staff and Branches settings show what the upgrade adds; the board hides Shift, Add-ons and "+ F&B" when the plan lacks them; the bell offers Sigma instead of booking alerts.
+  - Demo: `?demo=1&plan=free|delta|sigma` previews each tier.
+
 ## 2026-10-04 — Turning on booking alerts: steps in the bell and What's New
 
 App code only, no database changes.
