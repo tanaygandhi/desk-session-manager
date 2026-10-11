@@ -412,11 +412,14 @@ once Earth should hand out its own links.
   also allow `https://desk-session-manager.vercel.app/**` and
   `https://desk-session-manager-*-suprfluid.vercel.app/**`. Site URL is still
   Venus.
-- **Not yet verified on the live URL**: the tool that built this couldn't
-  reach `*.vercel.app` and the Vercel connection couldn't read the site,
-  build logs or runtime errors (its grant didn't cover the workspace). The
-  live smoke test (step 5 below) is still owed; the pages were opened by
-  hand once.
+- **Checked on the live URL (2026-10-11, by hand)**: email/password sign-in
+  on https://desk-session-manager.vercel.app stays on the vercel.app address
+  and opens the dashboard with the test venue's live data. Still to check:
+  Google sign-in (the one flow that depends on the redirect URLs above),
+  password reset, and `scripts/earth-smoke.mjs` against the live URL. The
+  tool that built this can't reach `*.vercel.app`, and the Vercel
+  connection can deploy but can't read the site, build logs or runtime
+  errors.
 
 ### Deploys blocked by commit author
 
