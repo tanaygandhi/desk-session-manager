@@ -115,3 +115,31 @@ policies and every analytics rollup for the same result.
 isn't known at another). Sharing them across an organisation is the planned v2. Owner-only for now; an
 "admin" role needs an invite flow that doesn't exist yet. Full scope and open questions:
 `docs/scopes/2026-10-01-multi-location.md`.
+---
+
+## 2026-10-11 — Earth replaces Venus; Mars and Jupiter are the next major versions
+
+**Decision**: Earth (the Vercel-hosted build at
+https://desk-session-manager.vercel.app, live since 2026-10-11) becomes
+BYOB's final production instance. Venus (`desk-session-manager.lovable.app`)
+is retired over roughly two months, not switched off in one go: both run the
+same code from `main` against the same database until the switch-over.
+
+**Why**: Earth needs no Lovable credits to deploy, has real rollback and
+preview builds, and turned out not to need an eject at all (see the
+2026-08-30 entry's update and [EARTH.md](EARTH.md)). Keeping two hosts
+longer than needed doubles what can drift (push, redirect URLs, payment
+settings).
+
+**Naming convention, extended** (same solar-system order):
+
+- **Mercury** — staging. Still not started.
+- **Venus** — the Lovable-hosted production being retired.
+- **Earth** — production from now on; "BYOB" means Earth once Venus is off.
+- **Mars**, then **Jupiter** — the next major versions, each scoped
+  before it starts.
+
+**While both run**: anything that can only point at one host (OneSignal
+web push, the `notify-booking` push link, Supabase's Site URL) stays on
+Venus until switch-over day, so Venus users aren't broken mid-transition.
+The switch-over checklist is in [EARTH.md](EARTH.md).
