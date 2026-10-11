@@ -1107,7 +1107,7 @@ export function AddBookingModal({
     >
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Add Booking</DialogTitle>
+          <DialogTitle>New Booking</DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1.5">
@@ -1173,7 +1173,7 @@ export function AddBookingModal({
             </Select>
           </div>
           <div className="space-y-1.5">
-            <Label>Device type (optional)</Label>
+            <Label>Station type (optional)</Label>
             <Select
               value={deviceTypeId}
               onValueChange={(v) => {
@@ -1236,7 +1236,7 @@ export function AddBookingModal({
             Cancel
           </Button>
           <Button onClick={() => void submit()} disabled={busy}>
-            {busy ? "Booking…" : "Book"}
+            {busy ? "Saving…" : "Save Booking"}
           </Button>
         </DialogFooter>
       </DialogContent>

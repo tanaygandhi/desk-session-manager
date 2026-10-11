@@ -186,7 +186,8 @@ export function AnalyticsView() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Analytics</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Overview of your cafe performance for {RANGE_LABEL[range]}.
+            Revenue, sessions and busy hours for{" "}
+            {range === "1d" ? "today" : `the ${RANGE_LABEL[range]}`}.
           </p>
         </div>
         <div
@@ -257,7 +258,7 @@ export function AnalyticsView() {
             ))}
           </div>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {["Revenue trend", "Sessions by device"].map((title) => (
+            {["Revenue trend", "Sessions by station type"].map((title) => (
               <Card key={title}>
                 <CardContent className="p-6">
                   <div className="mb-4">
@@ -353,7 +354,7 @@ export function AnalyticsView() {
             <Card>
               <CardContent className="p-6">
                 <div className="mb-4">
-                  <h2 className="text-base font-semibold">Sessions by Device</h2>
+                  <h2 className="text-base font-semibold">Sessions by Station Type</h2>
                   <p className="text-xs text-muted-foreground">{RANGE_LABEL[range]}</p>
                 </div>
                 <div className="h-64 w-full">

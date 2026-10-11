@@ -111,7 +111,7 @@ export const SETTINGS_NAV: NavItem = { key: "settings", label: "Settings", icon:
 
 export const REWARDS_NAV: NavItem = { key: "rewards", label: "Rewards", icon: Star };
 
-export const CUSTOMERS_NAV: NavItem = { key: "customers", label: "Search User", icon: Search };
+export const CUSTOMERS_NAV: NavItem = { key: "customers", label: "Customers", icon: Search };
 
 export const PLACEHOLDER_TITLES: Record<
   Exclude<NavKey, "stations" | "settings" | "rewards" | "customers">,

@@ -43,19 +43,19 @@ const LOGIN_FEATURES: {
     icon: LayoutGrid,
     title: "Real-Time Station Dashboard",
     subtitle:
-      "Monitor all your gaming stations at a glance. PS5, PC, Racing Rigs — see who's playing, for how long, and what they owe.",
+      "Every station at a glance: who's on it, for how long, and what they owe, whether it's a PS5, a chair or a desk.",
   },
   {
     icon: Receipt,
     title: "Smart Billing Engine",
     subtitle:
-      "Block-based pricing that handles regular sessions, happy hours, and racing rig slots automatically. No manual math.",
+      "Hourly, half-hourly and per-session prices, happy hours and services, worked out for you. No manual math.",
   },
   {
     icon: BarChart3,
     title: "Analytics That Drive Decisions",
     subtitle:
-      "Revenue trends, peak hour heatmaps, device utilization — know exactly how your cafe performs.",
+      "Revenue trends, busy-hour heatmaps and station use, so you know exactly how your business is doing.",
   },
   {
     icon: MapPin,
@@ -238,7 +238,7 @@ export function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => vo
     const slug = pinSlug.trim().toLowerCase();
     if (!slug) {
       const msg =
-        "Workspace ID is required — enter the ID your cafe was created with (e.g. your-cafe).";
+        "Workspace ID is required. Enter the ID your venue was set up with (e.g. your-venue).";
       setPinError(msg);
       toast.error("Enter your workspace ID");
       return;
@@ -501,7 +501,7 @@ export function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => vo
                         id="email"
                         type="email"
                         autoComplete="email"
-                        placeholder="you@cafe.com"
+                        placeholder="you@business.com"
                         defaultValue={prefillEmail ?? undefined}
                         required
                       />
@@ -605,7 +605,7 @@ export function LoginScreen({ onAuthed }: { onAuthed: (isNewUser: boolean) => vo
                         updatePinSlug(e.target.value);
                         if (pinError) setPinError(null);
                       }}
-                      placeholder="your-cafe"
+                      placeholder="your-venue"
                       autoCapitalize="none"
                       spellCheck={false}
                       disabled={lockedUntil > 0 || pinBusy}

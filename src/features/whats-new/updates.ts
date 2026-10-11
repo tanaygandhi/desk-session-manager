@@ -14,7 +14,7 @@ export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
     id: "2026-10-11-per-session-cards",
     date: "2026-10-11",
     title: "Per-session prices, and timers for service venues",
-    body: "A rate card can now be priced per session: it charges once, however long the customer stays, and its card on Stations shows \u201cper session\u201d with no Pause button. Pick \u201cper session (no timer)\u201d as the unit in Settings > Rate Cards. Salons and other service venues can now also start a session on a rate card (for example a chair by the hour), and still add services to it. Free stations are now listed one line per type (PS5, PC, ...), so you can find a free one at a glance. Two-factor sign-in for owners is now required from 1 November instead of 16 October.",
+    body: "A rate card can now be priced per session: it charges once, however long the customer stays, and its card on Stations shows \u201cper session\u201d with no Pause button. Pick \u201cper session (no timer)\u201d as the unit in Settings > Rate Cards. Salons and other service venues can now also start a session on a rate card (for example a chair by the hour), and still add services to it. Wording now fits every kind of venue: Search User is now Customers, and \u201cdevice\u201d is now \u201cstation type\u201d. Free stations are now listed one line per type (PS5, PC, ...), so you can find a free one at a glance. Two-factor sign-in for owners is now required from 1 November instead of 16 October.",
   },
   {
     id: "2026-10-05-plans",

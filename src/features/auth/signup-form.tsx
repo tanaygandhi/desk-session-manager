@@ -208,7 +208,7 @@ export function SignupForm({
   return (
     <div className="animate-fade-in">
       <h1 className="text-2xl font-semibold tracking-tight">Create your account</h1>
-      <p className="mt-1 text-sm text-muted-foreground">Get your cafe on BYOB in minutes</p>
+      <p className="mt-1 text-sm text-muted-foreground">Get your venue on BYOB in minutes</p>
 
       <button
         type="button"
@@ -268,7 +268,7 @@ export function SignupForm({
             type="email"
             inputMode="email"
             autoComplete="email"
-            placeholder="you@cafe.com"
+            placeholder="you@business.com"
             value={email}
             onChange={(e) => {
               setEmail(e.target.value);

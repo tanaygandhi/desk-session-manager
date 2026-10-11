@@ -14,6 +14,15 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-10-11 — Neutral wording for every kind of venue (Impeccable clarify)
+
+From the 2026-10-11 critique (salons and co-working spaces saw gaming-cafe words). Glossary: **station** stays (styling station, workstation); its category is a **station type** (was "device"); the business is a **venue/business** (was "cafe"); **Customers** (was "Search User"); bookings are made with **New Booking** and saved with **Save Booking** (was "Add Booking" / "Book"); a rate card's field is **Name** (was "Service Name", which clashed with the Services tab). Kept on purpose: **F&B** (a hospitality term every venue type uses; "Add-ons" is already a separate feature) and the "Gaming Cafe" business type.
+
+- Customers screen heading and menu label; Analytics subtitle ("Revenue, sessions and busy hours for the last 7 days") and "Sessions by Station Type"; booking dialog title, station-type field and save button; rate-card Name field and station-type tooltips in Settings.
+- Sign-in and sign-up: the feature panel, Workspace ID error and email/workspace placeholders no longer assume a gaming cafe. Page description (search and link previews) names gaming lounges, salons and co-working spaces.
+
+---
+
 ## 2026-10-11 — Per-session rate cards, timers for service venues, 2FA date
 
 `stop-session` deployed (it was last deployed 2026-09-19, so this also ships the Incident #8 fix and branch checkout from 2026-09-27 / 2026-10-01). App changes go live when `main` is published.

@@ -588,7 +588,7 @@ export function RateCardsTab({
 
               <div className="space-y-4 py-2">
                 <div className="space-y-1.5">
-                  <FieldLabel htmlFor="rc-label" tip={"Shown to staff when picking a rate at session start, and printed on the invoice line."}>Service Name</FieldLabel>
+                  <FieldLabel htmlFor="rc-label" tip={"Shown to staff when picking a rate at session start, and printed on the invoice line."}>Name</FieldLabel>
                   <Input
                     id="rc-label"
                     value={editing.label}
@@ -1295,7 +1295,7 @@ export function StationsSettingsTab({
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <FieldLabel tip={"Device type drives the card colour, filters, and which rate cards can be used here."}>Type</FieldLabel>
+                    <FieldLabel tip={"Station type drives the card colour, filters, and which rate cards can be used here."}>Type</FieldLabel>
                     <Select
                       value={editing.typeId ?? ""}
                       onValueChange={(v) => {
@@ -1350,7 +1350,7 @@ export function StationsSettingsTab({
               <DialogTitle>New station type</DialogTitle>
             </DialogHeader>
             <div className="space-y-1.5 py-2">
-              <FieldLabel htmlFor="new-type" tip={"Creates a new device category (e.g. Chair, Booth) you can assign to stations."}>Type name</FieldLabel>
+              <FieldLabel htmlFor="new-type" tip={"Creates a new station type (e.g. Chair, Desk, Booth) you can assign to stations."}>Type name</FieldLabel>
               <Input
                 id="new-type"
                 value={newTypeName}
