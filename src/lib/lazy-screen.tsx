@@ -48,6 +48,9 @@ class LoadBoundary extends Component<
 
   componentDidCatch(error: unknown) {
     console.error("[lazy-screen] failed to load", error);
+    import("@/lib/posthog")
+      .then(({ captureError }) => captureError(error, { boundary: "lazy_screen" }))
+      .catch(() => {});
   }
 
   render() {

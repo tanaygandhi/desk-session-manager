@@ -43,6 +43,10 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   const router = useRouter();
   useEffect(() => {
     reportLovableError(error, { boundary: "tanstack_root_error_component" });
+    // Loaded on demand so public pages don't download analytics just in case.
+    import("@/lib/posthog")
+      .then(({ captureError }) => captureError(error, { boundary: "root" }))
+      .catch(() => {});
   }, [error]);
 
   return (
