@@ -38,13 +38,13 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "BYOB — Build Your Own Billing. Real-time gaming cafe station management with live billing for PS5, PC, and Racing Rigs.",
+          "BYOB — Build Your Own Billing. Live billing for gaming lounges, salons and co-working spaces: stations, sessions, bookings and invoices in one place.",
       },
       { property: "og:title", content: "BYOB — Build Your Own Billing" },
       {
         property: "og:description",
         content:
-          "BYOB — Build Your Own Billing. Real-time gaming cafe station management with live billing for PS5, PC, and Racing Rigs.",
+          "BYOB — Build Your Own Billing. Live billing for gaming lounges, salons and co-working spaces: stations, sessions, bookings and invoices in one place.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

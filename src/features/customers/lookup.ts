@@ -1,5 +1,5 @@
 /**
- * Pure rules for the Search User table: which customers match a query, and how
+ * Pure rules for the Customers table: which customers match a query, and how
  * a column sort orders them. No React -- the view only renders the result.
  */
 

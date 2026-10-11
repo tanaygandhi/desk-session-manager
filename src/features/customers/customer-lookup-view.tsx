@@ -135,7 +135,7 @@ export function CustomerLookupView({
             <Search className="h-5 w-5 text-indigo-600 dark:text-indigo-300" />
           </span>
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Search User</h1>
+            <h1 className="text-2xl font-semibold tracking-tight">Customers</h1>
             <p className="mt-1 text-sm text-muted-foreground">
               Look up any customer by name or mobile number
             </p>
