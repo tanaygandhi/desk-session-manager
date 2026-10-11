@@ -102,7 +102,7 @@ async function browserChecks(playwright) {
     }
     const page = await context.newPage();
     await page.goto(base + "/", { waitUntil: "load" });
-    const email = page.getByPlaceholder("you@cafe.com");
+    const email = page.locator('input[type="email"]').first();
     const visible = await email
       .waitFor({ state: "visible", timeout: 15000 })
       .then(() => true)
