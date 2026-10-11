@@ -1346,16 +1346,18 @@ export function Dashboard({
         {/* Top nav */}
         <header className="sticky top-0 z-40 border-b border-border bg-background/80 backdrop-blur">
           <BranchStrip className="absolute inset-x-0 top-0" />
-          <div className="flex items-center justify-between gap-4 px-4 py-3 sm:px-6">
+          {/* A 375px phone can't fit every control at full size: the theme switch
+              moves into the account menu there and the branch name shortens. */}
+          <div className="flex items-center justify-between gap-2 px-4 py-3 sm:gap-4 sm:px-6">
             <div className="flex min-w-0 items-center gap-2">
               <Button
                 variant="ghost"
                 size="icon"
-                className="md:hidden"
+                className="-ml-2 h-11 w-11 shrink-0 md:hidden"
                 onClick={() => setMobileNavOpen(true)}
                 aria-label="Open menu"
               >
-                <Menu className="h-4 w-4" />
+                <Menu className="h-5 w-5" />
               </Button>
               {/* On phones the branch pill takes the logo's place. */}
               <div className="hidden h-8 w-8 shrink-0 place-items-center rounded-lg bg-foreground text-background sm:grid">
@@ -1367,7 +1369,7 @@ export function Dashboard({
               <BranchPill onManage={() => goTo("settings", { settingsTab: "branches" })} />
               <PlanMenu onComparePlans={() => goTo("settings", { settingsTab: "plan" })} />
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               <WelcomeDialog
                 open={welcomeOpen}
                 onClose={() => setWelcomeOpen(false)}
@@ -1385,6 +1387,7 @@ export function Dashboard({
               <Button
                 variant="ghost"
                 size="icon"
+                className="hidden sm:inline-flex"
                 onClick={onToggleDark}
                 aria-label="Toggle dark mode"
               >
@@ -1419,6 +1422,10 @@ export function Dashboard({
                     )}
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
+                  <DropdownMenuItem className="sm:hidden" onClick={onToggleDark}>
+                    {dark ? <Sun className="mr-2 h-4 w-4" /> : <Moon className="mr-2 h-4 w-4" />}
+                    {dark ? "Light mode" : "Dark mode"}
+                  </DropdownMenuItem>
                   <DropdownMenuItem onClick={openSuggestions}>
                     <Lightbulb className="mr-2 h-4 w-4" />
                     Send a suggestion
@@ -1473,7 +1480,7 @@ export function Dashboard({
             </SheetContent>
           </Sheet>
 
-          <main className="min-w-0 flex-1 px-4 py-6 pb-24 sm:px-6 sm:pt-8 md:pb-8">
+          <main className="min-w-0 flex-1 px-4 py-6 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-8 md:pb-8">
             <div className="mx-auto max-w-7xl">
               <AnimatePresence mode="wait">
                 {activeNav === "stations" ? (

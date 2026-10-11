@@ -126,3 +126,9 @@ export const PLACEHOLDER_TITLES: Record<
 };
 
 /* ── Session history ──────────────────────────────────────────────────── */
+
+/**
+ * Height of the phone bottom bar, home indicator included. Anything else pinned
+ * to the bottom on phones (the F&B cart bar) sits on top of it.
+ */
+export const BOTTOM_NAV_HEIGHT = "calc(4rem + env(safe-area-inset-bottom))";

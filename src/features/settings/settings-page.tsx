@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Settings, Menu, GripVertical, Lock, RotateCcw } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -75,6 +75,14 @@ export function SettingsPage({
   // own service/category state where it's used).
   const [serviceCategories, setServiceCategories] = useState<ServiceCategory[]>([]);
   const [services, setServices] = useState<Service[]>([]);
+  // Phones show the tabs as one swiping row: keep the open one in view
+  // (a link straight to Settings > Plan would otherwise land off-screen).
+  const tabsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    tabsRef.current
+      ?.querySelector<HTMLElement>('[role="tab"][data-state="active"]')
+      ?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [tab]);
 
   return (
     <div>
@@ -93,9 +101,13 @@ export function SettingsPage({
         }}
         className="w-full"
       >
-        {/* h-auto: the base pill is a fixed 36px, so the wrapped second row of tabs
-            spilled outside it at phone width (QA round 3). */}
-        <TabsList className="mb-6 h-auto flex-wrap justify-start gap-y-1">
+        {/* Phones: one swiping row of 44px tabs, like the Stations filters
+            (wrapped, they made four rows of 28px tabs). Wider screens wrap;
+            h-auto because the base pill is a fixed 36px. */}
+        <TabsList
+          ref={tabsRef}
+          className="mb-6 h-auto w-full justify-start gap-1 overflow-x-auto [scrollbar-width:none] sm:w-auto sm:flex-wrap sm:gap-y-1 sm:overflow-visible [&::-webkit-scrollbar]:hidden [&>button]:min-h-11 [&>button]:shrink-0 sm:[&>button]:min-h-0"
+        >
           <TabsTrigger value="modules">Modules</TabsTrigger>
           <TabsTrigger value="rates">Rate Cards</TabsTrigger>
           <TabsTrigger value="services">Services</TabsTrigger>

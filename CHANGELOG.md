@@ -14,6 +14,15 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-10-11 — Phones: F&B checkout, bottom bar, header, Settings tabs (Impeccable adapt)
+
+- **F&B Quick Sale** (Incident #13): the phone cart bar sat under the bottom bar, so Checkout couldn't be tapped; it now sits on top of the bar, with room left so it never covers the last items. Checkout is 44px; "1 item" is singular. The duplicate "Out of stock" / "Max in cart" corner tag is gone (the stock line already says it). Category chips are 44px on phones.
+- **Bottom bar** (`nav.tsx`): fixed 64px plus the iPhone home indicator (`BOTTOM_NAV_HEIGHT` in `nav-config.ts`; the page already extends under it with `viewport-fit=cover`), each slot fills its fifth of the width, labels 12px (were 10px), `aria-current` on the open screen. Page bottom padding follows.
+- **Header on phones**: the menu button is 44px (it was squeezed to 16px wide because the header held more than fits at 375px, which also let the bell overlap the plan badge). The light/dark switch moves into the account menu on phones and the branch name shortens with "…" so everything fits.
+- **Settings tabs on phones**: one swiping row of 44px tabs (like the Stations filters) instead of four wrapped rows of 28px tabs; the open tab scrolls into view. Wider screens unchanged.
+
+---
+
 ## 2026-10-11 — Neutral wording for every kind of venue (Impeccable clarify)
 
 From the 2026-10-11 critique (salons and co-working spaces saw gaming-cafe words). Glossary: **station** stays (styling station, workstation); its category is a **station type** (was "device"); the business is a **venue/business** (was "cafe"); **Customers** (was "Search User"); bookings are made with **New Booking** and saved with **Save Booking** (was "Add Booking" / "Book"); a rate card's field is **Name** (was "Service Name", which clashed with the Services tab). Kept on purpose: **F&B** (a hospitality term every venue type uses; "Add-ons" is already a separate feature) and the "Gaming Cafe" business type.

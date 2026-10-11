@@ -39,7 +39,7 @@ export function BranchPill({ onManage }: { onManage: () => void }) {
           aria-label={`Branch: ${branchLabel(current)}. Switch branch`}
           data-testid="branch-pill"
           style={neon(current.color)}
-          className="inline-flex h-8 min-w-[7.5rem] max-w-[11rem] items-center gap-1.5 rounded-full pl-2.5 pr-2 text-sm font-semibold outline-none ring-offset-background transition-shadow focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 branch-glow sm:max-w-[16rem]"
+          className="inline-flex h-8 min-w-[5.5rem] max-w-[11rem] items-center gap-1.5 rounded-full pl-2.5 pr-2 text-sm font-semibold outline-none ring-offset-background transition-shadow focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 branch-glow sm:min-w-[7.5rem] sm:max-w-[16rem]"
         >
           <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-current opacity-80" />
           <span className="truncate sm:hidden">

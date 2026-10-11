@@ -815,3 +815,32 @@ adding an item and reading the total.
 
 Bookings were never tested hands-on until round 3, and the fallback hid every
 server refusal behind what looked like success.
+
+---
+
+## Incident #13 — F&B Quick Sale can't be checked out on a phone
+
+| | |
+|---|---|
+| **Date** | 2026-10-11 (found in the Impeccable critique; present since the first version, 2026-08-06) |
+| **Severity** | High for phone users — a standalone food and drink sale could not be finished on a phone: tapping Checkout opened Invoices. Tablets and desktops were unaffected (no bottom bar there, and desktop has its own cart panel). |
+| **Tenant(s) affected** | Any venue selling F&B from a phone (screens under 768px). |
+| **Reported by** | Found by Claude (critique hit-test), not by a tenant |
+| **Status** | **Fixed 2026-10-11**; live once `main` is published. |
+
+### Root cause
+
+The phone cart bar (`src/features/fnb/quick-sale-panel.tsx`) was pinned to
+`bottom-0` at z-index 30. The phone bottom bar (`src/features/dashboard/nav.tsx`)
+is also pinned to `bottom-0`, at z-index 50, and is taller, so it covered the
+cart bar completely: the Checkout button was underneath the Analytics / Invoices
+slots. Nothing tested the F&B screen at phone width with something in the cart.
+
+### Fix
+
+The bottom bar now has one fixed height that includes the iPhone home indicator
+(`BOTTOM_NAV_HEIGHT` in `nav-config.ts`), and the cart bar sits exactly on top
+of it on phones (`md:bottom-0` on tablets), with a spacer so it never covers the
+last row of items. Verified at 375x812: the element under Checkout's centre is
+Checkout itself (`document.elementFromPoint`).
+

@@ -6,6 +6,7 @@ import { motion } from "framer-motion";
 import { WhatsNewMenu } from "@/features/whats-new/WhatsNewMenu";
 import { openSuggestions } from "@/features/suggestions/store";
 import {
+  BOTTOM_NAV_HEIGHT,
   CUSTOMERS_NAV,
   type NavItem,
   type NavKey,
@@ -23,7 +24,10 @@ export function MobileBottomNav({
   items: NavItem[];
 }) {
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-50 flex items-center justify-around border-t border-border bg-background/95 px-2 py-2 backdrop-blur-sm md:hidden">
+    <nav
+      style={{ height: BOTTOM_NAV_HEIGHT }}
+      className="fixed inset-x-0 bottom-0 z-50 flex items-stretch border-t border-border bg-background/95 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm md:hidden"
+    >
       {items.slice(0, 5).map((item) => {
         const Icon = item.icon;
         const isActive = active === item.key;
@@ -32,13 +36,14 @@ export function MobileBottomNav({
             key={item.key}
             type="button"
             onClick={() => onSelect(item.key)}
+            aria-current={isActive ? "page" : undefined}
             className={cn(
-              "flex flex-col items-center gap-0.5 rounded-lg px-3 py-1 transition-colors",
+              "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               isActive ? "text-primary" : "text-muted-foreground",
             )}
           >
-            <Icon className="h-5 w-5" />
-            <span className="text-[10px] font-medium">{item.label}</span>
+            <Icon className="h-5 w-5" aria-hidden />
+            <span className="max-w-full truncate text-xs font-medium">{item.label}</span>
           </button>
         );
       })}

@@ -11,6 +11,12 @@ export interface WhatsNewEntry {
  */
 export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
   {
+    id: "2026-10-11-phones",
+    date: "2026-10-11",
+    title: "Easier on phones",
+    body: "On a phone, the F&B Checkout button now sits above the bottom bar (before, tapping it opened Invoices). The bottom bar and menu button are easier to tap, Settings tabs are one row you can swipe, and the light/dark switch is in the account menu.",
+  },
+  {
     id: "2026-10-11-per-session-cards",
     date: "2026-10-11",
     title: "Per-session prices, and timers for service venues",

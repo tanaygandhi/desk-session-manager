@@ -34,6 +34,7 @@ import { sessionIdFor } from "@/features/sessions/session-flow";
 import { track } from "@/lib/posthog";
 import { type FnbItem, type Station, menuStock } from "@/features/stations/model";
 import { formatMoney, useCurrency } from "@/lib/currency";
+import { BOTTOM_NAV_HEIGHT } from "@/features/dashboard/nav-config";
 
 const CATEGORY_ICONS: Record<string, ComponentType<{ className?: string }>> = {
   All: LayoutGrid,
@@ -355,7 +356,7 @@ export function FnbQuickSalePanel({
               type="button"
               onClick={() => setCategory(key)}
               className={cn(
-                "relative z-10 flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium transition-colors",
+                "relative z-10 flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium transition-colors sm:min-h-9",
                 active
                   ? "border-primary"
                   : "border-border bg-background hover:border-foreground/40",
@@ -384,7 +385,7 @@ export function FnbQuickSalePanel({
               </span>
               <span
                 className={cn(
-                  "relative rounded-full px-1.5 text-[10px] tabular-nums",
+                  "relative rounded-full px-1.5 text-[11px] tabular-nums",
                   active
                     ? "bg-primary-foreground/20 text-primary-foreground"
                     : "bg-muted text-muted-foreground",
@@ -455,18 +456,6 @@ export function FnbQuickSalePanel({
                       lowStock && "border-amber-500/50",
                     )}
                   >
-                    {(soldOut || maxedInCart) && (
-                      <span
-                        className={cn(
-                          "absolute right-2 top-2 rotate-6 rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
-                          soldOut
-                            ? "bg-destructive/15 text-destructive"
-                            : "bg-amber-500/15 text-amber-600 dark:text-amber-400",
-                        )}
-                      >
-                        {soldOut ? "Out of stock" : "Max in cart"}
-                      </span>
-                    )}
                     {inCart > 0 && (
                       <span className="absolute -right-2 -top-2 grid h-6 w-6 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
                         {inCart}
@@ -600,13 +589,28 @@ export function FnbQuickSalePanel({
       </div>
 
       {cartLines.length > 0 && (
-        <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t border-border bg-background/95 px-4 py-3 backdrop-blur lg:hidden">
-          <div className="min-w-0 flex-1 text-sm">
-            <div className="font-medium">{cartCount} items</div>
-            <div className="text-muted-foreground tabular-nums">{formatMoney(cartTotal, cur)}</div>
+        <>
+          {/* Room for the cart bar, so it never covers the last row of items. */}
+          <div className="h-20 lg:hidden" aria-hidden />
+          {/* Phones: on top of the bottom bar (it used to sit under it, so
+              Checkout opened Invoices). Tablets have no bottom bar. */}
+          <div
+            style={{ ["--cart-bottom" as string]: BOTTOM_NAV_HEIGHT }}
+            className="fixed inset-x-0 bottom-[var(--cart-bottom)] z-40 flex items-center gap-3 border-t border-border bg-background/95 px-4 py-2.5 backdrop-blur md:bottom-0 md:pb-[calc(0.625rem+env(safe-area-inset-bottom))] lg:hidden"
+          >
+            <div className="min-w-0 flex-1 text-sm">
+              <div className="font-medium">
+                {cartCount} {cartCount === 1 ? "item" : "items"}
+              </div>
+              <div className="text-muted-foreground tabular-nums">
+                {formatMoney(cartTotal, cur)}
+              </div>
+            </div>
+            <Button className="h-11 px-5" onClick={() => setView("checkout")}>
+              Checkout
+            </Button>
           </div>
-          <Button onClick={() => setView("checkout")}>Checkout</Button>
-        </div>
+        </>
       )}
     </div>
   );
