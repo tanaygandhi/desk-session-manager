@@ -463,3 +463,49 @@ the blocked one → Redeploy) or through the API.
    checkout amount and invoice, public booking with captcha and a Razorpay
    **test** payment, and the "new version" prompt after a redeploy.
 6. Update this status line with the Earth URL and the smoke-test result.
+
+---
+
+## Switch-over: Earth replaces Venus (over ~2 months from 2026-10-11)
+
+Decided 2026-10-11 (see [DECISIONS.md](DECISIONS.md)). Until switch-over day
+both hosts run `main` against the same database. Anything that can point at
+only one host stays on Venus until that day.
+
+**Done now (safe while Venus is primary)**
+
+- [x] Earth's booking links point at Earth: `VITE_PUBLIC_APP_ORIGIN=https://desk-session-manager.vercel.app`
+      set on the Vercel project (production and preview), 2026-10-11. Only
+      Earth's build reads it; Venus keeps handing out Venus links, and both
+      booking pages use the same database.
+
+**On switch-over day**
+
+- [ ] Push: set the `PUBLIC_APP_URL` function secret to Earth's address in
+      Supabase, compare the deployed `notify-booking` with the repo, then
+      deploy it. Until then a booking push opens Venus for everyone.
+- [ ] OneSignal: switch the web-push site address to Earth. Web push works
+      on one address only, so this ends push on Venus; staff re-allow
+      notifications once on Earth.
+- [ ] Supabase → Auth → Site URL → Earth (the fallback for confirmation and
+      reset emails). Keep Venus in Redirect URLs until Venus is off.
+- [ ] Razorpay: confirm Earth's address is accepted before live deposits run
+      there.
+- [ ] Tell venues the new address; open counter/kiosk tabs stay on Venus
+      until someone changes them.
+- [ ] Vercel plan: Earth runs on Hobby, whose terms are non-commercial. Decide
+      before paying venues rely on it alone.
+
+**Before switch-over (checks still owed)**
+
+- [ ] Google sign-in and password reset on Earth.
+- [ ] A real booking with a Razorpay **test** payment on Earth.
+- [ ] `scripts/earth-smoke.mjs` against the live address.
+- [ ] If the Lovable editor is still used: its commits are signed by Lovable,
+      not the account owner, so Vercel Hobby may block them from deploying
+      (see "Deploys blocked by commit author").
+
+**After switch-over**
+
+- [ ] Leave Venus up for old booking links and bookmarks for a while, then
+      unpublish it in Lovable and remove its Redirect URL from Supabase.
