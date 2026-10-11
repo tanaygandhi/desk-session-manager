@@ -33,6 +33,7 @@ import { cn } from "@/lib/utils";
 import { istDateKey, istFields } from "@/lib/time";
 import { useAuth } from "@/features/auth/auth-provider";
 import { AddBookingModal } from "@/components/shift-sidebar";
+import { announceCheckin, checkedInFrom, useStationNames } from "./checkin-flow";
 import {
   cancelBooking,
   checkinBookingRpc,
@@ -122,6 +123,7 @@ function StatusBadge({ status }: { status: DbBooking["status"] }) {
 
 function BookingRow({
   b,
+  stationName,
   onCheckin,
   onConfirm,
   onCancel,
@@ -129,6 +131,7 @@ function BookingRow({
   compact,
 }: {
   b: DbBooking;
+  stationName?: string;
   onCheckin: (id: string) => void;
   onConfirm: (id: string) => void;
   onCancel: (id: string) => void;
@@ -156,7 +159,9 @@ function BookingRow({
             <Clock className="h-3 w-3" />
             {b.duration_minutes} min
           </span>
-          {b.device_type_preference && <span>{b.device_type_preference}</span>}
+          {(stationName || b.device_type_preference) && (
+            <span>{stationName ?? b.device_type_preference}</span>
+          )}
           {(b.party_size ?? 1) > 1 && (
             <span className="inline-flex items-center gap-1">
               <Users className="h-3 w-3" />
@@ -232,6 +237,7 @@ export function BookingsView() {
   const today = useMemo(() => istDateKey(new Date()), []);
   const [date, setDate] = useState(today);
   const [rows, setRows] = useState<DbBooking[]>([]);
+  const stationNames = useStationNames();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [offline, setOffline] = useState(false);
@@ -329,7 +335,12 @@ export function BookingsView() {
   };
 
   const handlers = {
-    onCheckin: (id: string) => void act(() => checkinBookingRpc(id), "Checked in"),
+    onCheckin: (id: string) =>
+      void act(async () => {
+        const reply = await checkinBookingRpc(id);
+        const b = rows.find((r) => r.id === id);
+        if (b) announceCheckin(checkedInFrom(reply, b));
+      }, "Checked in"),
     onConfirm: (id: string) => void act(() => confirmBooking(id), "Booking confirmed"),
     onNoShow: (id: string) => void act(() => markNoShow(id), "Marked as no show"),
     onCancel: (id: string) => setConfirmCancel(id),
@@ -461,7 +472,13 @@ export function BookingsView() {
                         <div className="h-6 rounded-md border border-dashed border-border/50" />
                       ) : (
                         slot.map((b) => (
-                          <BookingRow key={b.id} b={b} compact {...handlers} />
+                          <BookingRow
+                            key={b.id}
+                            b={b}
+                            stationName={b.station_id ? stationNames[b.station_id] : undefined}
+                            compact
+                            {...handlers}
+                          />
                         ))
                       )}
                     </div>
@@ -481,7 +498,12 @@ export function BookingsView() {
           ) : (
             <div className="space-y-2">
               {upcoming.map((b) => (
-                <BookingRow key={b.id} b={b} {...handlers} />
+                <BookingRow
+                  key={b.id}
+                  b={b}
+                  stationName={b.station_id ? stationNames[b.station_id] : undefined}
+                  {...handlers}
+                />
               ))}
             </div>
           )}
@@ -496,7 +518,12 @@ export function BookingsView() {
           ) : (
             <div className="space-y-2">
               {past.map((b) => (
-                <BookingRow key={b.id} b={b} {...handlers} />
+                <BookingRow
+                  key={b.id}
+                  b={b}
+                  stationName={b.station_id ? stationNames[b.station_id] : undefined}
+                  {...handlers}
+                />
               ))}
             </div>
           )}
@@ -511,7 +538,6 @@ export function BookingsView() {
           setAddOpen(false);
           void load();
         }}
-        onLocalCreate={() => setAddOpen(false)}
       />
 
       <AlertDialog

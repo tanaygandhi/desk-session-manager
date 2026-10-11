@@ -2,7 +2,17 @@ import { BookingBell } from "@/features/booking-notifications/booking-bell";
 import { ConcurrentLogins } from "@/features/logins/concurrent-logins";
 import { loginEnd, loginKeyFor } from "@/features/logins/api";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Moon, Sun, LogOut, History, Menu, Receipt, RefreshCw, AlertCircle } from "lucide-react";
+import {
+  Moon,
+  Sun,
+  LogOut,
+  History,
+  Menu,
+  Receipt,
+  RefreshCw,
+  AlertCircle,
+  Lightbulb,
+} from "lucide-react";
 import { toast } from "sonner";
 import {
   DEFAULT_RATE_CARDS,
@@ -46,11 +56,14 @@ import { shouldShowComfortCheckIn } from "@/features/checkin/comfort-checkin";
 import { ComfortCheckInModal } from "@/features/checkin/ComfortCheckInModal";
 import { startVersionCheck } from "@/features/version-check/version-check";
 import { EmptyStationsState } from "@/features/onboarding/station-setup";
-import { cancelSessionNoCharge } from "@/features/stations/cancel-session";
+import { cancelSessionNoCharge, type VoidDetails } from "@/features/stations/cancel-session";
+import { UNDO_SECONDS } from "@/features/stations/void-rules";
+import type { PinOutcome } from "@/features/sessions/void-confirm";
 import { transferSession } from "@/features/stations/transfer";
 import {
   fetchStationsWithSessions,
   voidSession,
+  restoreVoidedSession,
   fetchDeviceTypes,
   setStationStatus,
   transferStationRpc,
@@ -106,9 +119,17 @@ import {
   type StationsTab,
 } from "@/features/dashboard/screen-url";
 import { useNavigate, useSearch } from "@tanstack/react-router";
+import { BranchPill, BranchStrip } from "@/features/branches/branch-pill";
+import { PlanMenu } from "@/features/plans/plan-ui";
+import { NAV_FEATURE, planAllows } from "@/features/plans/plans";
+import { usePlan } from "@/features/plans/use-plan";
+import { LongSessionsBanner } from "@/features/sessions/long-sessions-banner";
+import { SuggestionsDialog } from "@/features/suggestions/suggestions-dialog";
+import { openSuggestions, useSuggestionsOpen } from "@/features/suggestions/store";
 import { MobileBottomNav, SidebarNav } from "@/features/dashboard/nav";
 import { PlaceholderView } from "@/features/dashboard/placeholder-view";
 import { AddItemsModal } from "@/features/fnb/add-items-modal";
+import { tabFromOrders } from "@/features/fnb/tab";
 import { InvoiceReceipt } from "@/features/invoices/invoice-receipt";
 import { type InvoiceRecord, buildLocalInvoice, normalizeInvoice } from "@/features/invoices/model";
 import {
@@ -121,6 +142,9 @@ import {
 import { PlayersModal } from "@/features/sessions/players-modal";
 import { SessionDetails } from "@/features/sessions/session-details";
 import { StartSessionForm } from "@/features/sessions/start-session-form";
+import { fetchActiveShift } from "@/features/shifts/api";
+import { type CheckedIn, onCheckin } from "@/features/bookings/checkin-flow";
+import { linkBookingSession } from "@/features/bookings/api";
 import {
   BASE_FILTERS,
   type DeviceType,
@@ -132,10 +156,9 @@ import {
   fnbTotal,
   usedStock,
 } from "@/features/stations/model";
-import { StationCard, StationCardSkeleton } from "@/features/stations/station-card";
-import { StationStatBar } from "@/features/stations/station-stat-bar";
+import { StationBoard } from "@/features/stations/station-board";
 import { lazyScreen } from "@/lib/lazy-screen";
-import { setCurrencySymbol, useCurrency } from "@/lib/currency";
+import { formatMoney, setCurrencySymbol, useCurrency } from "@/lib/currency";
 
 // Side screens load when first opened (audit structure #2); the station grid,
 // session details and checkout stay in this file's bundle.
@@ -161,6 +184,9 @@ const SettingsPage = lazyScreen(() => import("@/features/settings/settings-page"
 const StaffView = lazyScreen(() => import("@/features/staff/staff-view"), "StaffView");
 const BookingsView = lazyScreen(() => import("@/features/bookings/bookings-view"), "BookingsView");
 
+/** The comfort check-in is considered once per page load, not per dashboard mount. */
+let comfortCheckInCheckedThisLoad = false;
+
 export function Dashboard({
   dark,
   onToggleDark,
@@ -177,6 +203,8 @@ export function Dashboard({
   const [filter, setFilter] = useState<string>("All");
   const [booted, setBooted] = useState(false);
   const [selected, setSelected] = useState<Station | null>(null);
+  // A booking just checked in: Start Session opens for its station, filled in.
+  const [checkinStart, setCheckinStart] = useState<CheckedIn | null>(null);
   const [detailsInitialView, setDetailsInitialView] = useState<"details" | "bill">("details");
   // The open screen comes from the address bar (screen-url.ts): refresh keeps
   // it, Back returns to the previous screen.
@@ -223,15 +251,37 @@ export function Dashboard({
   // src/features/version-check for why this matters for a counter/kiosk tab.
   useEffect(() => startVersionCheck(), []);
 
+  // A booking checked in on the Bookings screen or sidebar: open Start Session
+  // for its station with the customer filled in (QA round 3, item 6).
+  const stationsNow = useRef(stations);
+  stationsNow.current = stations;
+  useEffect(
+    () =>
+      onCheckin((c) => {
+        const st = c.stationId ? stationsNow.current.find((s) => s.id === c.stationId) : undefined;
+        if (st?.status === "Available") {
+          setCheckinStart(c);
+          setSelected(st);
+        } else {
+          toast.info(
+            st
+              ? `${st.name} is in use. Start ${c.name}'s session there when it's free.`
+              : `Start ${c.name}'s session on a free station.`,
+          );
+        }
+      }),
+    [],
+  );
+
   // "Welcome back" comfort check-in for returning users (skipped for brand-new
   // accounts — the onboarding wizard + welcome toasts already cover those).
+  // Once per page load: switching branch re-mounts the dashboard.
   const [comfortCheckInOpen, setComfortCheckInOpen] = useState(false);
-  const comfortCheckInChecked = useRef(false);
   useEffect(() => {
-    if (comfortCheckInChecked.current) return;
+    if (comfortCheckInCheckedThisLoad) return;
     const uid = authUser?.id ?? null;
     if (!uid) return;
-    comfortCheckInChecked.current = true;
+    comfortCheckInCheckedThisLoad = true;
     if (
       shouldShowComfortCheckIn({ userId: uid, profileCreatedAt: authProfile?.created_at ?? null })
     ) {
@@ -240,12 +290,21 @@ export function Dashboard({
   }, [authUser?.id, authProfile?.created_at]);
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  // Opening the suggestions box from the phone menu closes the menu behind it.
+  const suggestionsOpen = useSuggestionsOpen();
+  useEffect(() => {
+    if (suggestionsOpen) setMobileNavOpen(false);
+  }, [suggestionsOpen]);
   const [modules, setModules] = useState<ModuleState[]>(DEFAULT_MODULES);
   // Until the venue's modules load, trust the URL (so /?view=fnb doesn't flash
   // Stations); after that a switched-off module's screen falls back to Stations.
   const [modulesLoaded, setModulesLoaded] = useState(false);
+  // The venue's plan (Free / Delta / Sigma): a module it doesn't include is
+  // hidden like a switched-off one. Unknown plan = nothing hidden.
+  const plan = usePlan(!!authUser);
   const navAllowed = (key: NavKey) =>
-    !modulesLoaded || !(key in MODULE_DEFS) || modules.some((m) => m.key === key && m.enabled);
+    (!(key in NAV_FEATURE) || planAllows(plan, NAV_FEATURE[key])) &&
+    (!modulesLoaded || !(key in MODULE_DEFS) || modules.some((m) => m.key === key && m.enabled));
   const activeNav: NavKey = navAllowed(screen.nav) ? screen.nav : "stations";
   useEffect(() => {
     if (activeNav !== screen.nav) goTo("stations", { replace: true });
@@ -310,6 +369,26 @@ export function Dashboard({
   };
   const [shiftOpen, setShiftOpen] = useState(false);
   const [shift, setShift] = useState<ShiftState | null>(null);
+  // The open shift from the server: a reload used to forget it, so the button
+  // said "Start shift" while a shift had been open for 20 hours (QA R7).
+  useEffect(() => {
+    let live = true;
+    fetchActiveShift()
+      .then((row) => {
+        if (!live || !row) return;
+        setShift(
+          (prev) =>
+            prev ?? {
+              ...newShift(row.staff_name || "Staff"),
+              startedAt: new Date(row.started_at).getTime(),
+            },
+        );
+      })
+      .catch((err) => console.warn("[Supabase] Active shift lookup failed:", err));
+    return () => {
+      live = false;
+    };
+  }, []);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [transferOpen, setTransferOpen] = useState(false);
 
@@ -362,6 +441,10 @@ export function Dashboard({
           totalPausedSeconds: Number(active?.total_paused_seconds ?? 0),
           isPaused: active?.status === "paused",
           pausedAt: openPause ? new Date(openPause.paused_at) : null,
+          // The tab's food and drink (QA C3): without it the card's running
+          // total dropped F&B after every reload -- a transfer, a refresh,
+          // another device -- while the bill still charged it.
+          fnb: active?.session_orders?.length ? tabFromOrders(active.session_orders) : undefined,
         };
       });
       setStations(mapped);
@@ -567,12 +650,14 @@ export function Dashboard({
     // inside Stations (see stationsSubTab below), so it's excluded here even
     // though it stays a real, toggleable ModuleKey for persisted configs.
     return modules
-      .filter((m) => m.enabled && m.key !== "sessions")
+      .filter(
+        (m) => m.enabled && m.key !== "sessions" && planAllows(plan, NAV_FEATURE[m.key]),
+      )
       .map((m) => {
         const def = MODULE_DEFS[m.key];
         return { key: def.key, label: def.label, icon: def.icon };
       });
-  }, [modules]);
+  }, [modules, plan]);
 
   const moduleConfigId = useRef<string | null>(null);
 
@@ -715,6 +800,12 @@ export function Dashboard({
     }
 
     sessionIds.current[stationId] = String(row.id);
+    if (checkinStart?.stationId === stationId) {
+      linkBookingSession(checkinStart.bookingId, String(row.id)).catch((err) =>
+        console.warn("[Bookings] link to session failed:", (err as Error)?.message),
+      );
+      setCheckinStart(null);
+    }
     if (linked) setSessionCustomers((prev) => ({ ...prev, [stationId]: linked as CustomerRecord }));
     const stored = Number(row.rate_price);
     setStations((prev) =>
@@ -864,11 +955,20 @@ export function Dashboard({
     ]);
   };
 
-  /** "Cancel Session (no charge)": a ₹0 void, or an error -- never a bill. */
-  const handleEnd = async (stationId: string, stationName: string): Promise<boolean> => {
+  /**
+   * "Cancel Session (no charge)": a ₹0 void, or an error -- never a bill.
+   * Returns true when the session is closed, or the server's PIN reply for
+   * the confirm screen. A finished cancel offers Undo for UNDO_SECONDS.
+   */
+  const handleEnd = async (
+    stationId: string,
+    stationName: string,
+    details: VoidDetails,
+  ): Promise<true | PinOutcome | false> => {
     const sessionId = sessionIdFor(sessionIds.current, stationId);
-    const result = await cancelSessionNoCharge(sessionId, stationId, voidSession);
+    const result = await cancelSessionNoCharge(sessionId, stationId, details, voidSession);
     if (!result.ok) {
+      if ("pin" in result) return result.pin;
       toast.error("Couldn't cancel this session", { description: result.message });
       return false;
     }
@@ -882,8 +982,29 @@ export function Dashboard({
     guests.clearGuests(stationId);
     clearStation(stationId);
     void refetchStations();
-    toast.success(result.alreadyClosed ? "Session was already closed" : "Session cancelled", {
+    if (result.alreadyClosed) {
+      toast.success("Session was already closed", { description: `${stationName} is now available.` });
+      return true;
+    }
+    toast.success("Session cancelled", {
       description: `${stationName} is now available. No charge.`,
+      duration: UNDO_SECONDS * 1000,
+      action: {
+        label: "Undo",
+        onClick: () => {
+          restoreVoidedSession(sessionId)
+            .then(() => {
+              toast.success("Session restored", { description: `${stationName} is running again.` });
+              setSessionLog((prev) => prev.filter((r) => r.sessionId !== sessionId));
+            })
+            .catch((err: unknown) =>
+              toast.error("Couldn't undo", {
+                description: (err as { message?: string })?.message ?? String(err),
+              }),
+            )
+            .finally(() => void refetchStations());
+        },
+      },
     });
     return true;
   };
@@ -977,7 +1098,7 @@ export function Dashboard({
     // is only used when the server gave none.
     const finalAmount = settledAmount(amount, serverTotal);
     if (mismatch.total) {
-      toast.warning(`Billed ${cur}${finalAmount}, but the screen showed ${cur}${amount}`, {
+      toast.warning(`Billed ${formatMoney(finalAmount, cur)}, but the screen showed ${formatMoney(amount, cur)}`, {
         description: "The invoice uses the billed amount. Please check with the customer.",
         duration: 15000,
       });
@@ -1061,7 +1182,7 @@ export function Dashboard({
 
     guests.clearGuests(stationId);
     clearStation(stationId);
-    toast.success(`Session ended. ${cur}${finalAmount} collected via ${method}`, {
+    toast.success(`Session ended. ${formatMoney(finalAmount, cur)} collected via ${method}`, {
       description:
         meta && meta.pointsEarned > 0
           ? `${stationName} is now available · +${meta.pointsEarned} loyalty points`
@@ -1156,133 +1277,55 @@ export function Dashboard({
     });
   }, [activeNav]);
 
-  const filtered = useMemo(() => {
-    return stations.filter((s) => {
-      if (filter === "All") return true;
-      if (filter === "Available" || filter === "Occupied") return s.status === filter;
-      return (s.deviceTypeName ?? s.type) === filter;
-    });
-  }, [stations, filter]);
-
   const stationsView = (
-    <>
-      <div className="mb-6">
-        <h1 className="text-2xl font-semibold tracking-tight">Stations</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {stations.filter((s) => s.status === "Occupied").length} of {stations.length} in use
-        </p>
-      </div>
-
-      {/* Filter bar */}
-      <div className="sticky top-14 z-20 -mx-4 mb-6 flex gap-1.5 overflow-x-auto border-b border-border/60 bg-background/80 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/60 sm:static sm:mx-0 sm:flex-wrap sm:overflow-visible sm:border-0 sm:bg-transparent sm:px-0 sm:py-0 sm:backdrop-blur-none">
-        {filters.map((f) => {
-          const active = filter === f;
-          return (
-            <button
-              key={f}
-              onClick={() => setFilter(f)}
-              className="relative z-10 min-h-9 shrink-0 rounded-full px-4 py-2 text-sm font-medium transition-colors"
-            >
-              {active && (
-                <motion.div
-                  layoutId="station-filter"
-                  className="absolute inset-0 rounded-full bg-foreground"
-                  transition={{ type: "spring", stiffness: 400, damping: 30 }}
-                />
-              )}
-              <span
-                className={cn(
-                  "relative",
-                  active ? "text-background" : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {f}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      <StationStatBar
-        stations={stations}
-        todayRevenue={todayRevenue}
-        shiftActive={!!shift}
-        sessionCustomers={sessionCustomers}
-        onToggleShift={() => setShiftOpen((v) => !v)}
-        onTransfer={() => {
-          if (stations.every((s) => s.status !== "Occupied")) {
-            toast("No active sessions to transfer");
-            return;
-          }
-          setTransferOpen(true);
-        }}
-      />
-
-      {/* Grid */}
-      {booted && stationsError ? (
-        <div className="mt-12 flex flex-col items-center gap-3 text-center">
-          <AlertCircle className="h-8 w-8 text-muted-foreground" />
-          <p className="max-w-sm text-sm text-muted-foreground">{stationsError}</p>
-          <Button variant="outline" size="sm" onClick={() => void refetchStations()}>
-            Retry
-          </Button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {!booted
-            ? Array.from({ length: 8 }).map((_, i) => <StationCardSkeleton key={i} />)
-            : filtered.map((s) => (
-                <motion.div
-                  key={s.id}
-                  layout
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.95 }}
-                  whileHover={{ y: -4, transition: { duration: 0.15 } }}
-                  transition={{ duration: 0.2, ease: "easeOut" }}
-                >
-                  <StationCard
-                    station={s}
-                    rateCards={rateCards}
-                    graceMinutes={cafeProfile.gracePeriodMinutes}
-                    playerCount={1 + (sessionPlayers[s.id]?.length ?? 0)}
-                    taxLabel={
-                      cafeProfile.taxEnabled && Number(cafeProfile.taxRate) > 0
-                        ? cafeProfile.taxLabel || "tax"
-                        : undefined
-                    }
-                    onClick={() => {
-                      setDetailsInitialView("details");
-                      setSelected(s);
-                    }}
-                    onBill={() => {
-                      setDetailsInitialView("bill");
-                      setSelected(s);
-                    }}
-                    onPause={() => handlePause(s.id)}
-                    onResume={() => handleResume(s.id)}
-                    onAddItem={() => setAddItemsFor(s.id)}
-                    onAddPlayers={() => setPlayersFor(s.id)}
-                  />
-                </motion.div>
-              ))}
-        </div>
-      )}
-
-      {booted &&
-        !stationsError &&
-        filtered.length === 0 &&
-        (stations.length === 0 ? (
-          <EmptyStationsState
-            onRefresh={() => refetchStations()}
-            onGoToSettings={() => setActiveNav("settings")}
-          />
-        ) : (
-          <div className="mt-12 text-center text-sm text-muted-foreground">
-            No stations match this filter.
-          </div>
-        ))}
-    </>
+    <StationBoard
+      stations={stations}
+      filters={filters}
+      filter={filter}
+      onFilter={setFilter}
+      booted={booted}
+      error={stationsError}
+      onRetry={() => void refetchStations()}
+      emptyState={
+        <EmptyStationsState
+          onRefresh={() => refetchStations()}
+          onGoToSettings={() => setActiveNav("settings")}
+        />
+      }
+      todayRevenue={todayRevenue}
+      shiftStartedAt={shift?.startedAt ?? null}
+      onToggleShift={() => setShiftOpen((v) => !v)}
+      onTransfer={() => {
+        if (stations.every((s) => s.status !== "Occupied")) {
+          toast("No active sessions to transfer");
+          return;
+        }
+        setTransferOpen(true);
+      }}
+      sessionCustomers={sessionCustomers}
+      rateCards={rateCards}
+      graceMinutes={cafeProfile.gracePeriodMinutes}
+      taxRate={cafeProfile.taxEnabled ? Number(cafeProfile.taxRate) || 0 : 0}
+      taxLabel={cafeProfile.taxLabel}
+      playerCount={(id) => 1 + (sessionPlayers[id]?.length ?? 0)}
+      onOpen={(s) => {
+        setDetailsInitialView("details");
+        setSelected(s);
+      }}
+      onBill={(s) => {
+        setDetailsInitialView("bill");
+        setSelected(s);
+      }}
+      onPause={handlePause}
+      onResume={handleResume}
+      onAddItem={setAddItemsFor}
+      can={{
+        shifts: planAllows(plan, "shifts"),
+        addons: planAllows(plan, "addons"),
+        fnb: planAllows(plan, "fnb"),
+      }}
+      onAddPlayers={setPlayersFor}
+    />
   );
 
   const handleNavClick = (key: NavKey) => {
@@ -1295,8 +1338,9 @@ export function Dashboard({
       <div className="min-h-screen bg-background text-foreground">
         {/* Top nav */}
         <header className="sticky top-0 z-40 border-b border-border bg-background/80 backdrop-blur">
+          <BranchStrip className="absolute inset-x-0 top-0" />
           <div className="flex items-center justify-between gap-4 px-4 py-3 sm:px-6">
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2">
               <Button
                 variant="ghost"
                 size="icon"
@@ -1306,12 +1350,15 @@ export function Dashboard({
               >
                 <Menu className="h-4 w-4" />
               </Button>
-              <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-foreground text-background">
+              {/* On phones the branch pill takes the logo's place. */}
+              <div className="hidden h-8 w-8 shrink-0 place-items-center rounded-lg bg-foreground text-background sm:grid">
                 <Receipt className="h-4 w-4" />
               </div>
-              <div className="min-w-0">
+              <div className="hidden min-w-0 sm:block">
                 <div className="truncate text-base font-bold tracking-tight">BYOB</div>
               </div>
+              <BranchPill onManage={() => goTo("settings", { settingsTab: "branches" })} />
+              <PlanMenu onComparePlans={() => goTo("settings", { settingsTab: "plan" })} />
             </div>
             <div className="flex items-center gap-2">
               <WelcomeDialog
@@ -1365,6 +1412,10 @@ export function Dashboard({
                     )}
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={openSuggestions}>
+                    <Lightbulb className="mr-2 h-4 w-4" />
+                    Send a suggestion
+                  </DropdownMenuItem>
                   <DropdownMenuItem
                     onClick={() => {
                       // Mark this login ended so the list shows "Signed out", then sign out.
@@ -1395,6 +1446,8 @@ export function Dashboard({
               active={activeNav}
               onSelect={handleNavClick}
               items={navItems}
+              showRewards={planAllows(plan, "rewards")}
+              showCustomers={planAllows(plan, "customers")}
             />
           </aside>
 
@@ -1407,11 +1460,13 @@ export function Dashboard({
                 active={activeNav}
                 onSelect={handleNavClick}
                 items={navItems}
+                showRewards={planAllows(plan, "rewards")}
+                showCustomers={planAllows(plan, "customers")}
               />
             </SheetContent>
           </Sheet>
 
-          <main className="min-w-0 flex-1 px-4 py-6 pb-24 sm:px-6 sm:py-8 md:pb-8">
+          <main className="min-w-0 flex-1 px-4 py-6 pb-24 sm:px-6 sm:pt-8 md:pb-8">
             <div className="mx-auto max-w-7xl">
               <AnimatePresence mode="wait">
                 {activeNav === "stations" ? (
@@ -1440,6 +1495,14 @@ export function Dashboard({
                         </Button>
                       </div>
                     )}
+                    <LongSessionsBanner
+                      stations={stations}
+                      onOpen={(st) => {
+                        setStationsSubTab("live");
+                        setDetailsInitialView("details");
+                        setSelected(st);
+                      }}
+                    />
                     <div className="mb-4 inline-flex gap-1 rounded-lg border border-border bg-muted/40 p-1">
                       <button
                         type="button"
@@ -1580,6 +1643,8 @@ export function Dashboard({
 
         <MobileBottomNav active={activeNav} onSelect={handleNavClick} items={navItems} />
 
+        <SuggestionsDialog />
+
         {authUser?.id && (
           <ComfortCheckInModal
             open={comfortCheckInOpen}
@@ -1588,11 +1653,20 @@ export function Dashboard({
           />
         )}
 
-        <Dialog open={!!selected} onOpenChange={(o) => !o && setSelected(null)}>
+        <Dialog
+          open={!!selected}
+          onOpenChange={(o) => {
+            if (o) return;
+            setSelected(null);
+            setCheckinStart(null);
+          }}
+        >
           <DialogContent className="sm:max-w-lg">
             {selected?.status === "Available" ? (
               <StartSessionForm
+                key={`${selected.id}-${checkinStart?.bookingId ?? ""}`}
                 station={selected}
+                prefill={checkinStart?.stationId === selected.id ? checkinStart : undefined}
                 rateCards={rateCards}
                 onCancel={() => setSelected(null)}
                 onStart={handleStart}
@@ -1617,8 +1691,10 @@ export function Dashboard({
                 customer={sessionCustomers[selected.id] ?? null}
                 plan={planForCustomer(sessionCustomers[selected.id] ?? null, plans)}
                 loyalty={loyalty}
-                onCancelSession={async () => {
-                  if (await handleEnd(selected.id, selected.name)) setSelected(null);
+                onCancelSession={async (details) => {
+                  const r = await handleEnd(selected.id, selected.name, details);
+                  if (r === true) setSelected(null);
+                  return r === true || r === false ? null : r;
                 }}
                 onBill={async (amount, method, meta) => {
                   // Stay open when billing failed, so staff can retry (audit M5).
@@ -1699,10 +1775,10 @@ export function Dashboard({
 
                 {invoiceFetch.loading ? (
                   <div className="mt-5 space-y-3">
-                    <div className="h-5 w-1/2 animate-pulse rounded bg-muted" />
-                    <div className="h-3 w-2/3 animate-pulse rounded bg-muted" />
+                    <div className="h-5 w-1/2 animate-pulse rounded-md bg-muted" />
+                    <div className="h-3 w-2/3 animate-pulse rounded-md bg-muted" />
                     <div className="h-24 animate-pulse rounded-lg bg-muted" />
-                    <div className="h-3 w-1/3 animate-pulse rounded bg-muted" />
+                    <div className="h-3 w-1/3 animate-pulse rounded-md bg-muted" />
                   </div>
                 ) : (
                   <>
@@ -1754,6 +1830,7 @@ export function Dashboard({
           open={transferOpen}
           onOpenChange={setTransferOpen}
           stations={stations}
+          rateCards={rateCards}
           onTransfer={handleTransfer}
         />
       </div>

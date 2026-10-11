@@ -71,7 +71,8 @@
 }
 
 :root {
-  --radius: 0.625rem;
+  /* 12px: buttons/inputs 10, cards 16, dialogs 20. Softer, one scale everywhere (2026-10-03). */
+  --radius: 0.75rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.129 0.042 264.695);
   --card: oklch(1 0 0);
@@ -271,4 +272,31 @@
   .byob-no-print {
     display: none !important;
   }
+}
+
+/* Branch pill (features/branches/branch-pill.tsx): glows in its neon colour in dark mode.
+   A filter, not box-shadow, so the keyboard focus ring (a box-shadow) still shows. */
+.dark .branch-glow {
+  filter: drop-shadow(0 0 7px var(--branch));
+}
+
+/* "Reduce motion" on the device (design step 5): the pulsing status dots, the
+   login backdrop and dialog animations stop. One iteration, near-instant, so
+   animations still end (Radix waits for animationend before unlocking clicks). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Set for one frame while the theme switches (routes/index.tsx). */
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
 }

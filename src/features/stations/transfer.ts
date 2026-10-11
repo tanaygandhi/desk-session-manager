@@ -11,6 +11,10 @@
  * the move in station_transfers.
  */
 
+import { type RateCard } from "@/components/settings-tabs";
+import { cardAppliesTo } from "@/features/settings/rate-card-rules";
+import { rateCardFor } from "@/lib/billing";
+
 /**
  * The exact named arguments of public.transfer_station(p_session_id uuid,
  * p_to_station_id uuid, p_reason text). PostgREST matches functions by these
@@ -59,4 +63,28 @@ export async function transferSession(
   } catch (err) {
     return { ok: false, message: transferErrorMessage(err) };
   }
+}
+
+interface TransferEnd {
+  type: string;
+  deviceTypeName?: string;
+  /** The running session's rate label (sessions only). */
+  billing?: string;
+}
+
+/**
+ * Why a session can't move to this station, or null when it can (QA H6,
+ * 2026-10-03). A session keeps its rate when it moves, so a PS5-only rate
+ * used to carry on billing a PC. Moving now has to stay within the station
+ * types the rate is set for; sessions with no matching card (services,
+ * deleted cards) move freely.
+ */
+export function transferBlockReason(
+  from: TransferEnd,
+  to: TransferEnd,
+  rateCards: RateCard[],
+): string | null {
+  const card = rateCardFor(from.billing, rateCards, from.deviceTypeName ?? from.type);
+  if (!card || cardAppliesTo(card, to)) return null;
+  return `${card.label} isn't set for ${to.deviceTypeName ?? to.type}`;
 }

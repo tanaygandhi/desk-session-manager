@@ -3,6 +3,7 @@ import { Settings, Menu, GripVertical, Lock, RotateCcw } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { type SettingsTab } from "@/features/dashboard/screen-url";
+import { BranchesTab } from "@/features/branches/branches-tab";
 import {
   RateCardsTab,
   StationsSettingsTab,
@@ -25,6 +26,10 @@ import { track } from "@/lib/posthog";
 import { OWNER_MFA_REQUIRED_FROM, useMfaState } from "@/features/auth/mfa";
 import { MfaSettingsCard } from "@/features/auth/mfa-screens";
 import { MODULE_DEFS, type ModuleKey, type ModuleState } from "@/features/dashboard/nav-config";
+import { LockedFeature, PlanComparison, PlanTag } from "@/features/plans/plan-ui";
+import { NAV_FEATURE, planAllows } from "@/features/plans/plans";
+import { TierBadge } from "@/features/plans/tier-badge";
+import { usePlan } from "@/features/plans/use-plan";
 
 export function SettingsPage({
   modules,
@@ -64,6 +69,7 @@ export function SettingsPage({
   // History sub-tab), so it's hidden here even though it stays a real
   // ModuleKey underneath for persisted configs.
   const visibleModules = modules.filter((m) => m.key !== "sessions");
+  const plan = usePlan();
   // Owned here rather than lifted to Dashboard -- nothing outside Settings
   // needs this particular copy (the live checkout flow already fetches its
   // own service/category state where it's used).
@@ -87,7 +93,9 @@ export function SettingsPage({
         }}
         className="w-full"
       >
-        <TabsList className="mb-6 flex-wrap">
+        {/* h-auto: the base pill is a fixed 36px, so the wrapped second row of tabs
+            spilled outside it at phone width (QA round 3). */}
+        <TabsList className="mb-6 h-auto flex-wrap justify-start gap-y-1">
           <TabsTrigger value="modules">Modules</TabsTrigger>
           <TabsTrigger value="rates">Rate Cards</TabsTrigger>
           <TabsTrigger value="services">Services</TabsTrigger>
@@ -95,7 +103,12 @@ export function SettingsPage({
           <TabsTrigger value="fnb">Menu Items</TabsTrigger>
           <TabsTrigger value="staff">Staff</TabsTrigger>
           <TabsTrigger value="business">Business Profile</TabsTrigger>
+          <TabsTrigger value="branches">Branches</TabsTrigger>
           <TabsTrigger value="security">Security</TabsTrigger>
+          <TabsTrigger value="plan" className="gap-1.5">
+            {plan && <TierBadge code={plan.code} size={14} />}
+            Plan
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="modules" className="mt-0">
@@ -169,6 +182,7 @@ export function SettingsPage({
                           Required
                         </Badge>
                       )}
+                      <PlanTag feature={NAV_FEATURE[m.key]} plan={plan} />
                     </div>
                     <p className="truncate text-xs text-muted-foreground">{def.description}</p>
                   </div>
@@ -193,7 +207,8 @@ export function SettingsPage({
                         <TooltipTrigger asChild>
                           <div>
                             <Switch
-                              checked={m.enabled}
+                              checked={m.enabled && planAllows(plan, NAV_FEATURE[m.key])}
+                              disabled={!planAllows(plan, NAV_FEATURE[m.key])}
                               onCheckedChange={(v) => onToggle(m.key, v)}
                               aria-label={`Toggle ${def.label}`}
                             />
@@ -251,16 +266,38 @@ export function SettingsPage({
           <StationsSettingsTab stations={stations} setStations={setStations} />
         </TabsContent>
         <TabsContent value="fnb" className="mt-0">
-          <FnbSettingsTab />
+          {plan && !planAllows(plan, "fnb") ? (
+            <LockedFeature feature="fnb" plan={plan} />
+          ) : (
+            <FnbSettingsTab />
+          )}
         </TabsContent>
         <TabsContent value="staff" className="mt-0">
-          <StaffTab staff={staff} setStaff={setStaff} />
+          {plan && !planAllows(plan, "staff") ? (
+            <LockedFeature feature="staff" plan={plan} />
+          ) : (
+            <StaffTab staff={staff} setStaff={setStaff} />
+          )}
         </TabsContent>
         <TabsContent value="business" className="mt-0">
           <BusinessProfileTab profile={cafeProfile} setProfile={setCafeProfile} />
         </TabsContent>
+        <TabsContent value="branches" className="mt-0">
+          {plan && !planAllows(plan, "branches") ? (
+            <LockedFeature feature="branches" plan={plan} />
+          ) : (
+            <BranchesTab />
+          )}
+        </TabsContent>
         <TabsContent value="security" className="mt-0">
           <SecuritySettings />
+        </TabsContent>
+        <TabsContent value="plan" className="mt-0">
+          {plan ? (
+            <PlanComparison plan={plan} />
+          ) : (
+            <p className="text-sm text-muted-foreground">Loading your plan…</p>
+          )}
         </TabsContent>
       </Tabs>
     </div>

@@ -12,6 +12,8 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/lib/use-now";
+import { type RateCard } from "@/components/settings-tabs";
+import { transferBlockReason } from "@/features/stations/transfer";
 
 export interface TransferStation {
   id: string;
@@ -20,6 +22,10 @@ export interface TransferStation {
   status: string;
   customer?: string;
   startedAt?: number;
+  /** The venue's own type name, which rate cards are set for. */
+  deviceTypeName?: string;
+  /** The running session's rate label. */
+  billing?: string;
 }
 
 function elapsedLabel(startedAt: number | undefined, now: number): string {
@@ -34,11 +40,13 @@ export function TransferStationModal({
   open,
   onOpenChange,
   stations,
+  rateCards,
   onTransfer,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   stations: TransferStation[];
+  rateCards: RateCard[];
   /** Resolves once the server has answered; the parent closes the dialog on success. */
   onTransfer: (fromId: string, toId: string, reason: string) => Promise<void>;
 }) {
@@ -59,7 +67,9 @@ export function TransferStationModal({
   const occupied = stations.filter((s) => s.status === "Occupied");
   const available = stations.filter((s) => s.status === "Available");
   const from = occupied.find((s) => s.id === fromId) ?? null;
-  const to = available.find((s) => s.id === toId) ?? null;
+  const blockedFor = (s: TransferStation) =>
+    from ? transferBlockReason(from, s, rateCards) : null;
+  const to = available.find((s) => s.id === toId && !blockedFor(s)) ?? null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -106,25 +116,33 @@ export function TransferStationModal({
               <p className="text-sm text-muted-foreground">No available stations.</p>
             ) : (
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {available.map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => setToId(s.id)}
-                    className={cn(
-                      "rounded-xl border p-3 text-left transition-colors",
-                      toId === s.id
-                        ? "border-primary bg-primary/5"
-                        : "border-border/50 hover:bg-muted/50",
-                    )}
-                  >
-                    <div className="flex items-center gap-1.5">
-                      <Monitor className="h-3.5 w-3.5 text-muted-foreground" />
-                      <span className="text-sm font-semibold">{s.name}</span>
-                    </div>
-                    <p className="mt-0.5 text-xs text-muted-foreground">{s.type}</p>
-                  </button>
-                ))}
+                {available.map((s) => {
+                  const blocked = blockedFor(s);
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      disabled={!!blocked}
+                      onClick={() => setToId(s.id)}
+                      className={cn(
+                        "rounded-xl border p-3 text-left transition-colors",
+                        blocked
+                          ? "cursor-not-allowed border-dashed border-border/50 opacity-60"
+                          : toId === s.id
+                            ? "border-primary bg-primary/5"
+                            : "border-border/50 hover:bg-muted/50",
+                      )}
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <Monitor className="h-3.5 w-3.5 text-muted-foreground" />
+                        <span className="text-sm font-semibold">{s.name}</span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        {blocked ?? s.deviceTypeName ?? s.type}
+                      </p>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>

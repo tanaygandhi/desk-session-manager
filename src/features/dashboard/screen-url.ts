@@ -17,7 +17,9 @@ export const SETTINGS_TABS = [
   "fnb",
   "staff",
   "business",
+  "branches",
   "security",
+  "plan",
 ] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 

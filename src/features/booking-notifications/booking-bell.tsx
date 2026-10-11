@@ -1,17 +1,28 @@
 /**
  * Header bell for online bookings. A pulsing dot means requests nobody has
- * looked at yet; opening the panel marks them seen. Staff can confirm or
+ * looked at yet (opening the panel marks them seen), or that booking alerts
+ * are off on this device -- the panel then leads with how to turn them on. Staff can confirm or
  * decline each request right there, and owners can copy (or switch on) the
  * public booking link.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, Check, Copy, X } from "lucide-react";
+import { Bell, BellOff, BellRing, Check, Copy, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { askForPushPermission, pushPermissionGranted } from "@/features/push/onesignal";
+import {
+  ALERT_STEPS,
+  alertSetup,
+  alertsNeedAttention,
+  browserAlertFacts,
+  type AlertSetup,
+} from "@/features/push/alert-setup";
+import { askForPushPermission, pushSubscribed } from "@/features/push/onesignal";
+import { UpgradeButton } from "@/features/plans/plan-ui";
+import { planAllows, planFor } from "@/features/plans/plans";
+import { usePlan } from "@/features/plans/use-plan";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { formatDateLabel, formatTime12 } from "@/features/public-booking/slots";
 
@@ -31,7 +42,39 @@ export function BookingBell({ userId }: { userId: string | undefined }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [fresh, setFresh] = useState<Set<string>>(new Set());
-  const [pushOn, setPushOn] = useState(pushPermissionGranted());
+  // OneSignal's own answer, not the browser's permission: Chrome can allow
+  // notifications while this device was never subscribed (no alerts arrive).
+  // Starts "on" so the dot doesn't flash before OneSignal has answered.
+  const [alerts, setAlerts] = useState<AlertSetup>("on");
+  const [turningOn, setTurningOn] = useState(false);
+  // Online bookings are a Sigma feature: other plans get no alerts or link.
+  const plan = usePlan(!!userId);
+  const online = planAllows(plan, "online_booking");
+  const onlinePlan = plan ? planFor(plan, "online_booking") : null;
+  useEffect(() => {
+    let live = true;
+    void pushSubscribed().then((subscribed) => {
+      if (live) setAlerts(alertSetup({ subscribed, ...browserAlertFacts() }));
+    });
+    return () => {
+      live = false;
+    };
+  }, [open]);
+  const turnOnAlerts = async () => {
+    setTurningOn(true);
+    try {
+      const ok = await askForPushPermission();
+      setAlerts(alertSetup({ subscribed: ok, ...browserAlertFacts() }));
+      if (ok) toast.success("Alerts on for this device");
+      else
+        toast.error("Couldn't turn on alerts", {
+          description:
+            "Check that notifications are allowed for this site, and that no ad blocker is on.",
+        });
+    } finally {
+      setTurningOn(false);
+    }
+  };
   const announced = useRef<Set<string> | null>(null);
 
   const { data: bookings = [] } = useQuery({
@@ -95,10 +138,16 @@ export function BookingBell({ userId }: { userId: string | undefined }) {
           variant="ghost"
           size="icon"
           className="relative"
-          aria-label={unseen.length ? `Online bookings: ${unseen.length} new` : "Online bookings"}
+          aria-label={
+            unseen.length
+              ? `Online bookings: ${unseen.length} new`
+              : online && alertsNeedAttention(alerts)
+                ? "Online bookings: alerts are off on this device"
+                : "Online bookings"
+          }
         >
           <Bell className="h-4 w-4" />
-          {unseen.length > 0 && (
+          {(unseen.length > 0 || (online && alertsNeedAttention(alerts))) && (
             <span className="absolute right-1.5 top-1.5 flex h-2.5 w-2.5">
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75" />
               <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-red-500" />
@@ -110,10 +159,36 @@ export function BookingBell({ userId }: { userId: string | undefined }) {
         <div className="border-b border-border px-4 py-3 text-sm font-semibold">
           Online bookings
         </div>
+        {online && alerts !== "on" && (
+          <div className="border-b border-border bg-red-500/10 px-4 py-3">
+            <div className="flex items-center gap-2 text-sm font-semibold text-red-700 dark:text-red-300">
+              <BellOff className="h-4 w-4 shrink-0" aria-hidden />
+              {ALERT_STEPS[alerts].title}
+            </div>
+            <ol className="mt-2 list-decimal space-y-1 pl-5 text-xs text-foreground/80">
+              {ALERT_STEPS[alerts].steps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+            {alerts === "ask" && (
+              <Button
+                size="sm"
+                className="mt-3 h-11 w-full sm:h-9"
+                disabled={turningOn}
+                onClick={() => void turnOnAlerts()}
+              >
+                <BellRing className="mr-1.5 h-4 w-4" aria-hidden />
+                {turningOn ? "Turning on…" : "Turn on booking alerts"}
+              </Button>
+            )}
+          </div>
+        )}
         <div className="max-h-[50vh] overflow-y-auto">
           {bookings.length === 0 ? (
             <div className="px-4 py-8 text-center text-sm text-muted-foreground">
-              No online bookings yet. Share your booking link to start receiving them.
+              {online
+                ? "No online bookings yet. Share your booking link to start receiving them."
+                : "No online bookings."}
             </div>
           ) : (
             bookings.map((b) => (
@@ -163,7 +238,14 @@ export function BookingBell({ userId }: { userId: string | undefined }) {
           )}
         </div>
         <div className="border-t border-border px-4 py-3">
-          {url ? (
+          {!online && onlinePlan ? (
+            <div>
+              <p className="text-sm text-muted-foreground">
+                A public booking page and booking alerts come with {onlinePlan.name}.
+              </p>
+              <UpgradeButton to={onlinePlan} className="mt-2 w-full" />
+            </div>
+          ) : url ? (
             <div className="flex items-center gap-2">
               <input
                 readOnly
@@ -204,23 +286,6 @@ export function BookingBell({ userId }: { userId: string | undefined }) {
             </Button>
           )}
         </div>
-        {!pushOn && typeof Notification !== "undefined" && Notification.permission !== "denied" && (
-          <div className="border-t p-3">
-            <Button
-              size="sm"
-              variant="secondary"
-              className="w-full"
-              onClick={() =>
-                askForPushPermission().then((ok) => {
-                  setPushOn(ok);
-                  if (ok) toast.success("Alerts on for this device");
-                })
-              }
-            >
-              Get booking alerts on this device
-            </Button>
-          </div>
-        )}
       </PopoverContent>
     </Popover>
   );

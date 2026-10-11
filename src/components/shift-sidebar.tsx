@@ -6,7 +6,7 @@ import {
   Calendar,
   Plus,
   Check,
-  IndianRupee,
+  Banknote,
   Timer,
   Users,
   Activity,
@@ -34,7 +34,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn, formatClockTime } from "@/lib/utils";
-import { APP_TIME_ZONE, istDateKey, istFields } from "@/lib/time";
+import { APP_TIME_ZONE, formatDateTime, istDateKey, istFields } from "@/lib/time";
 import { toast } from "sonner";
 import {
   cancelBooking,
@@ -54,12 +54,23 @@ import type { StaffMember } from "@/components/settings-tabs";
 import {
   endShiftRpc,
   fetchActiveShift,
+  fetchShiftSummary,
+  shiftNumbers,
   startShiftRpc,
   subscribeShift,
   type DbShift,
   type ShiftSummaryPayload,
+  type ShiftVoids,
 } from "@/features/shifts/api";
-import { useCurrency } from "@/lib/currency";
+import { formatMoney, useCurrency } from "@/lib/currency";
+import {
+  LONG_SHIFT_HOURS,
+  cashDifferenceText,
+  parseCashCount,
+  shiftOpenHours,
+} from "@/features/shifts/shift-rules";
+import { bookingErrorMessage, bookingSlotError } from "@/features/bookings/booking-rules";
+import { announceCheckin, checkedInFrom, useStationNames } from "@/features/bookings/checkin-flow";
 
 export interface ShiftState {
   startedAt: number;
@@ -71,10 +82,14 @@ export interface ShiftState {
   cash: number;
   upi: number;
   card: number;
+  /** Cancels at no charge (older callers may not have them). */
+  voids?: ShiftVoids;
 }
 
 export interface ShiftSummary extends ShiftState {
   endedAt: number;
+  cashCounted?: number | null;
+  cashDifference?: number | null;
 }
 
 export type BookingStatus =
@@ -176,13 +191,17 @@ export function ShiftSidebar({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [endNotes, setEndNotes] = useState("");
+  const [cashCount, setCashCount] = useState("");
+  const cur = useCurrency();
   const [nowTs, setNowTs] = useState(() => Date.now());
   const [assignableStaff, setAssignableStaff] = useState<StaffMember[]>([]);
   const [assignedStaffId, setAssignedStaffId] = useState<string | null>(null);
 
+  // The Duration tile: catch up the moment the panel opens, then tick.
   useEffect(() => {
     if (!open) return;
-    const t = setInterval(() => setNowTs(Date.now()), 30_000);
+    setNowTs(Date.now());
+    const t = setInterval(() => setNowTs(Date.now()), 15_000);
     return () => clearInterval(t);
   }, [open]);
 
@@ -225,19 +244,36 @@ export function ShiftSidebar({
     return subscribeShift(dbShift.id, (row) => setDbShift(row));
   }, [dbShift?.id]);
 
+  // Live totals (QA C2): the shift row is only written when the shift ends, so
+  // while it's open the panel asks the database what's been billed so far --
+  // on open, then every 20 seconds while the panel is open.
+  const [live, setLive] = useState<ShiftSummaryPayload | null>(null);
+  useEffect(() => {
+    setLive(null);
+    if (!open || !dbShift?.id) return;
+    const id = dbShift.id;
+    let cancelled = false;
+    const refresh = () =>
+      fetchShiftSummary(id)
+        .then((p) => {
+          if (!cancelled) setLive(p);
+        })
+        .catch((err) => console.warn("[Supabase] Shift totals failed:", (err as Error)?.message));
+    void refresh();
+    const t = setInterval(refresh, 20_000);
+    return () => {
+      cancelled = true;
+      clearInterval(t);
+    };
+  }, [open, dbShift?.id]);
+
   const liveShift: ShiftState | null = dbShift
-    ? {
-        startedAt: new Date(dbShift.started_at).getTime(),
-        staffName: dbShift.staff_name || staffName,
-        sessions: Number(dbShift.total_sessions ?? 0),
-        revenue: Number(dbShift.total_revenue ?? 0) + Number(dbShift.total_fnb_revenue ?? 0),
-        totalMinutes:
-          Number(dbShift.avg_session_duration_min ?? 0) * Number(dbShift.total_sessions ?? 0),
-        peakOccupancy: Number(dbShift.peak_occupancy ?? 0),
-        cash: Number(dbShift.cash_collected ?? 0),
-        upi: Number(dbShift.upi_collected ?? 0),
-        card: Number(dbShift.card_collected ?? 0),
-      }
+    ? live && live.shift_id === dbShift.id
+      ? shiftNumbers(live, dbShift.staff_name || staffName)
+      : shiftNumbers(
+          { ...dbShift, shift_id: dbShift.id } as unknown as ShiftSummaryPayload,
+          dbShift.staff_name || staffName,
+        )
     : null;
 
   const handleStart = async () => {
@@ -264,24 +300,27 @@ export function ShiftSidebar({
 
   const handleEnd = async () => {
     if (!dbShift || busy) return;
+    const counted = parseCashCount(cashCount);
+    if (counted.error) {
+      toast.error(counted.error);
+      return;
+    }
     setBusy(true);
     try {
-      const payload: ShiftSummaryPayload = await endShiftRpc(dbShift.id, endNotes.trim() || null);
+      const payload: ShiftSummaryPayload = await endShiftRpc(
+        dbShift.id,
+        endNotes.trim() || null,
+        counted.value,
+      );
       setSummary({
-        startedAt: new Date(payload.started_at).getTime(),
-        endedAt: new Date(payload.ended_at).getTime(),
-        staffName: payload.staff_name || staffName,
-        sessions: Number(payload.total_sessions ?? 0),
-        revenue: Number(payload.total_revenue ?? 0) + Number(payload.total_fnb_revenue ?? 0),
-        totalMinutes:
-          Number(payload.avg_session_duration_min ?? 0) * Number(payload.total_sessions ?? 0),
-        peakOccupancy: Number(payload.peak_occupancy ?? 0),
-        cash: Number(payload.cash_collected ?? 0),
-        upi: Number(payload.upi_collected ?? 0),
-        card: Number(payload.card_collected ?? 0),
+        ...shiftNumbers(payload, dbShift.staff_name || staffName),
+        endedAt: payload.ended_at ? new Date(payload.ended_at).getTime() : Date.now(),
+        cashCounted: payload.cash_counted ?? null,
+        cashDifference: payload.cash_difference ?? null,
       });
       setDbShift(null);
       setEndNotes("");
+      setCashCount("");
       setConfirmEnd(false);
       onEndShift();
       toast.success("Shift ended");
@@ -386,13 +425,38 @@ export function ShiftSidebar({
           <p className="text-sm text-muted-foreground">
             This will close the shift and generate a summary.
           </p>
+          {/* QA R8: a counted-cash field, so a shortfall is recorded, not just noted. */}
+          <div className="space-y-1.5">
+            <Label htmlFor="shift-cash">Cash in the drawer ({cur.trim()})</Label>
+            <Input
+              id="shift-cash"
+              type="number"
+              inputMode="decimal"
+              min={0}
+              step="0.01"
+              value={cashCount}
+              onChange={(e) => setCashCount(e.target.value)}
+              placeholder="Count it, or leave blank"
+            />
+            {liveShift && (
+              <p className="text-xs text-muted-foreground">
+                Cash billed this shift: {formatMoney(liveShift.cash, cur)}
+                {(() => {
+                  const c = parseCashCount(cashCount);
+                  return c.value != null && !c.error
+                    ? ` · ${cashDifferenceText(c.value - liveShift.cash, cur)}`
+                    : "";
+                })()}
+              </p>
+            )}
+          </div>
           <div className="space-y-1.5">
             <Label htmlFor="shift-notes">Notes (optional)</Label>
             <Textarea
               id="shift-notes"
               value={endNotes}
               onChange={(e) => setEndNotes(e.target.value)}
-              placeholder="Handover notes, cash variance…"
+              placeholder="Handover notes"
             />
           </div>
           <DialogFooter>
@@ -457,8 +521,7 @@ function PaymentBar({ cash, upi, card }: { cash: number; upi: number; card: numb
             <span className={cn("h-2 w-2 rounded-full", r.dot)} />
             <span className="text-muted-foreground">{r.label}</span>
             <span className="ml-auto font-semibold tabular-nums">
-              {cur}
-              {r.value}
+              {formatMoney(Number(r.value) || 0, cur)}
             </span>
           </div>
         ))}
@@ -504,7 +567,7 @@ function ShiftTab({
   if (loading) {
     return (
       <div className="space-y-3">
-        <div className="h-5 w-40 animate-pulse rounded bg-muted" />
+        <div className="h-5 w-40 animate-pulse rounded-md bg-muted" />
         <div className="grid grid-cols-2 gap-2">
           {Array.from({ length: 4 }).map((_, i) => (
             <div key={i} className="h-16 animate-pulse rounded-xl bg-muted" />
@@ -542,7 +605,11 @@ function ShiftTab({
             </p>
             <div className="mt-3 grid grid-cols-2 gap-2">
               <StatTile icon={Users} label="Sessions" value={String(summary.sessions)} />
-              <StatTile icon={IndianRupee} label="Revenue" value={`${cur}${summary.revenue}`} />
+              <StatTile
+                icon={Banknote}
+                label="Revenue"
+                value={`${formatMoney(summary.revenue, cur)}`}
+              />
               <StatTile
                 icon={Timer}
                 label="Avg duration"
@@ -559,6 +626,20 @@ function ShiftTab({
             <div className="mt-3">
               <PaymentBar cash={summary.cash} upi={summary.upi} card={summary.card} />
             </div>
+            {summary.voids && <VoidsLine voids={summary.voids} cur={cur} />}
+            {summary.cashCounted != null && summary.cashDifference != null && (
+              <p
+                className={cn(
+                  "mt-3 rounded-lg border p-2 text-xs",
+                  summary.cashDifference < 0
+                    ? "border-destructive/40 bg-destructive/10 text-destructive"
+                    : "border-border bg-muted/40 text-muted-foreground",
+                )}
+              >
+                Cash counted {formatMoney(summary.cashCounted, cur)}:{" "}
+                {cashDifferenceText(summary.cashDifference, cur)}
+              </p>
+            )}
             <Button variant="outline" className="mt-3 w-full" onClick={onDismissSummary}>
               Dismiss
             </Button>
@@ -615,21 +696,55 @@ function ShiftTab({
         <p className="text-sm font-medium">Shift started at {formatClockTime(shift.startedAt)}</p>
       </div>
       <p className="-mt-2 text-xs text-muted-foreground">On duty: {shift.staffName}</p>
+      {shiftOpenHours(shift.startedAt, nowTs) >= LONG_SHIFT_HOURS && (
+        <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200">
+          This shift has been open for {shiftOpenHours(shift.startedAt, nowTs)} hours, since{" "}
+          {formatDateTime(shift.startedAt)}. If it was left open overnight, end it and start a new
+          one so today's totals start fresh.
+        </p>
+      )}
 
       <div className="grid grid-cols-2 gap-2">
         <StatTile icon={Clock} label="Duration" value={fmtMins(elapsed)} />
         <StatTile icon={Users} label="Sessions" value={String(shift.sessions)} />
-        <StatTile icon={IndianRupee} label="Revenue" value={`${cur}${shift.revenue}`} />
+        <StatTile icon={Banknote} label="Revenue" value={`${formatMoney(shift.revenue, cur)}`} />
         <StatTile icon={Timer} label="Avg duration" value={fmtMins(avg)} />
         <StatTile icon={Activity} label="Peak occupancy" value={String(shift.peakOccupancy)} />
       </div>
 
       <PaymentBar cash={shift.cash} upi={shift.upi} card={shift.card} />
 
+      {shift.voids && <VoidsLine voids={shift.voids} cur={cur} />}
+
       <Button variant="destructive" className="w-full" onClick={onRequestEnd}>
         End Shift
       </Button>
     </div>
+  );
+}
+
+/** Sessions cancelled at no charge this shift; not part of the revenue above. */
+function VoidsLine({ voids, cur }: { voids: ShiftVoids; cur: string }) {
+  if (voids.count === 0) return null;
+  return (
+    <details className="mt-3 rounded-lg border border-border bg-muted/40 p-2 text-xs">
+      <summary className="cursor-pointer select-none text-muted-foreground">
+        Cancelled with no charge: {voids.count} · {formatMoney(voids.amount, cur)} written off
+      </summary>
+      <ul className="mt-2 space-y-1">
+        {voids.list.map((v, i) => (
+          <li key={i} className="flex justify-between gap-2">
+            <span className="min-w-0 truncate">
+              {formatClockTime(v.at)} · {v.station} · {v.reason}
+              {v.by ? ` · ${v.by}` : ""}
+            </span>
+            <span className="shrink-0 tabular-nums">
+              {v.amount == null ? "—" : `${formatMoney(v.amount, cur)}`}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 
@@ -716,11 +831,13 @@ function BookingsTab({
   }, [active, tenantId, refetch]);
 
   const list: DbBooking[] = rows ?? bookings.map(mockToRow);
+  const stationNames = useStationNames();
 
-  const doCheckin = async (id: string) => {
+  const doCheckin = async (b: DbBooking) => {
     try {
-      await checkinBookingRpc(id);
+      const reply = await checkinBookingRpc(b.id);
       toast.success("Checked in!");
+      announceCheckin(checkedInFrom(reply, b));
       void refetch();
     } catch (err) {
       console.error("[Bookings] check-in failed:", err);
@@ -788,8 +905,10 @@ function BookingsTab({
                         <span className="ml-1.5 text-xs text-muted-foreground">×{party}</span>
                       )}
                     </p>
-                    {b.device_type_preference && (
-                      <p className="text-xs text-muted-foreground">{b.device_type_preference}</p>
+                    {(b.station_id || b.device_type_preference) && (
+                      <p className="text-xs text-muted-foreground">
+                        {(b.station_id && stationNames[b.station_id]) || b.device_type_preference}
+                      </p>
                     )}
                   </div>
                   <span
@@ -811,7 +930,7 @@ function BookingsTab({
                     <Button
                       size="sm"
                       className="h-7 flex-1 gap-1 text-xs"
-                      onClick={() => void doCheckin(b.id)}
+                      onClick={() => void doCheckin(b)}
                     >
                       <LogIn className="h-3.5 w-3.5" />
                       Check In
@@ -866,10 +985,6 @@ function BookingsTab({
           onAddOpenChange(false);
           void refetch();
         }}
-        onLocalCreate={(b) => {
-          onAddBooking(b);
-          onAddOpenChange(false);
-        }}
       />
     </div>
   );
@@ -880,13 +995,11 @@ export function AddBookingModal({
   onOpenChange,
   tenantId,
   onCreated,
-  onLocalCreate,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   tenantId: string | null;
   onCreated: () => void;
-  onLocalCreate: (b: Booking) => void;
 }) {
   const [customer, setCustomer] = useState("");
   const [phone, setPhone] = useState("");
@@ -953,6 +1066,11 @@ export function AddBookingModal({
       return;
     }
     setPhoneError("");
+    const slotError = bookingSlotError(date, start, Number(duration));
+    if (slotError) {
+      toast.error(slotError);
+      return;
+    }
     setBusy(true);
     try {
       await createBookingRpc({
@@ -970,25 +1088,10 @@ export function AddBookingModal({
       reset();
       onCreated();
     } catch (err) {
-      const msg = (err as Error)?.message || "Could not create booking";
+      // Nothing is shown in the list unless the server saved it. Any refusal
+      // used to add a look-alike booking that existed only on this screen.
       console.error("[Bookings] create failed:", err);
-      if (/already booked/i.test(msg)) {
-        toast.error("Station already booked for this time slot");
-      } else {
-        toast.error(msg);
-        // Offline fallback: keep the local mock list usable.
-        onLocalCreate({
-          id: `bk-${Date.now()}`,
-          customer: customer.trim(),
-          phone: phone.trim() || undefined,
-          deviceType: (deviceName as Booking["deviceType"]) || "PS5",
-          date,
-          start,
-          durationMinutes: Number(duration),
-          status: "confirmed",
-        });
-        reset();
-      }
+      toast.error(bookingErrorMessage((err as Error)?.message ?? ""));
     } finally {
       setBusy(false);
     }
@@ -1040,6 +1143,7 @@ export function AddBookingModal({
               <Input
                 id="bk-date"
                 type="date"
+                min={todayISO()}
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
               />

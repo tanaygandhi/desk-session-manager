@@ -95,3 +95,30 @@ Migration `20260929_profiles_column_grants.sql`: `authenticated` may UPDATE only
 and venues/roles set by `create_tenant_with_owner`, both SECURITY DEFINER -- unaffected (sign-up and
 onboarding verified with rolled-back tests). Any future "change a staff member's role" feature must be a
 SECURITY DEFINER function that checks the caller is the venue's owner.
+
+## Branches: which venue a request acts on (2026-10-01)
+
+Multi-location (`20261001_branches.sql`, scope in `docs/scopes/2026-10-01-multi-location.md`): a branch is a
+venue (`tenants` row) in an `organisations` group; `org_members` says who owns which group. All 109
+tenant-scoped policies and 48 functions still isolate through `get_my_tenant_id()`, which now resolves, in order:
+
+1. a PIN-staff token's `tenant_id` claim (unchanged -- staff are locked to their branch, any header ignored);
+2. the `x-byob-branch` request header, **only if** the caller is a member of that branch's organisation
+   (`requested_branch_id()`); anything else -- someone else's venue, a malformed or unknown id -- is ignored;
+3. the home venue (`profiles.tenant_id`), exactly as before. With no header nothing changed.
+
+The header is client-controlled, so it is never trusted on its own; membership is checked on every call.
+`org_members` and `organisations` are read-only to users (writes only via SECURITY DEFINER functions), and a
+trigger stops anyone but those functions changing `tenants.organisation_id` (an owner can edit their venue,
+but not move it into another business). `create_branch` checks the caller owns the organisation, and copies
+only from a branch of the same organisation. `profiles_select` also allows your own row
+(`id = auth.uid()`), so an owner working in another branch can still read their profile.
+
+`stop-session` reads the session as the caller; the app sends its branch as `branch_id` in the body and the
+function forwards it as the header, so the same membership check applies.
+
+Verified with a rolled-back dry run against the sandbox venue: header for own branch → that branch only;
+header naming WAGMI / garbage / unknown → home venue, nothing of WAGMI visible; another owner with the
+header → their own venue; PIN staff with a header → their venue; copying from another business, a blank
+name, calling the internal seed function, inserting yourself into `org_members` or moving a venue between
+organisations → refused; anonymous → refused; sign-up + onboarding still work. No measurable query slowdown.

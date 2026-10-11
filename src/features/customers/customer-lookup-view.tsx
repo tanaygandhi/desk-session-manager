@@ -35,7 +35,7 @@ import {
   type MembershipPlan,
   planForCustomer,
 } from "@/features/membership/model";
-import { useCurrency } from "@/lib/currency";
+import { formatMoney, useCurrency } from "@/lib/currency";
 
 export function CustomerLookupView({
   customers,
@@ -225,8 +225,7 @@ export function CustomerLookupView({
                           {c.total_sessions ?? 0}
                         </TableCell>
                         <TableCell className="px-3 py-2 text-right tabular-nums">
-                          {cur}
-                          {(c.total_spent ?? 0).toLocaleString("en-IN")}
+                          {formatMoney(c.total_spent ?? 0, cur)}
                         </TableCell>
                         <TableCell className="px-3 py-2 text-right tabular-nums">
                           {c.loyalty_points ?? 0}
@@ -257,7 +256,7 @@ export function CustomerLookupView({
                     ["Phone", maskPhone(selected.customer_phone_enc)],
                     ["Last visit", formatLastVisit(selected.last_visit)],
                     ["Total visits", String(selected.total_sessions ?? 0)],
-                    ["Total spent", `${cur}${selected.total_spent ?? 0}`],
+                    ["Total spent", formatMoney(Number(selected.total_spent ?? 0), cur)],
                     ["Loyalty points", `${selected.loyalty_points ?? 0} pts`],
                   ].map(([k, v]) => (
                     <div key={k} className="rounded-lg border border-border bg-muted/40 p-3">

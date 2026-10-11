@@ -707,3 +707,111 @@ id means a later ordinary login is never mistaken for a recovery.
 1. The reset flow was only tested as "does the link open the reset page", not "can
    the link be used to get in without resetting".
 2. No test covered what the app does with a recovery session outside `/reset-password`.
+
+## Incident #10 — Shift panel and end-of-shift summary always show ₹0 (all venues)
+
+| | |
+|---|---|
+| **Date** | 2026-10-02 (QA round 2, item C2) |
+| **Severity** | High (money reporting) — the shift panel showed Revenue 0 / Sessions 0 / Cash 0 all shift, and ending a shift would have saved and shown zeros, so a cash-drawer count against it could never match. |
+| **Tenant(s) affected** | Every venue that uses shifts. WAGMI's shift has been open since 6 Sep with 147 sessions (₹65,344.56) billed in it; it would have ended as ₹0. No ended shift held real totals yet (1 shift ever ended, an 8-second test). |
+| **Reported by** | QA test run (`tanay+2` test venue) |
+| **Status** | **Database fixed and live 2026-10-02** (migration `20261002_shift_totals.sql`); panel fix live once `main` is published. |
+
+### Root cause
+
+`end_shift` added up sessions `WHERE shift_id = <the shift>`, but nothing ever set
+`sessions.shift_id` (0 of 177 sessions). The open-shift panel only read the shift
+row, which is written once, at the end. On top of that, `end_shift` returned
+different field names from the ones the panel reads, so the end summary would
+have shown blank times and ₹0 cash even with correct totals; the panel also added
+F&B on top of a revenue that already includes it, and its Duration clock froze
+while the panel was closed.
+
+### Fix
+
+A shift is now "everything billed while it was open": `shift_summary(shift)`
+counts completed sessions by `ended_at` within the shift's window (one venue can
+only have one open shift, so windows never overlap — existing shifts, WAGMI's
+included, count correctly with no session rows changed). Split bills are counted
+under each method from their "Cash ₹x + UPI ₹y" reference; peak occupancy is the
+most sessions running at once. `end_shift` stores those totals and returns the
+shape the panel reads. The panel asks for live totals on open and every 20 s
+(`src/features/shifts/api.ts` `shiftNumbers`, + tests), shows billed revenue
+(F&B already inside it), and its clock catches up on open.
+
+### Why didn't this get caught earlier
+
+1. Shifts were only tested as "start / end without error", never "do the numbers
+   match the bills".
+2. `shift_id` was a column nothing wrote; nothing checked it was ever non-null.
+3. The panel relied on realtime updates of the shift row, but no tables are in the
+   realtime publication, so even a correct row would never have refreshed it.
+
+## Incident #11 — Food and drink drop off a station's running total after a reload or transfer
+
+| | |
+|---|---|
+| **Date** | 2026-10-02 (QA round 2, item C3) |
+| **Severity** | Medium (money display) — the card's running total and tab lost the F&B lines after any station reload (a transfer, a page refresh, another device's change), so staff could quote a customer less than the bill. The bill itself was always right (checkout reads the orders). |
+| **Tenant(s) affected** | Every venue selling F&B on sessions. |
+| **Reported by** | QA test run (transfer PS5 → PC: €101.50 → €99) |
+| **Status** | **Fixed in code 2026-10-02**, live once `main` is published. |
+
+### Root cause
+
+The station reload (`refetchStations`) rebuilt every card from the database —
+customer, timer, rate — but never loaded the session's `session_orders`, so `fnb`
+was undefined after it. The add-items flow only kept F&B in on-screen state.
+
+### Fix
+
+The station query also selects each active session's `session_orders`, and the
+card's tab is rebuilt from them with the existing `tabFromOrders` helper.
+
+### Why didn't this get caught earlier
+
+F&B was only tested within one screen load; nothing reloaded the board between
+adding an item and reading the total.
+
+---
+
+## Incident #12 — "Any station" bookings double-book a station; refused bookings show as saved
+
+| | |
+|---|---|
+| **Date** | 2026-10-03 (QA round 3, items R1, R5, R14) |
+| **Severity** | High (bookings) — a venue could promise the same station to two customers at once. No real impact: WAGMI has never made a booking; only test venues had any. |
+| **Tenant(s) affected** | Every venue using staff bookings (online bookings were not affected). |
+| **Reported by** | QA test run: PS5 1 booked 18:00–19:00, then "PS5, Any station" at 18:30 was confirmed with one PS5. |
+| **Status** | **Fixed on the server 2026-10-03** (migrations `20261003_booking_checks`, `20261003_booking_midnight_checkin`, live); app fixes live once `main` is published. |
+
+### Root cause
+
+1. `create_booking` only checked for a clash when a specific station was picked.
+   With a device type and "Any", it inserted with no check at all, and never
+   assigned a station, so later checks couldn't see it either.
+2. It accepted any date (a 20 Sep booking went straight to Past) and any time
+   past midnight. Booking times are clock times on one date, so 23:30 + 60 min
+   ended at 00:30 and `OVERLAPS` treated it as covering almost the whole day.
+3. The staff form had an "offline fallback": any server refusal other than
+   "already booked" still added the booking to the list on that screen, so a
+   refused booking looked saved until the next refresh.
+
+### Fix
+
+- "Any" with a type books the first free station of that type (board order) and
+  refuses when none is free, counting older unassigned bookings too. One booking
+  at a time per venue (advisory lock).
+- Refused: starts more than 15 minutes ago (venue time), bookings past 23:59,
+  durations outside 15 minutes–12 hours. The form checks the same rules first
+  (`features/bookings/booking-rules.ts`).
+- The fallback is gone: the form shows the server's reason and adds nothing.
+- Check-in only works on the day, from 30 minutes before the start until the
+  end, and now opens Start Session for the booked station with the session
+  linked to the booking.
+
+### Why didn't this get caught earlier
+
+Bookings were never tested hands-on until round 3, and the fallback hid every
+server refusal behind what looked like success.
