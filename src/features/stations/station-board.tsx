@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { type CustomerRecord } from "@/features/membership/model";
 import { AddonsDialog } from "@/features/services/addons-dialog";
+import { isPerSession } from "@/features/sessions/billing-choice";
 import { formatHours, LONG_SESSION_HOURS, runningMs } from "@/features/sessions/long-running";
 import { useStillPlaying } from "@/features/sessions/still-playing";
 import { useCurrency } from "@/lib/currency";
@@ -367,6 +368,8 @@ function LiveCard({
   const money = toCollect(s, now, ctx, players);
   const next = nextIncrease(s, now, ctx, players);
   const service = s.billingMode === "service";
+  // A fixed card charges once: no next block, and pausing changes nothing.
+  const flat = !service && isPerSession(s.billing, ctx.rateCards, s.type);
   const accent = typeAccent(s.type);
   const fnb = (s.fnb ?? []).map((i) => `${i.qty} ${i.name}`).join(", ");
   // Colours that read on the card's own tint (never plain grey on rose/amber).
@@ -492,15 +495,20 @@ function LiveCard({
           <div className={cn("mt-0.5 text-xs", soft)}>
             {service
               ? "F&B so far · services added on bill"
-              : taxLabel
-                ? `to collect · incl. ${taxLabel}`
-                : "to collect"}
+              : s.servicesOn
+                ? "so far · services added on bill"
+                : taxLabel
+                  ? `to collect · incl. ${taxLabel}`
+                  : "to collect"}
           </div>
         </div>
         <div className={cn("shrink-0 text-right text-xs tabular-nums", soft)}>
           {paused
             ? "clock stopped"
-            : next && `+${formatAmountShort(cur, next.amount)} in ${formatSoon(next.secondsLeft)}`}
+            : flat
+              ? "per session"
+              : next &&
+                `+${formatAmountShort(cur, next.amount)} in ${formatSoon(next.secondsLeft)}`}
         </div>
       </div>
 
@@ -519,16 +527,13 @@ function LiveCard({
           </button>
         </div>
       ) : (
-        <div
-          className={cn(
-            "mt-3 grid gap-2",
-            onAddItem ? "grid-cols-[1fr_auto_auto]" : "grid-cols-[1fr_auto]",
-          )}
-        >
+        <div className={cn("mt-3 grid gap-2", ACTION_COLS[Number(!flat) + Number(!!onAddItem)])}>
           <BillButton onClick={stop(onBill)}>Bill</BillButton>
-          <button type="button" onClick={stop(onPause)} className={cn(btn, outline)}>
-            Pause
-          </button>
+          {!flat && (
+            <button type="button" onClick={stop(onPause)} className={cn(btn, outline)}>
+              Pause
+            </button>
+          )}
           {onAddItem && (
             <button
               type="button"
@@ -545,6 +550,9 @@ function LiveCard({
     </motion.article>
   );
 }
+
+/** Bill plus 0-2 smaller buttons (Pause, + F&B). */
+const ACTION_COLS = ["grid-cols-1", "grid-cols-[1fr_auto]", "grid-cols-[1fr_auto_auto]"];
 
 function BillButton({
   onClick,

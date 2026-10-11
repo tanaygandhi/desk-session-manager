@@ -163,17 +163,18 @@ serve(async (req) => {
         block == null
           ? unitPrice // flat/fixed/slot price: duration-independent, no grace
           : blocksWithGrace(durationMinutes, block, graceMinutes) * unitPrice;
-    } else if (session.billing_mode === "service") {
-      // FIX: Read from session_services (migration 012), not service_line_items.
-      // Filter out removed services (soft-deleted via removed_at).
-      const { data: lineItems } = await supabase
-        .from("session_services")
-        .select("line_total")
-        .eq("session_id", session_id)
-        .is("removed_at", null);
-
-      subtotal = (lineItems ?? []).reduce((sum, li) => sum + (li.line_total ?? 0), 0);
     }
+
+    // Services count in every mode (2026-10-11): a service station's session
+    // can run on a rate card and still add services. Read from
+    // session_services (migration 012), skipping removed lines (removed_at).
+    const { data: lineItems } = await supabase
+      .from("session_services")
+      .select("line_total")
+      .eq("session_id", session_id)
+      .is("removed_at", null);
+    const servicesTotal = (lineItems ?? []).reduce((sum, li) => sum + (li.line_total ?? 0), 0);
+    subtotal += servicesTotal;
 
     // Also add F&B orders to the subtotal for all billing modes
     const { data: fnbOrders } = await supabase
@@ -242,6 +243,7 @@ serve(async (req) => {
         player_count: playerCount,
         day_of_week: day,
         subtotal,
+        services_total: servicesTotal,
         fnb_total: fnbTotal,
         discount: discountAmt,
         tax: taxAmount,

@@ -228,7 +228,9 @@ export async function createStation(input: {
     name: input.name,
     device_type_id: deviceTypeId,
     sort_order: input.sortOrder,
-    billing_mode: input.billingMode ?? "time",
+    // A new station bills the way the venue does: a salon's chairs are service
+    // stations. Defaulting to "time" left later-added chairs on a timer.
+    billing_mode: input.billingMode ?? tenant?.billing_mode ?? "time",
   });
   if (error) throw friendlyWriteError(error, { thing: "station", name: input.name });
 }

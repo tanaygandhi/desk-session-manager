@@ -27,6 +27,7 @@ import {
 } from "@/features/stations/model";
 import { formatMoney, useCurrency } from "@/lib/currency";
 import { cardAppliesTo } from "@/features/settings/rate-card-rules";
+import { SERVICES_CHOICE, priceSuffix } from "./billing-choice";
 
 export function StartSessionForm({
   station,
@@ -54,7 +55,8 @@ export function StartSessionForm({
 }) {
   const cur = useCurrency();
   const [starting, setStarting] = useState(false);
-  const isService = station.billingMode === "service";
+  // A service station bills its services, or runs on a rate card when one is picked.
+  const isService = !!station.servicesOn || station.billingMode === "service";
   const isRig = !isService && station.type === "Racing Rig";
 
   const [name, setName] = useState(prefill?.name ?? "");
@@ -156,10 +158,7 @@ export function StartSessionForm({
     const price = resolveUnitPrice(label, undefined, rateCards, 1, undefined, station.type);
     if (price == null) return "Rate not set";
     const block = blockMinutesFor(label, rateCardFor(label, rateCards, station.type)?.unit);
-    if (block == null) return formatMoney(price, cur);
-    return block === 60
-      ? `${formatMoney(price, cur)}/hr`
-      : `${formatMoney(price, cur)}/${block} min`;
+    return `${formatMoney(price, cur)}${priceSuffix(block)}`;
   };
 
   /** Rate cards applicable to this station's device type (excludes rig-slot cards). */
@@ -172,11 +171,12 @@ export function StartSessionForm({
     [rateCards, station.type, station.deviceTypeName],
   );
 
-  /** Default-select the first applicable card once the list loads. */
+  /** Default: services on a service station, else the first applicable card once the list loads. */
   useEffect(() => {
-    if (billingLabel || applicableRates.length === 0) return;
-    setBillingLabel(applicableRates[0].label);
-  }, [applicableRates, billingLabel]);
+    if (billingLabel) return;
+    if (isService) setBillingLabel(SERVICES_CHOICE);
+    else if (applicableRates.length > 0) setBillingLabel(applicableRates[0].label);
+  }, [applicableRates, billingLabel, isService]);
 
   const submit = () => {
     const next: typeof errors = {};
@@ -189,7 +189,7 @@ export function StartSessionForm({
 
     let label: string;
     if (isService) {
-      label = "Services";
+      label = billingLabel ?? SERVICES_CHOICE;
     } else if (isRig) {
       const slot = RIG_SLOTS.find((s) => s.key === rigSlot)!;
       label = `Rig ${slot.label}`;
@@ -376,7 +376,7 @@ export function StartSessionForm({
           {errors.name && <p className="text-xs text-destructive">{errors.name}</p>}
         </div>
 
-        {isService ? (
+        {isService && applicableRates.length === 0 ? (
           <div className="rounded-lg border border-dashed border-border px-3 py-3 text-sm text-muted-foreground">
             This station is billed by service. Start the session, then add services from Session
             Details.
@@ -434,6 +434,18 @@ export function StartSessionForm({
                 }}
                 className="gap-2"
               >
+                {isService && (
+                  <label
+                    htmlFor="bill-services"
+                    className="flex cursor-pointer items-center gap-3 rounded-lg border border-border px-3 py-2.5 text-sm hover:border-foreground/30"
+                  >
+                    <RadioGroupItem id="bill-services" value={SERVICES_CHOICE} />
+                    <span>Services</span>
+                    <span className="ml-auto text-xs text-muted-foreground">
+                      Add them in Session Details
+                    </span>
+                  </label>
+                )}
                 {applicableRates.map((rc) => {
                   const isHappy = isCardHappyHourActive(rc);
                   return (

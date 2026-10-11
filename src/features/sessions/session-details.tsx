@@ -77,6 +77,7 @@ import { useNow } from "@/lib/use-now";
 import { paymentLabel } from "@/features/invoices/receipt-lines";
 import { formatMoney, useCurrency } from "@/lib/currency";
 import { type PinOutcome, VoidConfirm } from "@/features/sessions/void-confirm";
+import { isPerSession } from "@/features/sessions/billing-choice";
 
 type PayMethod = "Cash" | "UPI" | "Card" | "Free" | "Split";
 
@@ -221,7 +222,8 @@ export function SessionDetails({
   }, [sessionId]);
 
   /* ---------- service-based billing ---------- */
-  const serviceMode = station.billingMode === "service";
+  // Services are on for a service station even when this session runs on a rate card.
+  const serviceMode = !!station.servicesOn || station.billingMode === "service";
   const [serviceCats, setServiceCats] = useState<ServiceCategory[]>([]);
   const [serviceCatalog, setServiceCatalog] = useState<Service[]>([]);
   const [sessionServices, setSessionServices] = useState<SessionService[]>([]);
@@ -306,7 +308,10 @@ export function SessionDetails({
     deviceType: station.type,
   });
   const serviceCharge = servicesTotal(sessionServices);
-  const sessionCharge = isServiceMode ? serviceCharge : timeCharge;
+  // Rate card (0 for a services-only session) + services (none unless the station sells them),
+  // the same sum stop-session bills.
+  const sessionCharge = timeCharge + serviceCharge;
+  const perSession = isPerSession(station.billing, rateCards, station.type);
   const fnbCharge = sessionFnbTotal(station);
   const pausedMinutes = station.pausedAt
     ? Math.max(0, Math.round((now - station.pausedAt.getTime()) / 60000))
@@ -446,6 +451,7 @@ export function SessionDetails({
                 className="mt-1 rounded-full px-2 py-0.5 text-[11px] font-medium"
               >
                 {station.billing ?? "—"}
+                {perSession && !isRig && " · per session"}
               </Badge>
             </div>
             <InfoField

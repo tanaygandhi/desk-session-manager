@@ -11,6 +11,12 @@ export interface WhatsNewEntry {
  */
 export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
   {
+    id: "2026-10-11-per-session-cards",
+    date: "2026-10-11",
+    title: "Per-session prices, and timers for service venues",
+    body: "A rate card can now be priced per session: it charges once, however long the customer stays, and its card on Stations shows \u201cper session\u201d with no Pause button. Pick \u201cper session (no timer)\u201d as the unit in Settings > Rate Cards. Salons and other service venues can now also start a session on a rate card (for example a chair by the hour), and still add services to it. Two-factor sign-in for owners is now required from 1 November instead of 16 October.",
+  },
+  {
     id: "2026-10-05-plans",
     date: "2026-10-05",
     title: "Your plan, at a glance",

@@ -83,8 +83,10 @@ export interface Station {
   type: DeviceType;
   /** Raw device type name from the database (used for filter pills). */
   deviceTypeName?: string;
-  /** How this station bills: fixed time blocks vs. itemized services. */
+  /** How the current session bills (the station's own mode when free): time vs. itemized services. */
   billingMode?: "time" | "service" | "custom";
+  /** The station sells services (its own mode is "service"), even while a session runs on a rate card. */
+  servicesOn?: boolean;
   status: Status;
   customer?: string;
   phone?: string;

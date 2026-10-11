@@ -14,6 +14,19 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-10-11 — Per-session rate cards, timers for service venues, 2FA date
+
+`stop-session` deployed (it was last deployed 2026-09-19, so this also ships the Incident #8 fix and branch checkout from 2026-09-27 / 2026-10-01). App changes go live when `main` is published.
+
+- **Per-session cards** (the existing "fixed" unit, now named "per session (no timer)" in Settings > Rate Cards; stored value unchanged): charge once, however long the session runs. The server billed them per hour until this deploy (Incident #8: WAGMI's "ps5 night" ₹1,000 card billed ₹3,000 on 2026-10-09). The start form shows "₹1,000 / session"; the station card says "per session" instead of the next-block countdown and has no Pause button; Session Details marks the billing type "· per session".
+- **Service venues can run a session on a rate card** (`src/features/sessions/billing-choice.ts` + tests): a service station's start form offers "Services" (default) and any rate cards for that station type, timed or per session. Picking a card starts a `time` session; the Services panel stays available, and the bill is rate card + services + F&B. `Station.servicesOn` carries the station's own mode so the panel survives a time session. Time venues are unchanged (rate cards only).
+- **`stop-session`** adds `session_services` in every mode (was service sessions only) and records `services_total` in the audit row. No time session had service lines, so existing bills are unaffected.
+- **New stations follow the venue's billing mode** (`createStation`, Settings > Stations and onboarding). They were always created as `time`, so chairs added later in a salon ran on a timer (seen on Nain to 5 and WAGMI Repair; their existing stations were left as they are).
+- **2FA for owners**: required from 1 Nov 2026 instead of 16 Oct (`OWNER_MFA_REQUIRED_FROM` in `src/features/auth/mfa.ts`; PRODUCT.md, SECURITY.md).
+- What's New entry `2026-10-11-per-session-cards`.
+
+---
+
 ## 2026-10-05 — Plan tiers: Free, Delta, Sigma
 
 Database change, live since 2026-10-04 (dry-run on Test Cafe in a rolled-back transaction first): `20261004_plan_tiers`. App changes go live when `main` is published. No prices yet; plans are per branch.

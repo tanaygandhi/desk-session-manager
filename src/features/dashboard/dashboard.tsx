@@ -88,6 +88,7 @@ import {
   stopSession,
   getTodayRevenue,
 } from "@/features/sessions/api";
+import { sessionBillingMode } from "@/features/sessions/billing-choice";
 import { useSessionGuests } from "@/features/sessions/use-session-guests";
 import { type Player } from "@/features/sessions/guests";
 import {
@@ -430,6 +431,7 @@ export function Dashboard({
           deviceTypeName: s.device_type?.name ? String(s.device_type.name) : undefined,
           billingMode: (active?.billing_mode ?? s.billing_mode ?? "time") as
             "time" | "service" | "custom",
+          servicesOn: s.billing_mode === "service",
           status: occupied ? "Occupied" : "Available",
           customer: active?.customer_name ?? undefined,
           startedAt: active?.started_at ? new Date(active.started_at).getTime() : undefined,
@@ -736,7 +738,11 @@ export function Dashboard({
     found?: CustomerRecord | null,
   ): Promise<boolean> => {
     const stationRow = stations.find((s) => s.id === stationId);
-    const stationBillingMode = stationRow?.billingMode ?? "time";
+    // A service station can run on a rate card too (billing-choice.ts).
+    const stationBillingMode = sessionBillingMode(
+      stationRow?.servicesOn ? "service" : (stationRow?.billingMode ?? "time"),
+      billingLabel,
+    );
     const isServiceMode = stationBillingMode === "service";
     const startRateCard = rateCardFor(billingLabel, rateCards, stationRow?.type);
     // A session always starts with exactly one player, so day-of-week
@@ -819,6 +825,7 @@ export function Dashboard({
               // The server's clock, so every device shows the same elapsed time.
               startedAt: row.started_at ? new Date(row.started_at).getTime() : Date.now(),
               billing: billingLabel,
+              billingMode: stationBillingMode,
               ratePrice:
                 row.rate_price != null && Number.isFinite(stored) ? stored : startRatePrice,
               isPaused: false,

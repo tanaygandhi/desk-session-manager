@@ -74,7 +74,7 @@ PIN sessions and service-role callers are unaffected (`public.mfa_satisfied()`, 
 `20260927_mfa_enforcement.sql`). Verified on prod in a rolled-back replay: enrolled + aal1 → no venue;
 aal2 → full access; other users unaffected; no measurable query cost.
 
-**Who must enrol:** owners. Until `OWNER_MFA_REQUIRED_FROM` ("Not now" through 2026-10-15, required from 2026-10-16, `src/features/auth/mfa.ts`) they
+**Who must enrol:** owners. Until `OWNER_MFA_REQUIRED_FROM` ("Not now" through 2026-10-31, required from 2026-11-01 -- moved from 2026-10-16, `src/features/auth/mfa.ts`) they
 can press "Not now" (24 h); from then on the dashboard doesn't open until 2FA is set up, and owners can't
 turn it off. Managers can opt in (Settings → Security). A password-reset link asks for the code before the
 new password can be set.

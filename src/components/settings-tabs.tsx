@@ -64,6 +64,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { useBranches } from "@/features/branches/branches-context";
 import { rateCardError } from "@/features/settings/rate-card-rules";
+import { unitLabel } from "@/features/sessions/billing-choice";
 
 /** Label with a short tooltip explaining the practical effect of the field. */
 export function FieldLabel({
@@ -535,7 +536,7 @@ export function RateCardsTab({
                   {currency}
                   {rc.pricePerUnit}
                 </span>
-                <span className="text-xs text-muted-foreground">{rc.unit}</span>
+                <span className="text-xs text-muted-foreground">{unitLabel(rc.unit)}</span>
               </div>
 
               <div className="mt-3 flex flex-wrap gap-1.5">
@@ -620,7 +621,7 @@ export function RateCardsTab({
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <FieldLabel tip={"How the price repeats: per hour or per 30 min bills in blocks, fixed charges once regardless of duration."}>Unit</FieldLabel>
+                    <FieldLabel tip={"How the price repeats: per hour or per 30 min bills in blocks; per session charges once, however long it runs (no timer)."}>Unit</FieldLabel>
                     <Select
                       value={editing.unit}
                       onValueChange={(v) => setEditing({ ...editing, unit: v })}
@@ -631,7 +632,7 @@ export function RateCardsTab({
                       <SelectContent>
                         {UNITS.map((u) => (
                           <SelectItem key={u} value={u}>
-                            {u}
+                            {unitLabel(u)}
                           </SelectItem>
                         ))}
                       </SelectContent>
