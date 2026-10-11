@@ -1,9 +1,12 @@
 # Project Earth — Scoping
 
-**Status: PHASE 1 BUILT 2026-10-01, waiting on the Vercel project.** Scoped
-2026-09-27 (research only); on 2026-10-01 the proof build passed and the
-Vercel config landed (see "Phase 1 — what was built"). Nothing Lovable
-builds or publishes was changed, and `vite.config.ts` is untouched.
+**Status: PHASE 1 LIVE 2026-10-11 at https://desk-session-manager.vercel.app**
+(Vercel Hobby, region `bom1`). Scoped 2026-09-27; proof build and Vercel
+config landed 2026-10-01; Vercel project created and deployed 2026-10-11
+(see "Phase 1 — live"). Nothing Lovable builds or publishes was changed,
+and `vite.config.ts` is untouched. Open item: commits signed with an
+unrecognised git email don't auto-deploy (see "Deploys blocked by commit
+author").
 Follows up on the 2026-08-30 entry in [DECISIONS.md](DECISIONS.md).
 
 Earth is the Vercel-hosted build of BYOB, run as its own track next to
@@ -391,7 +394,50 @@ once Earth should hand out its own links.
   **not** tested; the booking page correctly showed "Booking unavailable"
   instead of crashing.
 
-### Left to do (needs the Vercel and Supabase dashboards)
+### Phase 1 — live (2026-10-11)
+
+- **Vercel project** `desk-session-manager` (`prj_6TtKpqA55SKrfrTR3Do7pbto3w6H`)
+  on the Hobby account (workspace slug `suprfluid`), linked to
+  `tanaygandhi/desk-session-manager`, production branch `main`. Node 22
+  (matches the proof builds), functions in `bom1` (Mumbai), Vercel
+  Authentication on preview deployments only, so production is public. No
+  environment variables. The older `byob-earth` project (the paused Next.js
+  experiment) is a separate project and was left alone.
+- **Address**: https://desk-session-manager.vercel.app. Previews:
+  `desk-session-manager-<hash>-suprfluid.vercel.app` (login required).
+- **First production deploy**: `main@0f5ee45`, READY. `main@e3648dc` was
+  then deployed by hand (see below) after the same local Vercel-mode build
+  and `scripts/earth-smoke.mjs` run passed against it.
+- **Supabase** (project `kjiyjftxchvzjqcvyefz`) → Auth → Redirect URLs now
+  also allow `https://desk-session-manager.vercel.app/**` and
+  `https://desk-session-manager-*-suprfluid.vercel.app/**`. Site URL is still
+  Venus.
+- **Not yet verified on the live URL**: the tool that built this couldn't
+  reach `*.vercel.app` and the Vercel connection couldn't read the site,
+  build logs or runtime errors (its grant didn't cover the workspace). The
+  live smoke test (step 5 below) is still owed; the pages were opened by
+  hand once.
+
+### Deploys blocked by commit author
+
+Vercel Hobby only auto-deploys commits whose author it can match to the
+account owner. Commits made on the Mac are signed `TG <mac@TGs-MacBook.local>`,
+an address GitHub and Vercel can't link to anyone, so Vercel marks those
+deployments **BLOCKED** (first seen on `e3648dc`). Commits merged through
+GitHub (signed with the GitHub noreply address) deploy fine.
+
+Fix, once, on the Mac:
+
+```sh
+git config --global user.name "Tanay Gandhi"
+git config --global user.email "43610594+tanaygandhi@users.noreply.github.com"
+```
+
+(Any address verified on the GitHub account also works.) Until then, each
+blocked commit can be deployed from the Vercel dashboard (Deployments →
+the blocked one → Redeploy) or through the API.
+
+### Original checklist (done except where noted)
 
 1. Vercel → Add New Project → import `tanaygandhi/desk-session-manager`.
    Leave the build settings alone (`vercel.json` sets them), production
