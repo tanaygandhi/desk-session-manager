@@ -6,6 +6,8 @@ import {
   markRecovery,
   sessionIdOf,
 } from "@/features/auth/recovery";
+import { branchHeaderFor } from "@/features/branches/active-branch";
+import { installDemoVenue } from "@/dev/demo-venue";
 
 export const supabaseUrl = "https://kjiyjftxchvzjqcvyefz.supabase.co";
 export const supabaseAnonKey =
@@ -18,12 +20,29 @@ if (typeof window !== "undefined" && isRecoveryUrl(window.location.href)) {
   markRecovery(sessionIdOf(accessTokenInUrl(window.location.href)));
 }
 
+/** Adds this tab's active branch to database calls (see features/branches/active-branch.ts). */
+const fetchWithBranch: typeof fetch = (input, init) => {
+  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  const extra = branchHeaderFor(url);
+  if (Object.keys(extra).length === 0) return fetch(input, init);
+  const headers = new Headers(
+    init?.headers ?? (input instanceof Request ? input.headers : undefined),
+  );
+  for (const [k, v] of Object.entries(extra)) headers.set(k, v);
+  return fetch(input, { ...init, headers });
+};
+
+// Dev only: `?demo=1` swaps the backend for an offline demo venue (design work).
+// import.meta.env.DEV is false in production builds, so this is compiled out.
+if (import.meta.env.DEV) installDemoVenue(supabaseUrl);
+
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: true,
   },
+  global: { fetch: fetchWithBranch },
 });
 
 export async function signInWithGoogle() {

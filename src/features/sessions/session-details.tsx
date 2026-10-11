@@ -32,7 +32,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn, formatClockTime } from "@/lib/utils";
-import { FNB_MENU, loadFnbMenu, menuItemId, soldOutLast } from "@/features/fnb/menu-store";
+import { loadFnbMenu, menuItemId, soldOutLast, useFnbMenu } from "@/features/fnb/menu-store";
 import { computeBill } from "@/features/billing/bill-math";
 import { addSessionOrder, fetchSessionOrders } from "@/features/fnb/api";
 import { addToTab, tabFromOrders } from "@/features/fnb/tab";
@@ -74,7 +74,9 @@ import {
   unitPrice,
 } from "@/features/stations/model";
 import { useNow } from "@/lib/use-now";
-import { useCurrency } from "@/lib/currency";
+import { paymentLabel } from "@/features/invoices/receipt-lines";
+import { formatMoney, useCurrency } from "@/lib/currency";
+import { type PinOutcome, VoidConfirm } from "@/features/sessions/void-confirm";
 
 type PayMethod = "Cash" | "UPI" | "Card" | "Free" | "Split";
 
@@ -114,7 +116,12 @@ export function SessionDetails({
   onClose: () => void;
   onUpdateFnb: (items: FnbItem[]) => void;
   fnbUsed: Record<string, number>;
-  onCancelSession: () => Promise<void>;
+  /** Cancels at no charge; resolves null when done (or failed with a toast), or the PIN reply. */
+  onCancelSession: (d: {
+    reason: string;
+    amount: number;
+    approverPin?: string;
+  }) => Promise<PinOutcome | null>;
   onBill: (
     amount: number,
     method: PayMethod,
@@ -134,7 +141,7 @@ export function SessionDetails({
 }) {
   const cur = useCurrency();
   const now = useNow();
-  const [view, setView] = useState<"details" | "bill">(initialView);
+  const [view, setView] = useState<"details" | "bill" | "void">(initialView);
   const [method, setMethod] = useState<PayMethod>("Cash");
   const [discount, setDiscount] = useState("0");
   const [discountMode, setDiscountMode] = useState<"fixed" | "percent">("fixed");
@@ -147,9 +154,11 @@ export function SessionDetails({
   // second billing attempt — tracked twice even though only the first write
   // ever lands (the session is no longer "active" for the second one).
   const [submittingBill, setSubmittingBill] = useState(false);
-  const [cancelling, setCancelling] = useState(false);
 
   const items = station.fnb ?? [];
+  // Loads the menu if no other screen has yet. Reading it unloaded left the
+  // add-item list empty and every stock count "Infinity left".
+  const { menu } = useFnbMenu();
 
   /** Most of an item this tab can hold: what it has plus the stock left (already net of every tab). */
   const availableFor = (name: string) => {
@@ -171,8 +180,8 @@ export function SessionDetails({
 
   const addMenuItem = (name: string) => {
     if (!name) return;
-    const menu = FNB_MENU.find((m) => m.name === name);
-    if (!menu) return;
+    const entry = menu.find((m) => m.name === name);
+    if (!entry) return;
     if (!items.find((i) => i.name === name) && availableFor(name) <= 0) {
       toast.error(`${name} is out of stock`);
       return;
@@ -185,7 +194,7 @@ export function SessionDetails({
     }
     void addSessionOrder(sessionId, itemId, 1)
       .then(() => {
-        onUpdateFnb(addToTab(items, name, menu.unit, itemId));
+        onUpdateFnb(addToTab(items, name, entry.unit, itemId));
         void loadFnbMenu(); // refresh "left" counts from the database
         toast.success(`${name} added`);
       })
@@ -335,11 +344,12 @@ export function SessionDetails({
       parts.push(
         discountMode === "percent"
           ? `Manual ${discountPercent}% off`
-          : `Manual ${cur}${discountValue} off`,
+          : `Manual ${formatMoney(discountValue, cur)} off`,
       );
     }
     if (memberDiscount > 0 && plan) parts.push(`${plan.name} member discount`);
-    if (redeemValue > 0) parts.push(`${redeemPoints} pts redeemed (${cur}${redeemValue})`);
+    if (redeemValue > 0)
+      parts.push(`${redeemPoints} pts redeemed (${formatMoney(redeemValue, cur)})`);
     return parts.length > 0 ? parts.join("; ") : undefined;
   })();
   const splitTotal = splitPayments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
@@ -384,7 +394,18 @@ export function SessionDetails({
 
   return (
     <div className="relative overflow-hidden">
-      {view === "details" ? (
+      {view === "void" ? (
+        <VoidConfirm
+          stationName={station.name}
+          customer={station.customer ?? "Walk-in"}
+          duration={adjustedStart ? formatElapsed(adjustedStart, now) : "—"}
+          amount={total}
+          taxLabel={taxRate > 0 ? taxLabel : undefined}
+          cur={cur}
+          onBack={() => setView("details")}
+          onConfirm={onCancelSession}
+        />
+      ) : view === "details" ? (
         <div className="animate-fade-in">
           <DialogHeader>
             <div className="flex items-center gap-2">
@@ -428,11 +449,11 @@ export function SessionDetails({
               </Badge>
             </div>
             <InfoField
-              label="Estimated charge"
+              label="Session charge"
               value={
                 isRig && station.billing
-                  ? `${cur}${sessionCharge} — ${RIG_SLOT_LABEL[station.billing] ?? "slot"}`
-                  : `${cur}${sessionCharge}`
+                  ? `${formatMoney(sessionCharge, cur)} — ${RIG_SLOT_LABEL[station.billing] ?? "slot"}`
+                  : `${formatMoney(sessionCharge, cur)}`
               }
             />
           </div>
@@ -547,17 +568,19 @@ export function SessionDetails({
                           <td className="px-3 py-2">
                             {item.name}
                             <span className="ml-1 text-xs text-muted-foreground">
-                              {cur}
-                              {unitPrice(item)} ea
+                              {formatMoney(unitPrice(item), cur)} ea
                             </span>
-                            <span
-                              className={cn(
-                                "ml-1 text-xs",
-                                left <= 0 ? "text-destructive" : "text-muted-foreground",
-                              )}
-                            >
-                              · {left <= 0 ? "max stock" : `${left} left`}
-                            </span>
+                            {/* No count for items whose stock isn't tracked (was "Infinity left"). */}
+                            {Number.isFinite(left) && (
+                              <span
+                                className={cn(
+                                  "ml-1 text-xs",
+                                  left <= 0 ? "text-destructive" : "text-muted-foreground",
+                                )}
+                              >
+                                · {left <= 0 ? "max stock" : `${left} left`}
+                              </span>
+                            )}
                           </td>
                           <td className="px-3 py-2">
                             <div className="flex items-center justify-center gap-1">
@@ -592,8 +615,7 @@ export function SessionDetails({
                           </td>
 
                           <td className="px-3 py-2 text-right tabular-nums">
-                            {cur}
-                            {item.price}
+                            {formatMoney(item.price, cur)}
                           </td>
                           <td className="px-2 py-2">
                             <Button
@@ -620,8 +642,7 @@ export function SessionDetails({
                         Subtotal
                       </td>
                       <td className="px-3 py-2 text-right tabular-nums">
-                        {cur}
-                        {fnbCharge}
+                        {formatMoney(fnbCharge, cur)}
                       </td>
                       <td />
                     </tr>
@@ -640,16 +661,17 @@ export function SessionDetails({
                   <SelectValue placeholder="Add an item…" />
                 </SelectTrigger>
                 <SelectContent>
-                  {soldOutLast(FNB_MENU).map((m) => {
+                  {soldOutLast(menu).map((m) => {
                     const left =
                       availableFor(m.name) - (items.find((i) => i.name === m.name)?.qty ?? 0);
                     return (
                       <SelectItem key={m.name} value={m.name} disabled={left <= 0}>
-                        {m.name} — {cur}
-                        {m.unit}
-                        <span className="ml-1 text-xs text-muted-foreground">
-                          {left <= 0 ? "· out of stock" : `· ${left} left`}
-                        </span>
+                        {m.name} — {formatMoney(m.unit, cur)}
+                        {Number.isFinite(left) && (
+                          <span className="ml-1 text-xs text-muted-foreground">
+                            {left <= 0 ? "· out of stock" : `· ${left} left`}
+                          </span>
+                        )}
                       </SelectItem>
                     );
                   })}
@@ -675,51 +697,36 @@ export function SessionDetails({
           <div className="mt-4 space-y-1.5 rounded-lg border border-border bg-muted/40 p-4 text-sm">
             <div className="flex justify-between">
               <span className="text-muted-foreground">Session charge</span>
-              <span className="tabular-nums">
-                {cur}
-                {sessionCharge}
-              </span>
+              <span className="tabular-nums">{formatMoney(sessionCharge, cur)}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-muted-foreground">F&B charge</span>
-              <span className="tabular-nums">
-                {cur}
-                {fnbCharge}
-              </span>
+              <span className="tabular-nums">{formatMoney(fnbCharge, cur)}</span>
             </div>
             <div className="flex items-baseline justify-between border-t border-border pt-2">
               <span className="font-semibold">Total</span>
-              <span className="text-2xl font-bold tabular-nums">
-                {cur}
-                {total}
-              </span>
+              <span className="text-2xl font-bold tabular-nums">{formatMoney(total, cur)}</span>
             </div>
           </div>
 
-          <DialogFooter className="mt-4 gap-2 sm:justify-between">
+          {/* Three buttons only just fit a 512px dialog: let the row wrap rather
+              than run under the wrapper's overflow-hidden and clip Generate Bill. */}
+          <DialogFooter className="mt-4 gap-2 sm:flex-wrap sm:items-center sm:justify-between sm:space-x-0">
             <Button
               variant="ghost"
-              disabled={cancelling}
-              onClick={async () => {
-                setCancelling(true);
-                try {
-                  await onCancelSession();
-                } finally {
-                  setCancelling(false);
-                }
-              }}
-              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+              onClick={() => setView("void")}
+              className="text-destructive hover:bg-destructive/10 hover:text-destructive sm:px-3"
             >
-              {cancelling ? "Cancelling…" : "Cancel Session (no charge)"}
+              Cancel Session (no charge)
             </Button>
-            <div className="flex gap-2">
+            <div className="flex gap-2 sm:ml-auto">
               <Button variant="ghost" onClick={onClose}>
                 Cancel
               </Button>
               <Button
                 onClick={() => setView("bill")}
                 size="lg"
-                className="bg-emerald-600 text-white hover:bg-emerald-700"
+                className="h-11 bg-emerald-700 px-4 text-white hover:bg-emerald-800"
               >
                 <Receipt className="mr-1.5 h-4 w-4" />
                 Generate Bill
@@ -849,9 +856,9 @@ export function SessionDetails({
                     )}
                   >
                     {splitRemaining > 0
-                      ? `Still to collect: ${cur}${splitRemaining.toFixed(2)}`
+                      ? `Still to collect: ${formatMoney(splitRemaining, cur)}`
                       : splitRemaining < 0
-                        ? `Over by ${cur}${Math.abs(splitRemaining).toFixed(2)} — lower a line`
+                        ? `Over by ${formatMoney(Math.abs(splitRemaining), cur)} — lower a line`
                         : "Split adds up to the bill"}
                   </span>
                 </div>
@@ -891,8 +898,7 @@ export function SessionDetails({
               />
               {discountMode === "percent" && (
                 <p className="text-xs text-muted-foreground">
-                  {discountPercent}% = {cur}
-                  {discountValue.toFixed(2)}
+                  {discountPercent}% = {formatMoney(discountValue, cur)}
                 </p>
               )}
               {/* The amount is capped either way; say so instead of leaving 500 or -100 in the box unexplained. */}
@@ -902,12 +908,11 @@ export function SessionDetails({
                 </p>
               ) : discountMode === "percent" && Number(discount) > 100 ? (
                 <p className="text-xs text-amber-700 dark:text-amber-300">
-                  Capped at 100% of the session.
+                  Capped at 100% of the bill.
                 </p>
               ) : discountMode === "fixed" && Number(discount) > discountValue ? (
                 <p className="text-xs text-amber-700 dark:text-amber-300">
-                  Capped at {cur}
-                  {discountValue} — the whole bill.
+                  Capped at {formatMoney(discountValue, cur)} — the whole bill.
                 </p>
               ) : null}
             </div>
@@ -950,8 +955,7 @@ export function SessionDetails({
                           className="h-8 w-28"
                         />
                         <span className="text-xs text-muted-foreground">
-                          = {cur}
-                          {redeemValue} off
+                          = {formatMoney(redeemValue, cur)} off
                           {redeemPoints < (Number(redeemPts) || 0) &&
                             ` · ${redeemPoints} pts covers this bill`}
                         </span>
@@ -966,25 +970,16 @@ export function SessionDetails({
               <div className="space-y-1.5 text-sm">
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Session charge</span>
-                  <span className="tabular-nums">
-                    {cur}
-                    {sessionCharge}
-                  </span>
+                  <span className="tabular-nums">{formatMoney(sessionCharge, cur)}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">F&B charge</span>
-                  <span className="tabular-nums">
-                    {cur}
-                    {fnbCharge}
-                  </span>
+                  <span className="tabular-nums">{formatMoney(fnbCharge, cur)}</span>
                 </div>
                 {memberDiscount > 0 && (
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">{plan?.name ?? "Member"} discount</span>
-                    <span className="tabular-nums">
-                      −{cur}
-                      {memberDiscount}
-                    </span>
+                    <span className="tabular-nums">−{formatMoney(memberDiscount, cur)}</span>
                   </div>
                 )}
                 {redeemValue > 0 && (
@@ -992,38 +987,26 @@ export function SessionDetails({
                     <span className="text-muted-foreground">
                       Points redeemed ({redeemPoints} pts)
                     </span>
-                    <span className="tabular-nums">
-                      −{cur}
-                      {redeemValue}
-                    </span>
+                    <span className="tabular-nums">−{formatMoney(redeemValue, cur)}</span>
                   </div>
                 )}
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">
-                    Discount{discountMode === "percent" ? ` (${discountPercent}% of session)` : ""}
+                    Discount{discountMode === "percent" ? ` (${discountPercent}%)` : ""}
                   </span>
-                  <span className="tabular-nums">
-                    −{cur}
-                    {discountValue}
-                  </span>
+                  <span className="tabular-nums">−{formatMoney(discountValue, cur)}</span>
                 </div>
                 {effectiveTaxRate > 0 && (
                   <>
                     <div className="flex justify-between border-t border-border/60 pt-1.5">
                       <span className="text-muted-foreground">Taxable amount</span>
-                      <span className="tabular-nums">
-                        {cur}
-                        {netAmount.toFixed(2)}
-                      </span>
+                      <span className="tabular-nums">{formatMoney(netAmount, cur)}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-muted-foreground">
                         {taxLabel || "Tax"} ({effectiveTaxRate}%)
                       </span>
-                      <span className="tabular-nums">
-                        +{cur}
-                        {taxAmount.toFixed(2)}
-                      </span>
+                      <span className="tabular-nums">+{formatMoney(taxAmount, cur)}</span>
                     </div>
                   </>
                 )}
@@ -1037,32 +1020,27 @@ export function SessionDetails({
                   <div className="mt-1 space-y-1 text-sm">
                     {splitPayments.map((sp, i) => (
                       <div key={i} className="flex justify-between">
-                        <span className="capitalize text-muted-foreground">{sp.method}</span>
+                        <span className="text-muted-foreground">{paymentLabel(sp.method)}</span>
                         <span className="tabular-nums">
-                          {cur}
-                          {sp.amount}
+                          {formatMoney(Number(sp.amount) || 0, cur)}
                         </span>
                       </div>
                     ))}
                     <div className="flex justify-between border-t border-border pt-1 font-semibold">
                       <span>Bill total</span>
-                      <span className="tabular-nums">
-                        {cur}
-                        {finalAmount}
-                      </span>
+                      <span className="tabular-nums">{formatMoney(finalAmount, cur)}</span>
                     </div>
                     {/* The lines used to add up to more (or less) than "Total" with no word about it. */}
                     {splitRemaining !== 0 && (
                       <p className="text-xs font-medium text-amber-700 dark:text-amber-300">
-                        Split lines add up to {cur}
-                        {splitTotal.toFixed(2)} — they must equal the bill.
+                        Split lines add up to {formatMoney(splitTotal, cur)} — they must equal the
+                        bill.
                       </p>
                     )}
                   </div>
                 ) : (
                   <div className="mt-1 text-3xl font-bold tabular-nums">
-                    {cur}
-                    {finalAmount}
+                    {formatMoney(finalAmount, cur)}
                   </div>
                 )}
               </div>
@@ -1111,9 +1089,11 @@ export function SessionDetails({
                   setSubmittingBill(false);
                 }
               }}
-              className="bg-emerald-600 text-white hover:bg-emerald-700"
+              className="h-11 bg-emerald-700 text-white hover:bg-emerald-800"
             >
-              {submittingBill ? "Processing…" : `Confirm Payment — ${cur}${finalAmount}`}
+              {submittingBill
+                ? "Processing…"
+                : `Confirm Payment — ${formatMoney(finalAmount, cur)}`}
             </Button>
           </DialogFooter>
         </div>

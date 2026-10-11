@@ -12,8 +12,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   ResponsiveContainer,
-  AreaChart,
-  Area,
   BarChart,
   Bar,
   PieChart,
@@ -36,7 +34,8 @@ import {
 import { RANGE_LABEL, RANGE_OPTIONS, type RangeKey } from "@/features/analytics/ranges";
 import { hourLabel, hoursRangeLabel, isLateNight, shapeHourly } from "@/features/analytics/heatmap";
 import { type Station } from "@/features/stations/model";
-import { useCurrency } from "@/lib/currency";
+import { changeText, changeTone } from "@/features/analytics/change-badge";
+import { formatMoney, useCurrency } from "@/lib/currency";
 
 type StatCard = {
   label: string;
@@ -251,8 +250,8 @@ export function AnalyticsView() {
             {Array.from({ length: 6 }).map((_, i) => (
               <Card key={i}>
                 <CardContent className="p-6">
-                  <div className="h-9 w-28 animate-pulse rounded bg-muted" />
-                  <div className="mt-2 h-4 w-20 animate-pulse rounded bg-muted" />
+                  <div className="h-9 w-28 animate-pulse rounded-md bg-muted" />
+                  <div className="mt-2 h-4 w-20 animate-pulse rounded-md bg-muted" />
                 </CardContent>
               </Card>
             ))}
@@ -262,8 +261,8 @@ export function AnalyticsView() {
               <Card key={title}>
                 <CardContent className="p-6">
                   <div className="mb-4">
-                    <div className="h-4 w-36 animate-pulse rounded bg-muted" />
-                    <div className="mt-2 h-3 w-24 animate-pulse rounded bg-muted" />
+                    <div className="h-4 w-36 animate-pulse rounded-md bg-muted" />
+                    <div className="mt-2 h-3 w-24 animate-pulse rounded-md bg-muted" />
                   </div>
                   <div className="flex h-64 w-full items-end gap-2 px-2 pb-2">
                     {[40, 65, 30, 80, 55, 70, 45, 90, 60, 35].map((h, i) => (
@@ -286,7 +285,7 @@ export function AnalyticsView() {
             <h2 className="text-base font-semibold">No data yet for this period</h2>
             <p className="max-w-sm text-sm text-muted-foreground">
               Metrics appear here once sessions are billed for {RANGE_LABEL[range]}. Numbers refresh
-              every 15 minutes, so a bill closed just now can take a few minutes to show.
+              every 5 minutes, so a bill closed just now can take a few minutes to show.
             </p>
           </CardContent>
         </Card>
@@ -306,11 +305,13 @@ export function AnalyticsView() {
                 </div>
                 <div className="h-64 w-full">
                   <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={trend} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                    {/* Bars, not a smoothed curve: the curve drew values between
+                        days that never happened (design step 5). */}
+                    <BarChart data={trend} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
                       <defs>
                         <linearGradient id="byob-rev" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor={CHART_BLUE} stopOpacity={0.45} />
-                          <stop offset="100%" stopColor={CHART_INDIGO} stopOpacity={0.02} />
+                          <stop offset="0%" stopColor={CHART_BLUE} stopOpacity={0.95} />
+                          <stop offset="100%" stopColor={CHART_INDIGO} stopOpacity={0.7} />
                         </linearGradient>
                       </defs>
                       <CartesianGrid
@@ -339,19 +340,11 @@ export function AnalyticsView() {
                           fontSize: 12,
                         }}
                         labelStyle={{ color: "var(--foreground)" }}
-                        formatter={(value: number) => [
-                          `${cur}${value.toLocaleString()}`,
-                          "Revenue",
-                        ]}
+                        cursor={{ fill: "var(--muted)", opacity: 0.4 }}
+                        formatter={(value: number) => [formatMoney(Number(value), cur), "Revenue"]}
                       />
-                      <Area
-                        type="monotone"
-                        dataKey="revenue"
-                        stroke={CHART_BLUE}
-                        strokeWidth={2}
-                        fill="url(#byob-rev)"
-                      />
-                    </AreaChart>
+                      <Bar dataKey="revenue" fill="url(#byob-rev)" radius={[4, 4, 0, 0]} />
+                    </BarChart>
                   </ResponsiveContainer>
                 </div>
               </CardContent>
@@ -364,45 +357,54 @@ export function AnalyticsView() {
                   <p className="text-xs text-muted-foreground">{RANGE_LABEL[range]}</p>
                 </div>
                 <div className="h-64 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={deviceMix} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
-                      <defs>
-                        <linearGradient id="byob-bar" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor={CHART_BLUE} stopOpacity={0.95} />
-                          <stop offset="100%" stopColor={CHART_INDIGO} stopOpacity={0.7} />
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid
-                        strokeDasharray="3 3"
-                        stroke="var(--border)"
-                        vertical={false}
-                      />
-                      <XAxis
-                        dataKey="device"
-                        stroke="var(--muted-foreground)"
-                        fontSize={12}
-                        tickLine={false}
-                        axisLine={false}
-                      />
-                      <YAxis
-                        stroke="var(--muted-foreground)"
-                        fontSize={12}
-                        tickLine={false}
-                        axisLine={false}
-                      />
-                      <RechartsTooltip
-                        cursor={{ fill: "var(--muted)", opacity: 0.4 }}
-                        contentStyle={{
-                          background: "var(--popover)",
-                          border: "1px solid var(--border)",
-                          borderRadius: 8,
-                          fontSize: 12,
-                        }}
-                        labelStyle={{ color: "var(--foreground)" }}
-                      />
-                      <Bar dataKey="sessions" fill="url(#byob-bar)" radius={[6, 6, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
+                  {deviceMix.every((d) => !Number(d.sessions)) ? (
+                    <div className="grid h-full place-items-center rounded-lg border border-dashed border-border text-sm text-muted-foreground">
+                      No sessions in this period
+                    </div>
+                  ) : (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart
+                        data={deviceMix}
+                        margin={{ top: 8, right: 8, left: -12, bottom: 0 }}
+                      >
+                        <defs>
+                          <linearGradient id="byob-bar" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor={CHART_BLUE} stopOpacity={0.95} />
+                            <stop offset="100%" stopColor={CHART_INDIGO} stopOpacity={0.7} />
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid
+                          strokeDasharray="3 3"
+                          stroke="var(--border)"
+                          vertical={false}
+                        />
+                        <XAxis
+                          dataKey="device"
+                          stroke="var(--muted-foreground)"
+                          fontSize={12}
+                          tickLine={false}
+                          axisLine={false}
+                        />
+                        <YAxis
+                          stroke="var(--muted-foreground)"
+                          fontSize={12}
+                          tickLine={false}
+                          axisLine={false}
+                        />
+                        <RechartsTooltip
+                          cursor={{ fill: "var(--muted)", opacity: 0.4 }}
+                          contentStyle={{
+                            background: "var(--popover)",
+                            border: "1px solid var(--border)",
+                            borderRadius: 8,
+                            fontSize: 12,
+                          }}
+                          labelStyle={{ color: "var(--foreground)" }}
+                        />
+                        <Bar dataKey="sessions" fill="url(#byob-bar)" radius={[6, 6, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  )}
                 </div>
               </CardContent>
             </Card>
@@ -546,8 +548,7 @@ function TopCustomersCard({ rows }: { rows: TopCustomer[] }) {
                   <td className="py-2.5 font-medium">{r.name}</td>
                   <td className="py-2.5 text-right tabular-nums">{r.sessions}</td>
                   <td className="py-2.5 text-right font-medium tabular-nums">
-                    {cur}
-                    {r.spent.toLocaleString("en-IN")}
+                    {formatMoney(r.spent, cur)}
                   </td>
                 </tr>
               ))
@@ -610,7 +611,7 @@ function PaymentMethodsCard({ slices }: { slices: PaySlice[] }) {
                 labelStyle={{ color: "var(--foreground)" }}
                 formatter={(value: number, name: string) => {
                   const slice = slices.find((s) => s.name === name);
-                  return [`${value}% · ${cur}${slice?.amount.toLocaleString("en-IN")}`, name];
+                  return [`${value}% · ${formatMoney(slice?.amount ?? 0, cur)}`, name];
                 }}
               />
             </PieChart>
@@ -624,10 +625,7 @@ function PaymentMethodsCard({ slices }: { slices: PaySlice[] }) {
                 style={{ backgroundColor: s.color }}
               />
               <span className="text-muted-foreground">{s.name}</span>
-              <span className="ml-auto font-medium tabular-nums">
-                {cur}
-                {s.amount.toLocaleString("en-IN")}
-              </span>
+              <span className="ml-auto font-medium tabular-nums">{formatMoney(s.amount, cur)}</span>
             </div>
           ))}
         </div>
@@ -713,7 +711,7 @@ function PeakHoursCard({
 
 function StatCardTile({ stat }: { stat: StatCard }) {
   const change = stat.change;
-  const positive = (change ?? 0) >= 0;
+  const tone = change == null ? "flat" : changeTone(change);
   return (
     <Card className="transition-shadow hover:shadow-md">
       <CardContent className="p-6">
@@ -726,18 +724,16 @@ function StatCardTile({ stat }: { stat: StatCard }) {
             <span
               className={cn(
                 "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium",
-                positive
-                  ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                  : "bg-red-500/10 text-red-600 dark:text-red-400",
+                tone === "up"
+                  ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                  : tone === "down"
+                    ? "bg-red-500/10 text-red-700 dark:text-red-400"
+                    : "bg-muted text-muted-foreground",
               )}
             >
-              {positive ? (
-                <ArrowUpRight className="h-3 w-3" />
-              ) : (
-                <ArrowDownRight className="h-3 w-3" />
-              )}
-              {positive ? "+" : ""}
-              {change.toFixed(1)}%
+              {tone === "up" && <ArrowUpRight className="h-3 w-3" aria-hidden />}
+              {tone === "down" && <ArrowDownRight className="h-3 w-3" aria-hidden />}
+              {changeText(change)}
             </span>
           )}
         </div>

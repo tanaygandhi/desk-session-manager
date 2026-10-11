@@ -103,6 +103,15 @@ export async function checkinBookingRpc(bookingId: string) {
   return data;
 }
 
+/** Links a checked-in booking to the session started for it. */
+export async function linkBookingSession(bookingId: string, sessionId: string) {
+  const { error } = await supabase
+    .from("bookings")
+    .update({ session_id: sessionId } as never)
+    .eq("id", bookingId);
+  if (error) throw error;
+}
+
 export async function cancelBooking(bookingId: string) {
   const { error } = await supabase
     .from("bookings")

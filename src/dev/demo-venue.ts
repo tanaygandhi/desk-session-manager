@@ -1,0 +1,579 @@
+/**
+ * DEV ONLY: an offline demo venue for design work (Impeccable live mode,
+ * screenshots, critiques). Open the dev app with `?demo=1` to turn it on
+ * (`?demo=0` turns it off); it then survives reloads. Every supabase.co
+ * request is answered locally with fake data and a fake signed-in owner;
+ * nothing reaches the real database. Called from src/lib/supabase.ts only when
+ * `import.meta.env.DEV`, so production builds drop it entirely.
+ */
+
+const FLAG = "byob_demo_venue";
+const UID = "00000000-0000-4000-8000-0000000000aa";
+const HOME = "00000000-0000-4000-8000-0000000000bb";
+const B2 = "00000000-0000-4000-8000-0000000000cc";
+
+type Json = Record<string, unknown>;
+
+function demoOn(): boolean {
+  try {
+    const q = new URLSearchParams(window.location.search).get("demo");
+    if (q === "1") window.localStorage.setItem(FLAG, "1");
+    if (q === "0") window.localStorage.removeItem(FLAG);
+    return window.localStorage.getItem(FLAG) === "1";
+  } catch {
+    return false;
+  }
+}
+
+const b64 = (o: Json) =>
+  btoa(JSON.stringify(o)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+
+function data() {
+  const ago = (h: number) => new Date(Date.now() - h * 3600e3).toISOString();
+  const dt = {
+    ps5: { id: "d1", name: "PS5", icon: "Gamepad2", color: null },
+    pc: { id: "d2", name: "PC", icon: "Monitor", color: null },
+    rig: { id: "d3", name: "Racing Rig", icon: "Car", color: null },
+  };
+  const st = (id: string, name: string, type: Json, status: string, i: number) => ({
+    id,
+    name,
+    status,
+    sort_order: i,
+    billing_mode: "time",
+    device_type_id: type.id,
+    device_type: type,
+  });
+  const stations = [
+    st("s1", "PS5-1", dt.ps5, "occupied", 1),
+    st("s2", "PS5-2", dt.ps5, "occupied", 2),
+    st("s3", "PS5-3", dt.ps5, "available", 3),
+    st("s4", "PS5-4", dt.ps5, "occupied", 4),
+    st("s5", "PC-1", dt.pc, "occupied", 5),
+    st("s6", "PC-2", dt.pc, "available", 6),
+    st("s7", "PC-3", dt.pc, "available", 7),
+    st("s8", "RIG-1", dt.rig, "occupied", 8),
+  ];
+  const sess = (
+    id: string,
+    station: string,
+    h: number,
+    name: string,
+    label: string,
+    price: number,
+    extra: Json = {},
+  ) => ({
+    id,
+    station_id: station,
+    customer_name: name,
+    started_at: ago(h),
+    status: "active",
+    billing_mode: "time",
+    rate_label: label,
+    rate_price: price,
+    total_paused_seconds: 0,
+    player_count: 1,
+    session_players: [],
+    session_pauses: [],
+    session_orders: [],
+    ...extra,
+  });
+  const sessions = [
+    sess("x1", "s1", 0.75, "Rahul M", "Regular 60", 150, {
+      session_orders: [{ item_id: "i1", item_name: "Cold Coffee", quantity: 2, line_total: 160 }],
+    }),
+    sess("x2", "s2", 7.2, "Priya S", "Regular 60", 150),
+    sess("x3", "s4", 1.4, "Arjun K", "Regular 30", 80, {
+      player_count: 2,
+      session_players: [{ id: "p1", player_name: "Dev", player_phone: null }],
+    }),
+    sess("x4", "s5", 0.35, "Sneha D", "Regular 60", 150, {
+      status: "paused",
+      total_paused_seconds: 300,
+      session_pauses: [{ paused_at: ago(0.1), resumed_at: null }],
+    }),
+    sess("x5", "s8", 0.5, "Vikram R", "Rig 1 hr", 250),
+  ];
+  const rateCards = [
+    {
+      id: "r1",
+      label: "Regular 60",
+      description: "Standard hourly rate",
+      price_per_unit: 150,
+      unit: "per hour",
+      applicable_device_types: ["PS5", "PC"],
+      is_happy_hour: false,
+      sort_order: 1,
+      active: true,
+      multiplayer_enabled: true,
+      max_players: 4,
+      extra_player_price: 50,
+    },
+    {
+      id: "r2",
+      label: "Regular 30",
+      description: "Half-hour rate",
+      price_per_unit: 80,
+      unit: "per 30 min",
+      applicable_device_types: ["PS5", "PC"],
+      is_happy_hour: false,
+      sort_order: 2,
+      active: true,
+      multiplayer_enabled: true,
+      max_players: 4,
+      extra_player_price: 30,
+    },
+    {
+      id: "r3",
+      label: "Happy Hour",
+      description: "Weekday 10AM-1PM",
+      price_per_unit: 100,
+      unit: "per hour",
+      applicable_device_types: ["PS5", "PC"],
+      is_happy_hour: true,
+      happy_hour_days: [1, 2, 3, 4, 5],
+      happy_hour_start: 10,
+      happy_hour_end: 13,
+      sort_order: 3,
+      active: true,
+    },
+    {
+      id: "r4",
+      label: "Rig 1 hr",
+      description: "Racing Rig - 1 hour slot",
+      price_per_unit: 250,
+      unit: "fixed",
+      applicable_device_types: ["Racing Rig"],
+      sort_order: 4,
+      active: true,
+    },
+  ];
+  const fnbItems = [
+    {
+      id: "i1",
+      name: "Cold Coffee",
+      price: 80,
+      category_id: "c1",
+      stock: 18,
+      active: true,
+      sort_order: 1,
+      fnb_categories: { name: "Drinks" },
+    },
+    {
+      id: "i2",
+      name: "Red Bull",
+      price: 125,
+      category_id: "c1",
+      stock: 0,
+      active: true,
+      sort_order: 2,
+      fnb_categories: { name: "Drinks" },
+    },
+    {
+      id: "i3",
+      name: "Maggi",
+      price: 60,
+      category_id: "c2",
+      stock: null,
+      active: true,
+      sort_order: 3,
+      fnb_categories: { name: "Snacks" },
+    },
+    {
+      id: "i4",
+      name: "Nachos",
+      price: 140,
+      category_id: "c2",
+      stock: 6,
+      active: true,
+      sort_order: 4,
+      fnb_categories: { name: "Snacks" },
+    },
+  ];
+  const today = new Date(Date.now() + 5.5 * 3600e3);
+  const isoDay = (d: number) => new Date(today.getTime() - d * 864e5).toISOString().slice(0, 10);
+  const rev = [3200, 1390, 740, 1010, 2210, 2890, 1980, 2460, 1720, 900, 1500, 2600, 3100, 1200];
+  const daily = rev.map((r, d) => ({
+    tenant_id: HOME,
+    metric_date: isoDay(d),
+    total_revenue: r,
+    total_sessions: Math.round(r / 230),
+    avg_session_duration: 74,
+    avg_occupancy_rate: 0.31,
+    new_customers: d % 3,
+    fnb_revenue: Math.round(r * 0.2),
+    service_revenue: 0,
+  }));
+  const hourly: Json[] = [];
+  for (let d = 0; d < 7; d++)
+    for (let h = 0; h < 24; h++) {
+      const t = new Date(
+        Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - d, h) -
+          5.5 * 3600e3,
+      );
+      if (t.getTime() > Date.now()) continue;
+      const busy = h >= 15 && h <= 22 ? 3 : h >= 11 && h < 15 ? 1 : h <= 2 ? 1 : 0;
+      hourly.push({
+        tenant_id: HOME,
+        metric_hour: t.toISOString(),
+        day_of_week: new Date(t.getTime() + 5.5 * 3600e3).getUTCDay(),
+        hour_of_day: h,
+        session_count: busy,
+        occupied_minutes: busy * 45,
+        available_minutes: 480,
+        revenue: busy * 150,
+      });
+    }
+  const names = ["Kabir", "Ananya", "Rohit", "Meera", "Ishaan", "Zoya", "Neel", "Tara"];
+  const invoices = names.map((n, i) => ({
+    id: "inv" + i,
+    invoice_number: "INV-" + String(212 - i).padStart(4, "0"),
+    session_id: "old" + i,
+    customer_name: n,
+    business_name: "WAGMI Gaming",
+    subtotal: 300 + i * 40,
+    discount_amount: 0,
+    tax_label: "GST",
+    tax_rate: 18,
+    tax_amount: Math.round((300 + i * 40) * 18) / 100,
+    total: Math.round((300 + i * 40) * 118) / 100,
+    payment_method: ["cash", "upi", "upi", "cash", "card", "upi", "cash", "upi"][i],
+    status: "paid",
+    issued_at: ago(i * 2 + 1),
+    paid_at: ago(i * 2 + 1),
+    created_at: ago(i * 2 + 1),
+  }));
+  const shift = {
+    id: "sh1",
+    staff_id: UID,
+    staff_name: "Aarav Shah",
+    status: "active",
+    started_at: ago(5),
+    ended_at: null,
+    total_sessions: 0,
+    total_revenue: 0,
+  };
+  const tables: Record<string, Json[]> = {
+    profiles: [
+      {
+        id: UID,
+        tenant_id: HOME,
+        role: "owner",
+        display_name: "Aarav Shah",
+        created_at: "2026-08-01T00:00:00Z",
+      },
+    ],
+    tenants: [
+      {
+        id: HOME,
+        name: "WAGMI Gaming",
+        branch_name: "Koramangala",
+        slug: "wagmi-gaming",
+        currency: "₹",
+        business_type: "gaming",
+        tax_rate: 18,
+        tax_enabled: true,
+        tax_label: "GST",
+        gstin: "29ABCDE1234F1Z5",
+        address: "80 Feet Rd, Koramangala, Bengaluru",
+        contact_phone: "+91 98765 43210",
+        open_time: "11:00",
+        close_time: "02:00",
+        grace_period_minutes: 3,
+        invoice_prefix: "INV",
+      },
+    ],
+    stations,
+    rate_cards: rateCards,
+    device_types: [dt.ps5, dt.pc, dt.rig].map((d, i) => ({ ...d, sort_order: i + 1 })),
+    fnb_items: fnbItems,
+    fnb_categories: [
+      { id: "c1", name: "Drinks", sort_order: 1 },
+      { id: "c2", name: "Snacks", sort_order: 2 },
+    ],
+    // Add-ons: one on the business rate, one with its own rate.
+    service_categories: [{ id: "sc1", name: "Extras", sort_order: 1 }],
+    services: [
+      {
+        id: "sv1",
+        category_id: "sc1",
+        name: "Controller rental",
+        price: 50,
+        tax_rate: null,
+        active: true,
+        sort_order: 1,
+      },
+      {
+        id: "sv2",
+        category_id: "sc1",
+        name: "Headset rental",
+        price: 100,
+        tax_rate: 5,
+        active: true,
+        sort_order: 2,
+      },
+    ],
+    invoices,
+    shifts: [shift],
+    daily_metrics: daily,
+    hourly_metrics: hourly,
+    module_config: [
+      {
+        id: "mc",
+        tenant_id: HOME,
+        modules: ["stations", "sessions", "bookings", "fnb", "analytics", "invoices", "staff"].map(
+          (k) => ({ key: k, enabled: true }),
+        ),
+      },
+    ],
+    staff_pins: [
+      {
+        id: "sp1",
+        tenant_id: HOME,
+        name: "Aarav Shah (Owner)",
+        role: "owner",
+        phone: null,
+        active: true,
+        last_login_at: ago(1),
+        created_at: "2026-08-01T00:00:00Z",
+      },
+      {
+        id: "sp2",
+        tenant_id: HOME,
+        name: "Ravi",
+        role: "staff",
+        phone: null,
+        active: true,
+        last_login_at: ago(3),
+        created_at: "2026-08-10T00:00:00Z",
+      },
+    ],
+  };
+  const rpc: Record<string, unknown> = {
+    list_my_branches: [
+      {
+        id: HOME,
+        name: "WAGMI Gaming",
+        branch_name: "Koramangala",
+        slug: "wagmi-gaming",
+        color: "#22E5FF",
+        business_type: "gaming",
+        stations: 8,
+        live_sessions: 5,
+        is_home: true,
+      },
+      {
+        id: B2,
+        name: "WAGMI Gaming",
+        branch_name: "Indiranagar",
+        slug: "wagmi-gaming-indiranagar",
+        color: "#FF4FD8",
+        business_type: "gaming",
+        stations: 6,
+        live_sessions: 2,
+        is_home: false,
+      },
+    ],
+    // ?plan=free|delta|sigma (default sigma) previews the plan tiers.
+    my_plan: demoPlan(),
+    shift_summary: {
+      shift_id: "sh1",
+      status: "active",
+      staff_name: "Aarav Shah",
+      started_at: shift.started_at,
+      ended_at: null,
+      total_sessions: 11,
+      total_revenue: 3200,
+      total_fnb_revenue: 690,
+      total_discount: 120,
+      cash_collected: 1460,
+      upi_collected: 1540,
+      card_collected: 200,
+      other_collected: 0,
+      free_sessions: 0,
+      avg_session_duration_min: 74,
+      peak_occupancy: 6,
+    },
+  };
+  return { tables, rpc, sessions, shift };
+}
+
+const DEMO_PLANS = [
+  {
+    code: "free",
+    name: "Free",
+    rank: 1,
+    max_stations: 6,
+    max_branches: 1,
+    extra_branch_price: null,
+    features: ["stations", "sessions", "pricing", "services"],
+  },
+  {
+    code: "delta",
+    name: "Delta",
+    rank: 2,
+    max_stations: 10,
+    max_branches: 1,
+    extra_branch_price: null,
+    features: [
+      "stations",
+      "sessions",
+      "pricing",
+      "services",
+      "bookings",
+      "fnb",
+      "shifts",
+      "staff",
+      "analytics",
+      "invoices",
+      "customers",
+      "addons",
+    ],
+  },
+  {
+    code: "sigma",
+    name: "Sigma",
+    rank: 3,
+    max_stations: null,
+    max_branches: null,
+    extra_branch_price: 49,
+    features: [
+      "stations",
+      "sessions",
+      "pricing",
+      "services",
+      "bookings",
+      "fnb",
+      "shifts",
+      "staff",
+      "analytics",
+      "invoices",
+      "customers",
+      "addons",
+      "smart_pricing",
+      "online_booking",
+      "rewards",
+      "branches",
+    ],
+  },
+];
+
+function demoPlan() {
+  let code = "sigma";
+  try {
+    code = new URLSearchParams(window.location.search).get("plan") ?? "sigma";
+  } catch {
+    /* not in a browser */
+  }
+  const p = DEMO_PLANS.find((x) => x.code === code) ?? DEMO_PLANS[2];
+  return { ...p, stations_used: 8, branches_used: p.code === "sigma" ? 2 : 1, plans: DEMO_PLANS };
+}
+
+/** Installs the demo venue when `?demo=1` was used. Must run before the Supabase client is created. */
+export function installDemoVenue(supabaseUrl: string): boolean {
+  if (typeof window === "undefined" || !demoOn()) return false;
+  const ref = new URL(supabaseUrl).hostname.split(".")[0];
+  const now = Math.floor(Date.now() / 1000);
+  const access_token = [
+    b64({ alg: "HS256", typ: "JWT" }),
+    b64({
+      sub: UID,
+      role: "authenticated",
+      aal: "aal1",
+      exp: now + 86400,
+      iat: now,
+      session_id: "demo",
+      email: "owner@wagmi.example",
+      amr: [{ method: "password", timestamp: now }],
+    }),
+    "sig",
+  ].join(".");
+  const user = {
+    id: UID,
+    aud: "authenticated",
+    role: "authenticated",
+    email: "owner@wagmi.example",
+    app_metadata: { provider: "email" },
+    user_metadata: { full_name: "Aarav Shah" },
+    factors: [],
+    created_at: "2026-08-01T00:00:00Z",
+  };
+  try {
+    const ls = window.localStorage;
+    ls.setItem(
+      `sb-${ref}-auth-token`,
+      JSON.stringify({
+        access_token,
+        refresh_token: "demo",
+        token_type: "bearer",
+        expires_in: 86400,
+        expires_at: now + 86400,
+        user,
+      }),
+    );
+    ls.setItem(`byob_mfa_snooze_${UID}`, String(Date.now() + 864e5));
+    ls.setItem(`byob_onboarding_complete_${UID}`, "true");
+    ls.setItem(`byob_comfort_checkin_answered_${UID}`, "1");
+  } catch {
+    return false;
+  }
+
+  const { tables, rpc, sessions, shift } = data();
+  const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
+    new Response(body === undefined ? "" : JSON.stringify(body), {
+      status,
+      headers: { "content-type": "application/json", ...headers },
+    });
+  const realFetch = window.fetch.bind(window);
+  window.fetch = async (input: RequestInfo | URL, init: RequestInit = {}) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (!url.includes("supabase.co")) return realFetch(input, init);
+    const u = new URL(url);
+    const method = (init.method || "GET").toUpperCase();
+    const headers = new Headers(init.headers || {});
+    if (u.pathname.startsWith("/auth/v1/user")) return json(user);
+    if (u.pathname.startsWith("/auth/v1/")) return json({});
+    if (u.pathname.startsWith("/functions/v1/")) return json({ session: {} });
+    if (u.pathname.startsWith("/rest/v1/rpc/")) {
+      const name = u.pathname.split("/").pop() ?? "";
+      return json(name in rpc ? rpc[name] : []);
+    }
+    if (u.pathname.startsWith("/rest/v1/")) {
+      const table = u.pathname.split("/").pop() ?? "";
+      if (method !== "GET" && method !== "HEAD") return json([], 201);
+      let rows: unknown[] = tables[table] ?? [];
+      if (table === "sessions")
+        rows = (u.searchParams.get("status") || "").includes("active") ? sessions : [];
+      if (table === "shifts") rows = [shift];
+      if ((headers.get("accept") || "").includes("vnd.pgrst.object"))
+        return rows[0] ? json(rows[0]) : json(null, 406);
+      return json(rows, 200, { "content-range": `0-${Math.max(0, rows.length - 1)}/*` });
+    }
+    return json({});
+  };
+  class FakeWS {
+    static CONNECTING = 0;
+    static OPEN = 1;
+    static CLOSING = 2;
+    static CLOSED = 3;
+    readyState = 0;
+    onopen: ((e: unknown) => void) | null = null;
+    onclose: ((e: unknown) => void) | null = null;
+    constructor() {
+      setTimeout(() => {
+        this.readyState = 1;
+        this.onopen?.({});
+      }, 10);
+    }
+    send() {}
+    close() {
+      this.readyState = 3;
+      this.onclose?.({ code: 1000 });
+    }
+    addEventListener() {}
+    removeEventListener() {}
+  }
+  (window as unknown as { WebSocket: unknown }).WebSocket = FakeWS;
+  console.info("[BYOB] Demo venue on (dev only). Open with ?demo=0 to turn it off.");
+  return true;
+}

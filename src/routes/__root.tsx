@@ -8,6 +8,7 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
+import { MotionConfig } from "framer-motion";
 import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
@@ -171,11 +172,15 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-        <Toaster position="bottom-right" richColors />
-        <Outlet />
-      </AuthProvider>
+      {/* Framer Motion follows the device's "reduce motion" setting (design step 5). */}
+      <MotionConfig reducedMotion="user">
+        <AuthProvider>
+          {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+          {/* On phones, sit above the dashboard's bottom nav (62px) instead of covering it. */}
+          <Toaster position="bottom-right" richColors mobileOffset={{ bottom: "5rem" }} />
+          <Outlet />
+        </AuthProvider>
+      </MotionConfig>
     </QueryClientProvider>
   );
 }

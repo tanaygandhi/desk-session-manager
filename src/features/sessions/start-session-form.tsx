@@ -25,7 +25,8 @@ import {
   isCardHappyHourActive,
   resolveUnitPrice,
 } from "@/features/stations/model";
-import { useCurrency } from "@/lib/currency";
+import { formatMoney, useCurrency } from "@/lib/currency";
+import { cardAppliesTo } from "@/features/settings/rate-card-rules";
 
 export function StartSessionForm({
   station,
@@ -33,8 +34,11 @@ export function StartSessionForm({
   onStart,
   plans = [],
   rateCards = [],
+  prefill,
 }: {
   station: Station;
+  /** A checked-in booking's customer. */
+  prefill?: { name: string; phone: string | null };
   rateCards?: RateCard[];
   onCancel: () => void;
   /** Resolves true once the session exists on the server. */
@@ -53,8 +57,8 @@ export function StartSessionForm({
   const isService = station.billingMode === "service";
   const isRig = !isService && station.type === "Racing Rig";
 
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
+  const [name, setName] = useState(prefill?.name ?? "");
+  const [phone, setPhone] = useState(prefill?.phone ?? "");
   const [billingLabel, setBillingLabel] = useState<string | null>(null);
   const [rigSlot, setRigSlot] = useState<RigSlotKey | null>(null);
   const [errors, setErrors] = useState<{
@@ -152,8 +156,10 @@ export function StartSessionForm({
     const price = resolveUnitPrice(label, undefined, rateCards, 1, undefined, station.type);
     if (price == null) return "Rate not set";
     const block = blockMinutesFor(label, rateCardFor(label, rateCards, station.type)?.unit);
-    if (block == null) return `${cur}${price}`;
-    return block === 60 ? `${cur}${price}/hr` : `${cur}${price}/${block} min`;
+    if (block == null) return formatMoney(price, cur);
+    return block === 60
+      ? `${formatMoney(price, cur)}/hr`
+      : `${formatMoney(price, cur)}/${block} min`;
   };
 
   /** Rate cards applicable to this station's device type (excludes rig-slot cards). */
@@ -161,13 +167,9 @@ export function StartSessionForm({
     () =>
       rateCards
         .filter((rc) => !rc.label.startsWith("Rig "))
-        .filter(
-          (rc) =>
-            !rc.applicableTo ||
-            rc.applicableTo.length === 0 ||
-            rc.applicableTo.includes(station.type),
-        ),
-    [rateCards, station.type],
+        .filter((rc) => cardAppliesTo(rc, station)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only the type matters
+    [rateCards, station.type, station.deviceTypeName],
   );
 
   /** Default-select the first applicable card once the list loads. */
@@ -408,7 +410,7 @@ export function StartSessionForm({
                         active ? "text-primary-foreground/80" : "text-muted-foreground",
                       )}
                     >
-                      {slotPrice != null ? `${cur}${slotPrice}` : "Rate not set"}
+                      {slotPrice != null ? formatMoney(slotPrice, cur) : "Rate not set"}
                     </span>
                   </button>
                 );

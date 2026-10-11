@@ -11,8 +11,16 @@
  * field server-side and frees the station. If that fails the caller keeps the
  * station occupied and shows the error; nothing falls back to anything.
  */
+import { voidOutcome, type VoidOutcome } from "./void-rules";
 
-export type CancelResult = { ok: true; alreadyClosed: boolean } | { ok: false; message: string };
+export type CancelResult =
+  | { ok: true; alreadyClosed: boolean }
+  /** The server wants an owner or manager PIN, or refused the one given. */
+  | { ok: false; pin: Exclude<VoidOutcome, { kind: "voided" }> }
+  | { ok: false; message: string };
+
+/** What the cancel saves: the reason, the amount on screen, and a PIN if asked. */
+export type VoidDetails = { reason: string; amount: number; approverPin?: string };
 
 function errorText(err: unknown): string {
   if (err instanceof Error) return err.message;
@@ -33,10 +41,12 @@ export function isAlreadyClosed(err: unknown): boolean {
 export async function cancelSessionNoCharge(
   sessionId: string,
   stationId: string,
-  voidSession: (sessionId: string, stationId: string) => Promise<void>,
+  details: VoidDetails,
+  voidSession: (sessionId: string, stationId: string, details: VoidDetails) => Promise<unknown>,
 ): Promise<CancelResult> {
   try {
-    await voidSession(sessionId, stationId);
+    const outcome = voidOutcome(await voidSession(sessionId, stationId, details));
+    if (outcome.kind !== "voided") return { ok: false, pin: outcome };
     return { ok: true, alreadyClosed: false };
   } catch (err) {
     if (isAlreadyClosed(err)) return { ok: true, alreadyClosed: true };

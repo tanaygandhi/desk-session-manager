@@ -1,6 +1,7 @@
 import { supabase } from "@/lib/supabase";
 
 import { transferRpcArgs } from "./transfer";
+import { voidOutcome } from "./void-rules";
 
 /** Raw shapes as returned by Supabase (loosely typed on purpose). */
 export interface DbDeviceType {
@@ -33,6 +34,9 @@ export interface DbActiveSession {
   player_count?: number | null;
   session_players?: { id: string; player_name: string; player_phone?: string | null }[] | null;
   session_pauses?: { paused_at: string; resumed_at: string | null }[] | null;
+  /** Food and drink on the session's tab (the card's running total includes it). */
+  session_orders?:
+    { item_id: string | null; item_name: string; quantity: number; line_total: number }[] | null;
 }
 
 /** Stations + their active sessions. Throws so callers can fall back to mocks. */
@@ -53,7 +57,7 @@ export async function fetchStationsWithSessions(): Promise<{
     const { data, error: sessErr } = await supabase
       .from("sessions")
       .select(
-        "id, station_id, customer_name, started_at, status, billing_mode, rate_label, rate_price, total_paused_seconds, player_count, session_players(id, player_name, player_phone), session_pauses(paused_at, resumed_at)",
+        "id, station_id, customer_name, started_at, status, billing_mode, rate_label, rate_price, total_paused_seconds, player_count, session_players(id, player_name, player_phone), session_pauses(paused_at, resumed_at), session_orders(item_id, item_name, quantity, line_total)",
       )
       // A paused session is still "on" the station -- excluding it here (status
       // used to filter to "active" only) was why a paused-then-reloaded station
@@ -97,15 +101,36 @@ export async function addSessionService(sessionId: string, serviceId: string, qu
 /**
  * "Cancel Session (no charge)": closes a session at ₹0 and frees its station.
  * The server (void_session) computes the duration and zeroes every
- * financial field itself -- there's no client-supplied amount here to
- * forge, and RLS doesn't let a plain client update mark a session completed.
+ * financial field itself, and RLS doesn't let a plain client update mark a
+ * session completed. The amount sent is only what was written off, for the
+ * shift summary and the PIN limit; the server never records less than the
+ * tab's food and drink.
  * Called only by cancelSessionNoCharge (./cancel-session.ts); it is never a
  * fallback for a failed bill.
  */
-export async function voidSession(sessionId: string, stationId: string) {
-  const { error } = await supabase.rpc("void_session", { p_session_id: sessionId });
+export async function voidSession(
+  sessionId: string,
+  stationId: string,
+  details: { reason: string; amount: number; approverPin?: string },
+): Promise<unknown> {
+  const { data, error } = await supabase.rpc("void_session" as never, {
+    p_session_id: sessionId,
+    p_reason: details.reason,
+    p_amount: Math.max(0, Math.round(details.amount * 100) / 100),
+    p_approver_pin: details.approverPin || null,
+  } as never);
   if (error) throw error;
-  await setStationStatus(stationId, "available");
+  // A PIN request isn't a cancel: the session is still running.
+  if (voidOutcome(data).kind === "voided") await setStationStatus(stationId, "available");
+  return data;
+}
+
+/** Undo a cancel (restore_voided_session: within 2 minutes, station still free). */
+export async function restoreVoidedSession(sessionId: string): Promise<void> {
+  const { error } = await supabase.rpc("restore_voided_session" as never, {
+    p_session_id: sessionId,
+  } as never);
+  if (error) throw error;
 }
 
 export async function transferStationRpc(params: {

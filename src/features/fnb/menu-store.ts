@@ -12,6 +12,7 @@ export interface FnbMenuEntry {
   id: string;
   name: string;
   unit: number;
+  /** Units left; Infinity when the item's stock isn't counted (null in the database). */
   stock: number;
   category: MenuCategory;
 }
@@ -62,7 +63,7 @@ export async function loadFnbMenu(): Promise<void> {
         id: String(r.id),
         name: r.name,
         unit: Number(r.price ?? 0),
-        stock: Number(r.stock ?? 0),
+        stock: r.stock == null ? Number.POSITIVE_INFINITY : Number(r.stock),
         category: r.category || "Other",
       });
     }

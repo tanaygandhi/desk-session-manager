@@ -20,7 +20,11 @@ interface StopRequest {
   discount_amount?: number;
   discount_reason?: string;
   notes?: string;
+  /** The branch the caller's tab is in (multi-location); checked by the database. */
+  branch_id?: string;
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -40,13 +44,19 @@ serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
 
+    const body: StopRequest = await req.json();
+
+    // Looks the session up as the caller, in the branch their tab is in. The
+    // database only honours x-byob-branch for members of that branch's
+    // business; anyone else stays in their own venue.
+    const userHeaders: Record<string, string> = { Authorization: authHeader };
+    if (body.branch_id && UUID.test(body.branch_id)) userHeaders["x-byob-branch"] = body.branch_id;
     const userClient = createClient(
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_ANON_KEY")!,
-      { global: { headers: { Authorization: authHeader } } },
+      { global: { headers: userHeaders } },
     );
 
-    const body: StopRequest = await req.json();
     const {
       session_id,
       payment_method,

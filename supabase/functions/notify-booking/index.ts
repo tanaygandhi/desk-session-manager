@@ -8,7 +8,8 @@ import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.7";
 
 const APP_ID = "e94073d0-1841-42d3-972a-a06791f1a8d9";
-const APP_URL = "https://desk-session-manager.lovable.app";
+// Page the push opens. Venus unless the PUBLIC_APP_URL function secret names another host (EARTH.md).
+const APP_URL = Deno.env.get("PUBLIC_APP_URL") || "https://desk-session-manager.lovable.app";
 const json = (b: unknown, s = 200) =>
   new Response(JSON.stringify(b), { status: s, headers: { "Content-Type": "application/json" } });
 
@@ -67,7 +68,12 @@ serve(async (req) => {
       await db.from("bookings").update({ push_sent_at: null }).eq("id", booking_id);
       return json({ ok: false, error: "onesignal_" + res.status });
     }
-    return json({ ok: true });
+    // OneSignal answers 200 with an empty id when no device matched (nobody at
+    // the venue has alerts on): say so instead of reporting a send
+    // (2026-10-03). The claim stays -- there is no one to retry for.
+    const sent = await res.json().catch(() => ({}));
+    if (!sent?.id) return json({ ok: false, error: "no_subscribers", detail: sent?.errors ?? null });
+    return json({ ok: true, notification_id: sent.id });
   } catch {
     return json({ ok: false, error: "internal" });
   }

@@ -8,6 +8,7 @@ import {
 import { Pencil, Trash2, Plus, KeyRound, Info, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import * as api from "@/features/settings/api";
+import { VoidPinLimitCard } from "@/features/staff/void-pin-limit";
 import { track } from "@/lib/posthog";
 import { useDiscardConfirm } from "@/hooks/use-discard-confirm";
 
@@ -61,6 +62,8 @@ import {
 } from "@/components/ui/tooltip";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
+import { useBranches } from "@/features/branches/branches-context";
+import { rateCardError } from "@/features/settings/rate-card-rules";
 
 /** Label with a short tooltip explaining the practical effect of the field. */
 export function FieldLabel({
@@ -150,6 +153,8 @@ export interface StaffMember {
 
 export interface CafeProfile {
   businessName: string;
+  /** Which location this venue is ("Indiranagar"); shown on the branch switcher. */
+  branchName: string;
   city: string;
   businessType: string;
   currency: string;
@@ -183,6 +188,7 @@ export const DEFAULT_STAFF: StaffMember[] = [];
 
 export const DEFAULT_CAFE_PROFILE: CafeProfile = {
   businessName: "",
+  branchName: "",
   city: "",
   businessType: "gaming",
   currency: "₹",
@@ -270,6 +276,7 @@ export function RateCardsTab({
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [advancedTab, setAdvancedTab] = useState("day-pricing");
   const discard = useDiscardConfirm<RateCard>();
 
   const playerCols = Array.from(
@@ -356,6 +363,7 @@ export function RateCardsTab({
     setIsNew(true);
     setError(null);
     setAdvancedOpen(false);
+    setAdvancedTab("day-pricing");
   };
 
   const requestCloseEditor = () => {
@@ -373,11 +381,14 @@ export function RateCardsTab({
 
   const save = async () => {
     if (!editing) return;
-    if (!editing.label.trim()) return setError("Label is required");
-    if (!(editing.pricePerUnit > 0)) return setError("Price must be greater than 0");
-    if (editing.applicableTo.length === 0) return setError("Select at least one device type");
-    if (editing.multiplayerEnabled && !((editing.extraPlayerPrice ?? 0) > 0)) {
-      return setError("Extra guest price must be greater than 0");
+    const invalid = rateCardError(editing);
+    if (invalid) {
+      // Happy Hour lives under the folded Advanced section: open it on the field.
+      if (invalid.startsWith("Happy Hour")) {
+        setAdvancedOpen(true);
+        setAdvancedTab("happy-hour");
+      }
+      return setError(invalid);
     }
     if (isNew) {
       const card = { ...editing, id: `rc_${Date.now()}`, label: editing.label.trim() };
@@ -489,12 +500,19 @@ export function RateCardsTab({
                     className="h-8 w-8"
                     aria-label={`Edit ${rc.label}`}
                     onClick={() => {
-                      const draft = { ...rc };
+                      // Hold the hours the form shows (10-13) when a Happy Hour card
+                      // was saved without any, or it couldn't be saved again (audit).
+                      const draft = {
+                        ...rc,
+                        happyHourStart: rc.happyHourStart ?? 10,
+                        happyHourEnd: rc.happyHourEnd ?? 13,
+                      };
                       setEditing(draft);
                       discard.markSnapshot(draft);
                       setIsNew(false);
                       setError(null);
                       setAdvancedOpen(false);
+                      setAdvancedTab("day-pricing");
                     }}
                   >
                     <Pencil className="h-3.5 w-3.5" />
@@ -521,6 +539,11 @@ export function RateCardsTab({
               </div>
 
               <div className="mt-3 flex flex-wrap gap-1.5">
+                {rc.applicableTo.length === 0 && (
+                  <Badge variant="outline" className="text-[10px]">
+                    All station types
+                  </Badge>
+                )}
                 {rc.applicableTo.map((t) => (
                   <Badge
                     key={t}
@@ -617,7 +640,7 @@ export function RateCardsTab({
                 </div>
 
                 <div className="space-y-2">
-                  <FieldLabel tip={"Limits which device types can be billed with this rate at session start."}>Applicable to</FieldLabel>
+                  <FieldLabel tip={"Limits which station types can be billed with this rate, at session start and on transfer. None ticked = every type."}>Applicable to</FieldLabel>
                   <div className="flex flex-wrap gap-4">
                     {deviceTypeNames.length === 0 && (
                       <p className="text-xs text-muted-foreground">
@@ -644,7 +667,11 @@ export function RateCardsTab({
                       );
                     })}
                   </div>
-
+                  {deviceTypeNames.length > 0 && editing.applicableTo.length === 0 && (
+                    <p className="text-xs text-muted-foreground">
+                      None ticked: this rate is offered on every station type.
+                    </p>
+                  )}
                 </div>
 
                 <div className="rounded-lg border border-border">
@@ -669,7 +696,7 @@ export function RateCardsTab({
 
                   {advancedOpen && (
                     <div className="border-t border-border p-3">
-                      <Tabs defaultValue="day-pricing">
+                      <Tabs value={advancedTab} onValueChange={setAdvancedTab}>
                         <TabsList className="mb-3">
                           <TabsTrigger value="day-pricing">Day Pricing</TabsTrigger>
                           <TabsTrigger value="grace">Grace Period</TabsTrigger>
@@ -889,6 +916,7 @@ export function RateCardsTab({
                                     type="number"
                                     min={0}
                                     max={23}
+                                    step={1}
                                     value={editing.happyHourStart ?? 10}
                                     onChange={(e) =>
                                       setEditing({
@@ -901,15 +929,16 @@ export function RateCardsTab({
                                 <div className="space-y-1.5">
                                   <FieldLabel
                                     htmlFor="hh-end"
-                                    tip={"Hour of day this happy-hour rate stops applying."}
+                                    tip={"Hour of day this happy-hour rate stops applying, 1 to 24 (24 = midnight)."}
                                   >
                                     End hour
                                   </FieldLabel>
                                   <Input
                                     id="hh-end"
                                     type="number"
-                                    min={0}
-                                    max={23}
+                                    min={1}
+                                    max={24}
+                                    step={1}
                                     value={editing.happyHourEnd ?? 13}
                                     onChange={(e) =>
                                       setEditing({
@@ -1229,7 +1258,7 @@ export function StationsSettingsTab({
                 Array.from({ length: 4 }).map((_, i) => (
                   <TableRow key={`sk-${i}`}>
                     <TableCell colSpan={4} className="py-3">
-                      <div className="h-4 w-full animate-pulse rounded bg-muted" />
+                      <div className="h-4 w-full animate-pulse rounded-md bg-muted" />
                     </TableCell>
                   </TableRow>
                 ))}
@@ -1635,6 +1664,10 @@ export function StaffTab({
         })}
       </div>
 
+      <VoidPinLimitCard
+        hasApprover={staff.some((m) => m.active && (m.role === "owner" || m.role === "manager"))}
+      />
+
       <Dialog open={!!editing} onOpenChange={(o) => !o && requestCloseEditor()}>
         <DialogContent className="sm:max-w-md">
           {editing && (
@@ -1773,6 +1806,8 @@ export function BusinessProfileTab({
   profile: CafeProfile;
   setProfile: (fn: (prev: CafeProfile) => CafeProfile) => void;
 }) {
+  // The branch switcher shows the branch name: reload it after a save.
+  const { refresh: refreshBranches } = useBranches();
   const set = <K extends keyof CafeProfile>(key: K, value: CafeProfile[K]) =>
     setProfile((prev) => ({ ...prev, [key]: value }));
   const [loading, setLoading] = useState(true);
@@ -1950,6 +1985,27 @@ export function BusinessProfileTab({
             />
           </div>
           <div className="space-y-1.5 sm:col-span-2">
+            <FieldLabel
+              htmlFor="bp-branch"
+              tip={"Which location this is, e.g. Indiranagar. Shown on the branch switcher and after the business name on receipts. Leave empty if you have one location."}
+            >
+              Branch name
+            </FieldLabel>
+            <Input
+              id="bp-branch"
+              value={profile.branchName}
+              maxLength={80}
+              placeholder="e.g. Indiranagar"
+              onChange={(e) => set("branchName", e.target.value)}
+            />
+            {profile.branchName.trim() && (
+              <p className="text-xs text-muted-foreground">
+                Receipts here read “{profile.businessName.trim() || "Your business"} ·{" "}
+                {profile.branchName.trim()}”.
+              </p>
+            )}
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
             <FieldLabel htmlFor="bp-address" tip={"Full address printed on customer invoices."}>Address</FieldLabel>
             <Textarea
               id="bp-address"
@@ -2051,6 +2107,7 @@ export function BusinessProfileTab({
           onClick={async () => {
             try {
               await api.saveTenantProfile(profile);
+              void refreshBranches();
               toast.success("Settings saved", { description: profile.businessName });
               track("settings_saved", { tab: "profile" });
             } catch (err) {
