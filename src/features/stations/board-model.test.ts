@@ -7,6 +7,7 @@ import {
   formatAmountShort,
   formatRunning,
   formatSoon,
+  freeByType,
   nextIncrease,
   toCollect,
 } from "./board-model";
@@ -110,5 +111,40 @@ describe("formatting", () => {
     expect(formatRunning(7 * H + 5 * M)).toBe("7h 05m");
     expect(formatSoon(530)).toBe("9m");
     expect(formatSoon(45)).toBe("45s");
+  });
+});
+
+describe("freeByType", () => {
+  const st = (id: string, deviceTypeName: string): Station => ({
+    id,
+    name: id,
+    type: "PC",
+    deviceTypeName,
+    status: "Available",
+  });
+
+  it("puts each device type on its own line, in the filters' order", () => {
+    const groups = freeByType(
+      [st("PC 1", "PC"), st("PS5 1", "PS5"), st("PC 2", "PC"), st("PS5 2", "PS5")],
+      ["PS5", "PC", "Racing Rig"],
+    );
+    expect(groups.map((g) => g.type)).toEqual(["PS5", "PC"]);
+    expect(groups[0].stations.map((s) => s.id)).toEqual(["PS5 1", "PS5 2"]);
+    expect(groups[1].stations.map((s) => s.id)).toEqual(["PC 1", "PC 2"]);
+  });
+
+  it("puts types the filters don't list last, in the order met", () => {
+    const groups = freeByType([st("VR 1", "VR"), st("Sim 1", "Sim"), st("PS5 1", "PS5")], ["PS5"]);
+    expect(groups.map((g) => g.type)).toEqual(["PS5", "VR", "Sim"]);
+  });
+
+  it("falls back to the normalised type when the venue's name is missing", () => {
+    expect(freeByType([free("a"), free("b")]).map((g) => [g.type, g.stations.length])).toEqual([
+      ["PS5", 2],
+    ]);
+  });
+
+  it("is empty when nothing is free", () => {
+    expect(freeByType([])).toEqual([]);
   });
 });

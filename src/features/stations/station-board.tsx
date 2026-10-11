@@ -23,7 +23,9 @@ import {
   formatAmountShort,
   formatRunning,
   formatSoon,
+  freeByType,
   nextIncrease,
+  stationTypeName,
   toCollect,
 } from "./board-model";
 import { type Station, isRateRecalculated, typeAccent } from "./model";
@@ -31,8 +33,8 @@ import { type Station, isRateRecalculated, typeAccent } from "./model";
 /**
  * Live Stations (2026-10-03, Impeccable live variant "Live grid + free
  * strip"): compact cards for sessions in play, most urgent first, with the
- * amount to collect as the biggest thing on each; free stations as one strip
- * of Start buttons. Pure logic lives in board-model.ts.
+ * amount to collect as the biggest thing on each; free stations below, one
+ * line of Start buttons per device type. Pure logic lives in board-model.ts.
  */
 
 const STATUS_LABEL: Record<string, string> = { Occupied: "Playing", Available: "Free" };
@@ -82,7 +84,7 @@ export function StationBoard(p: StationBoardProps) {
     taxRate: p.taxRate,
   };
 
-  const typeOf = (s: Station) => s.deviceTypeName ?? s.type;
+  const typeOf = stationTypeName;
   const typeFilter = p.filter !== "All" && !STATUS_LABEL[p.filter] ? p.filter : null;
   const inType = p.stations.filter((s) => !typeFilter || typeOf(s) === typeFilter);
   const live = p.filter === "Available" ? [] : boardOrder(inType, now);
@@ -274,28 +276,56 @@ export function StationBoard(p: StationBoardProps) {
           )}
 
           {free.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-border px-3 py-2">
-              <span className="mr-1 text-sm font-medium text-muted-foreground">Free now</span>
-              {free.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => p.onOpen(s)}
-                  aria-label={`Start a session on ${s.name}`}
-                  className="inline-flex h-11 items-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-semibold transition-colors hover:border-foreground/30 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <span
-                    className={cn("h-2 w-2 rounded-full", typeAccent(s.type).dotClass)}
-                    aria-hidden
-                  />
-                  {s.name}
-                  <span className="inline-flex items-center gap-0.5 font-medium text-muted-foreground">
-                    <Plus className="h-3.5 w-3.5" aria-hidden />
-                    Start
-                  </span>
-                </button>
-              ))}
-            </div>
+            <section
+              aria-labelledby="free-now"
+              className="rounded-xl border border-dashed border-border"
+            >
+              <h2
+                id="free-now"
+                className="px-3 pb-1 pt-2.5 text-sm font-medium text-muted-foreground"
+              >
+                Free now <span className="tabular-nums">· {free.length}</span>
+              </h2>
+              <ul className="divide-y divide-border/60">
+                {freeByType(free, typeFilters).map((g) => (
+                  <li
+                    key={g.type}
+                    className="grid items-center gap-x-4 gap-y-1.5 px-3 py-2.5 sm:grid-cols-[10rem_minmax(0,1fr)]"
+                  >
+                    <div className="flex min-w-0 items-baseline gap-2">
+                      <span
+                        className={cn(
+                          "h-2.5 w-2.5 shrink-0 translate-y-px self-center rounded-full",
+                          typeAccent(g.stations[0].type).dotClass,
+                        )}
+                        aria-hidden
+                      />
+                      <span className="truncate text-sm font-semibold">{g.type}</span>
+                      <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                        {g.stations.length} free
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {g.stations.map((s) => (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => p.onOpen(s)}
+                          aria-label={`Start a session on ${s.name}`}
+                          className="inline-flex h-11 items-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-semibold transition-colors hover:border-foreground/30 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          {s.name}
+                          <span className="inline-flex items-center gap-0.5 font-medium text-muted-foreground">
+                            <Plus className="h-3.5 w-3.5" aria-hidden />
+                            Start
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
         </>
       )}

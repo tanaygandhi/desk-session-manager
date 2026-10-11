@@ -24,6 +24,7 @@ decision and the Mercury/Venus/Earth naming convention.
 - **New stations follow the venue's billing mode** (`createStation`, Settings > Stations and onboarding). They were always created as `time`, so chairs added later in a salon ran on a timer (seen on Nain to 5 and WAGMI Repair; their existing stations were left as they are).
 - **2FA for owners**: required from 1 Nov 2026 instead of 16 Oct (`OWNER_MFA_REQUIRED_FROM` in `src/features/auth/mfa.ts`; PRODUCT.md, SECURITY.md).
 - What's New entry `2026-10-11-per-session-cards`.
+- **Free stations grouped by type** (Stations, "Free now"): one line per device type in the filters' order, with the type's dot, name and "N free" in a fixed label column so the Start buttons line up; the label sits above the buttons on phones. `freeByType` + tests in `src/features/stations/board-model.ts`.
 
 ---
 

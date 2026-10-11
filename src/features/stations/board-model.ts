@@ -106,6 +106,35 @@ export function boardOrder(stations: Station[], now: number): Station[] {
     .map((r) => r.s);
 }
 
+/** The device type a station is filtered and grouped by: the venue's own name for it. */
+export const stationTypeName = (s: Station): string => s.deviceTypeName ?? s.type;
+
+export interface FreeGroup {
+  type: string;
+  stations: Station[];
+}
+
+/**
+ * Free stations, one group per device type (2026-10-11): staff look for "a
+ * PS5", then which one. Groups follow the type filters' order (types not in
+ * it go last, in the order met); stations keep their configured order.
+ */
+export function freeByType(free: Station[], typeOrder: string[] = []): FreeGroup[] {
+  const groups = new Map<string, Station[]>();
+  for (const s of free) {
+    const t = stationTypeName(s);
+    groups.set(t, [...(groups.get(t) ?? []), s]);
+  }
+  const rank = (t: string) => {
+    const i = typeOrder.indexOf(t);
+    return i === -1 ? typeOrder.length : i;
+  };
+  return [...groups.entries()]
+    .map(([type, stations], i) => ({ type, stations, i }))
+    .sort((a, b) => rank(a.type) - rank(b.type) || a.i - b.i)
+    .map(({ type, stations }) => ({ type, stations }));
+}
+
 /** "₹1,416" / "₹389.40": the app-wide amount format (lib/currency.ts). */
 export function formatAmount(cur: string, n: number): string {
   return formatMoney(n, cur);
