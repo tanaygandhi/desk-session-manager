@@ -8,7 +8,8 @@ import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.7";
 
 const APP_ID = "e94073d0-1841-42d3-972a-a06791f1a8d9";
-const APP_URL = "https://desk-session-manager.lovable.app";
+// Page the push opens. Venus unless the PUBLIC_APP_URL function secret names another host (EARTH.md).
+const APP_URL = Deno.env.get("PUBLIC_APP_URL") || "https://desk-session-manager.lovable.app";
 const json = (b: unknown, s = 200) =>
   new Response(JSON.stringify(b), { status: s, headers: { "Content-Type": "application/json" } });
 

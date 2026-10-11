@@ -1,8 +1,9 @@
 import { cancelBooking, confirmBooking } from "@/features/bookings/api";
+import { resolvePublicOrigin } from "@/lib/public-origin";
 import { supabase } from "@/lib/supabase";
 
-/** Where customers open the public page. Changing hosting later = change this. */
-export const PUBLIC_BOOKING_ORIGIN = "https://desk-session-manager.lovable.app";
+/** Where customers open the public page: Venus unless the build sets VITE_PUBLIC_APP_ORIGIN. */
+export const PUBLIC_BOOKING_ORIGIN = resolvePublicOrigin(import.meta.env.VITE_PUBLIC_APP_ORIGIN);
 
 export interface OnlineBooking {
   id: string;
