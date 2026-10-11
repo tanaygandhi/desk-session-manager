@@ -109,6 +109,33 @@ export async function saveTaxEnabled(enabled: boolean): Promise<void> {
  * Cancels at no charge above this amount need an owner or manager PIN
  * (tenants.void_pin_above; null = never). Saved on its own, like the tax switch.
  */
+/**
+ * GST as set during onboarding (2026-10-11): on/off, rate and the optional
+ * GSTIN printed on invoices. Owner-only, like the rest of the business profile.
+ */
+export async function saveTenantTax(tax: {
+  taxEnabled: boolean;
+  taxRate: number;
+  gstin: string | null;
+}): Promise<void> {
+  const tenant = await fetchTenant();
+  if (!tenant?.id) throw new Error("No tenant found");
+  const { data, error } = await supabase
+    .from("tenants")
+    .update({
+      tax_enabled: tax.taxEnabled,
+      tax_rate: tax.taxRate,
+      tax_label: "GST",
+      gstin: tax.gstin,
+    })
+    .eq("id", tenant.id)
+    .select("id");
+  if (error) throw error;
+  if (!data || data.length === 0) {
+    throw new Error("Only the account owner can change business settings.");
+  }
+}
+
 export async function saveVoidPinLimit(limit: number | null): Promise<void> {
   const tenant = await fetchTenant();
   if (!tenant?.id) throw new Error("No tenant found");

@@ -5,6 +5,11 @@
  * request is answered locally with fake data and a fake signed-in owner;
  * nothing reaches the real database. Called from src/lib/supabase.ts only when
  * `import.meta.env.DEV`, so production builds drop it entirely.
+ *
+ * `?demo=1&fresh=1` is a brand-new owner instead (2026-10-11, onboarding
+ * work): no venue yet, so the onboarding wizard opens, and creating the
+ * business, the starter setup, stations and price edits all happen in memory.
+ * A reload starts over.
  */
 
 const FLAG = "byob_demo_venue";
@@ -458,6 +463,83 @@ const DEMO_PLANS = [
   },
 ];
 
+/** `&fresh=1`: a signed-up owner with no venue yet (not remembered across loads). */
+function freshOn(): boolean {
+  try {
+    return new URLSearchParams(window.location.search).get("fresh") === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** What seed_tenant_defaults creates, for the business types the wizard offers. */
+function freshSeed(type: string) {
+  const dts: Record<string, string[]> = {
+    gaming: ["PS5", "PC", "Racing Rig"],
+    barber: ["Chair"],
+    coworking: ["Desk", "Meeting Room"],
+    spa: ["Treatment Room"],
+    repair: ["Service Bay"],
+  };
+  const deviceTypes = (dts[type] ?? ["Station"]).map((name, i) => ({
+    id: `fd${i + 1}`,
+    name,
+    icon: null,
+    color: null,
+    sort_order: i + 1,
+  }));
+  const card = (id: string, label: string, price: number, unit: string, types: string[]) => ({
+    id,
+    label,
+    description: "",
+    price_per_unit: price,
+    unit,
+    applicable_device_types: types,
+    is_happy_hour: false,
+    active: true,
+    sort_order: Number(id.slice(2)),
+  });
+  const rateCards =
+    type === "gaming"
+      ? [
+          card("fr1", "Regular 60", 150, "per hour", ["PS5", "PC"]),
+          card("fr2", "Regular 30", 80, "per 30 min", ["PS5", "PC"]),
+          card("fr4", "Rig 30 min", 150, "fixed", ["Racing Rig"]),
+          card("fr5", "Rig 1 hr", 250, "fixed", ["Racing Rig"]),
+        ]
+      : type === "coworking"
+        ? [
+            card("fr1", "Hot Desk - Hourly", 100, "per hour", ["Desk"]),
+            card("fr2", "Hot Desk - Day Pass", 500, "fixed", ["Desk"]),
+            card("fr3", "Meeting Room", 400, "per hour", ["Meeting Room"]),
+          ]
+        : [];
+  const svc = (id: string, name: string, price: number, types: string[]) => ({
+    id,
+    category_id: "fsc1",
+    name,
+    price,
+    tax_rate: null,
+    active: true,
+    estimated_minutes: 30,
+    applicable_device_types: types,
+    sort_order: Number(id.slice(3)),
+  });
+  const services =
+    type === "barber"
+      ? [
+          svc("fsv1", "Haircut", 150, ["Chair"]),
+          svc("fsv2", "Hair + Wash", 250, ["Chair"]),
+          svc("fsv3", "Beard Trim", 100, ["Chair"]),
+        ]
+      : type === "spa"
+        ? [svc("fsv1", "Swedish Massage", 1500, ["Treatment Room"])]
+        : type === "repair"
+          ? [svc("fsv1", "Express Service", 500, ["Service Bay"])]
+          : [];
+  return { deviceTypes, rateCards, services };
+}
+
 function demoPlan() {
   let code = "sigma";
   try {
@@ -518,7 +600,121 @@ export function installDemoVenue(supabaseUrl: string): boolean {
     return false;
   }
 
-  const { tables, rpc, sessions, shift } = data();
+  const { tables, rpc, sessions: liveSessions, shift } = data();
+  const fresh = freshOn();
+  let sessions = liveSessions;
+  if (fresh) {
+    for (const t of [
+      "profiles",
+      "tenants",
+      "stations",
+      "rate_cards",
+      "device_types",
+      "services",
+      "service_categories",
+      "invoices",
+      "staff_pins",
+      "fnb_items",
+      "daily_metrics",
+      "hourly_metrics",
+    ])
+      tables[t] = [];
+    sessions = [];
+    rpc.list_my_branches = [];
+    rpc.my_plan = {
+      ...DEMO_PLANS[0],
+      stations_used: 0,
+      branches_used: 1,
+      plans: DEMO_PLANS,
+    };
+    try {
+      window.localStorage.removeItem(`byob_onboarding_complete_${UID}`);
+    } catch {
+      /* the wizard still opens: no profile */
+    }
+  }
+  const bodyOf = (init: RequestInit): Json => {
+    try {
+      const b = JSON.parse(String(init.body ?? "{}"));
+      return Array.isArray(b) ? (b[0] ?? {}) : b;
+    } catch {
+      return {};
+    }
+  };
+  /** fresh=1: the few writes onboarding makes, applied to the in-memory tables. */
+  const freshRpc = (name: string, body: Json): unknown => {
+    if (name === "create_tenant_with_owner") {
+      const bizName = String(body.p_business_name ?? "My venue");
+      const slug = bizName
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "");
+      tables.tenants = [
+        {
+          id: HOME,
+          name: bizName,
+          branch_name: null,
+          slug,
+          currency: "₹",
+          business_type: body.p_business_type,
+          billing_mode: body.p_billing_mode,
+          tax_rate: 18,
+          tax_enabled: true,
+          tax_label: "GST",
+          gstin: null,
+          grace_period_minutes: 3,
+          invoice_prefix: "INV",
+        },
+      ];
+      tables.profiles = [
+        { id: UID, tenant_id: HOME, role: "owner", display_name: "Aarav Shah", created_at: "" },
+      ];
+      rpc.list_my_branches = [
+        {
+          id: HOME,
+          name: bizName,
+          branch_name: null,
+          slug,
+          color: "#22E5FF",
+          business_type: body.p_business_type,
+          stations: 0,
+          live_sessions: 0,
+          is_home: true,
+        },
+      ];
+      return HOME;
+    }
+    if (name === "seed_tenant_defaults") {
+      const seed = freshSeed(String(body.p_business_type ?? "other"));
+      tables.device_types = seed.deviceTypes;
+      tables.rate_cards = seed.rateCards;
+      tables.services = seed.services;
+      tables.service_categories = seed.services.length
+        ? [{ id: "fsc1", name: "Services", sort_order: 1 }]
+        : [];
+      return null;
+    }
+    return name in rpc ? rpc[name] : [];
+  };
+  const freshWrite = (table: string, method: string, u: URL, body: Json): unknown[] => {
+    const rows = (tables[table] ??= []);
+    const idEq = u.searchParams.get("id")?.replace(/^eq\./, "");
+    if (method === "POST") {
+      const row: Json = { id: `${table}-${rows.length + 1}-${Date.now()}`, ...body };
+      if (table === "stations") {
+        row.status = "available";
+        row.device_type = tables.device_types.find((d) => d.id === body.device_type_id) ?? null;
+      }
+      rows.push(row);
+      if (table === "stations") (rpc.my_plan as Json).stations_used = rows.length;
+      return [row];
+    }
+    const hit = rows.filter((r) => !idEq || r.id === idEq);
+    if (method === "PATCH") hit.forEach((r) => Object.assign(r, body));
+    if (method === "DELETE") tables[table] = rows.filter((r) => !hit.includes(r));
+    if (table === "stations") (rpc.my_plan as Json).stations_used = tables.stations.length;
+    return hit;
+  };
   const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
     new Response(body === undefined ? "" : JSON.stringify(body), {
       status,
@@ -536,10 +732,17 @@ export function installDemoVenue(supabaseUrl: string): boolean {
     if (u.pathname.startsWith("/functions/v1/")) return json({ session: {} });
     if (u.pathname.startsWith("/rest/v1/rpc/")) {
       const name = u.pathname.split("/").pop() ?? "";
+      if (fresh) return json(freshRpc(name, bodyOf(init)));
       return json(name in rpc ? rpc[name] : []);
     }
     if (u.pathname.startsWith("/rest/v1/")) {
       const table = u.pathname.split("/").pop() ?? "";
+      if (fresh && method !== "GET" && method !== "HEAD") {
+        const rows = freshWrite(table, method, u, bodyOf(init));
+        return (headers.get("accept") || "").includes("vnd.pgrst.object")
+          ? json(rows[0] ?? null)
+          : json(rows, method === "POST" ? 201 : 200);
+      }
       if (method !== "GET" && method !== "HEAD") return json([], 201);
       let rows: unknown[] = tables[table] ?? [];
       if (table === "sessions")

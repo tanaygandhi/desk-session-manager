@@ -14,6 +14,23 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-10-11 — Onboarding: from sign-up to a board with your stations (Impeccable onboard)
+
+Tested end to end in a new offline demo mode, `?demo=1&fresh=1` (a signed-up owner with no venue; creating the business, the starter setup, stations and price edits all happen in memory, dev builds only; `src/dev/demo-venue.ts`). Before: five steps that ended on an empty board ("No stations yet").
+
+- **4 steps** (You → Business → Set up → Ready). The business is created at the end of step 2 ("Create business"); the step-3 "Finish" button that led to two more steps is gone, and so is the second progress bar.
+- **Set up** (new `src/features/onboarding/venue-setup.tsx`, rules + tests in `venue-setup-model.ts`), one screen:
+  - **Stations**: counts per station type, starting from the business type's usual set (gaming PS5 ×2, PC ×3, Racing Rig ×1; salon 4 chairs; ...), named the same way ("PS5-1", "RIG-1", "Chair 1"), capped at the plan's station limit (6 on Free). They used to be added one at a time on a step that also let you continue with none; the starter list in the wizard was never used. Only the shortfall is created, so a retry never duplicates.
+  - **Prices**: the venue's real starter rate cards (or services, for salons, spas and repair shops), editable in place. "Other" gets no starter prices, so it asks for an hourly price and creates a "Regular" per-hour card; its first session couldn't be billed before.
+  - **GST**: on at 18% (0–28%), with an optional GSTIN (format-checked, saved to `tenants.gstin`; new `saveTenantTax` in `settings/api.ts`). There was nowhere to enter a GSTIN.
+- **Removed the "Workspace URL" field.** What was typed was never saved (the server makes the Workspace ID from the business name), and the hint "your public booking link will use this slug" was wrong (booking links use their own code).
+- **Ready**: "<venue> is ready" and **Start your first session**, which opens the board with the stations grouped by type. The Workspace ID (with Copy) shows only on plans with staff logins; the recap of owner, region and billing mode is gone.
+- Business step: picking a type scrolls to and focuses the name field (it appeared off-screen on phones); the placeholder is a real example per type ("e.g. Respawn Gaming Lounge").
+- Stations board: **Transfer** shows only while someone is playing.
+- Add-a-branch keeps its five steps (unchanged).
+
+---
+
 ## 2026-10-11 — Phones: F&B checkout, bottom bar, header, Settings tabs (Impeccable adapt)
 
 - **F&B Quick Sale** (Incident #13): the phone cart bar sat under the bottom bar, so Checkout couldn't be tapped; it now sits on top of the bar, with room left so it never covers the last items. Checkout is 44px; "1 item" is singular. The duplicate "Out of stock" / "Max in cart" corner tag is gone (the stock line already says it). Category chips are 44px on phones.

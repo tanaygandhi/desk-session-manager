@@ -210,9 +210,12 @@ export function StationBoard(p: StationBoardProps) {
               Add-ons
             </button>
           )}
-          <button type="button" className={pill} onClick={p.onTransfer}>
-            Transfer
-          </button>
+          {/* Moves a live session; nothing to move until someone is playing. */}
+          {playingCount > 0 && (
+            <button type="button" className={pill} onClick={p.onTransfer}>
+              Transfer
+            </button>
+          )}
         </div>
       </div>
 
