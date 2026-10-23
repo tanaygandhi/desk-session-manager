@@ -415,11 +415,41 @@ once Earth should hand out its own links.
 - **Checked on the live URL (2026-10-11, by hand)**: email/password sign-in
   on https://desk-session-manager.vercel.app stays on the vercel.app address
   and opens the dashboard with the test venue's live data. Still to check:
-  Google sign-in (the one flow that depends on the redirect URLs above),
-  password reset, and `scripts/earth-smoke.mjs` against the live URL. The
-  tool that built this can't reach `*.vercel.app`, and the Vercel
-  connection can deploy but can't read the site, build logs or runtime
-  errors.
+  Google sign-in (the one flow that depends on the redirect URLs above) and
+  password reset.
+
+### Live check (2026-10-23)
+
+Done with the Vercel connection (now authorised for the `suprfluid`
+workspace) from a sandbox that can't open `*.vercel.app` directly, so pages
+were fetched through Vercel's own fetch tool.
+
+- **Serving production**: `dpl_7Jg4UQbz174hfs2fd2krooBQDNDm`, `main@d31ccd9`,
+  READY, alias `desk-session-manager.vercel.app`. The first production deploy
+  (`dpl_CaPLLX2qEgAxTtpbx6jeymVAju9W`, `main@0f5ee45`) built cleanly in 15 s
+  and is still READY, but has since been replaced.
+- **Build logs** of the `0f5ee45` deploy: no errors; only the usual Nitro
+  "build completed" lines. Logs of later deploys were not read.
+- **Runtime errors**: none in the last 7 days (Vercel's error clusters).
+  Runtime logs: none in the last 50 minutes. Hobby keeps only 1 hour of
+  runtime logs, so older output can't be checked.
+- **Page checks** (the HTTP part of `scripts/earth-smoke.mjs`, done by hand
+  for the five pages it covers): `/`, `/terms`, `/reset-password` and
+  `/earth-smoke-test/bookTEST` return 200, `/earth-smoke-test-missing-page`
+  returns the app's 404 page. All five carry the `byob-build-id` tag
+  (`1792044137208`, same on every page) and none contains the Lovable badge.
+- **Not done**: the script itself was not run, so "every referenced asset
+  loads" and the browser checks (hydration without JavaScript errors,
+  sign-in form appears) are still unchecked. Run
+  `node scripts/earth-smoke.mjs https://desk-session-manager.vercel.app` on
+  the Mac.
+- **Blocked deploys seen**: three production deploys are BLOCKED by the
+  commit-author problem below (`e6e7cdb`, `0665ddd`, `0520152`). The latest
+  production deploy, `d31ccd9`, deployed normally and includes their changes.
+- **Worth knowing**: the page's social-share image still points to
+  Lovable-hosted storage
+  (`storage.googleapis.com/gpt-engineer-file-uploads/...`). It works, but
+  Earth depends on Lovable's storage for it.
 
 ### Deploys blocked by commit author
 
