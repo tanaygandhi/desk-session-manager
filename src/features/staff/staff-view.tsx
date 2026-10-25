@@ -13,7 +13,7 @@ import {
   type StaffData,
   type PinStatus,
 } from "@/features/staff/api";
-import { RANGE_LABEL, RANGE_OPTIONS, type RangeKey } from "@/features/analytics/ranges";
+import { RANGE_LABEL, PRESET_OPTIONS, type PresetKey } from "@/features/analytics/ranges";
 import { Segmented } from "@/features/analytics/segmented";
 import { formatMoney } from "@/lib/currency";
 
@@ -64,7 +64,7 @@ function PinStatusBadge({ status }: { status: PinStatus }) {
 }
 
 export function StaffView() {
-  const [range, setRange] = useState<RangeKey>("7d");
+  const [range, setRange] = useState<PresetKey>("7d");
   const [data, setData] = useState<StaffData | null>(null);
   const [loading, setLoading] = useState(true);
   const [denied, setDenied] = useState(false);
@@ -102,7 +102,7 @@ export function StaffView() {
           Roster, performance and shift history for {RANGE_LABEL[range]}.
         </p>
       </div>
-      <Segmented label="Date range" options={RANGE_OPTIONS} value={range} onChange={setRange} />
+      <Segmented label="Date range" options={PRESET_OPTIONS} value={range} onChange={setRange} />
     </div>
   );
 

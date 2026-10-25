@@ -244,6 +244,8 @@ function data() {
       fnbOrders.push({
         item_id: it.id,
         item_name: it.name,
+        item_category: it.fnb_categories.name,
+        session_id: (d + k) % 3 === 0 ? null : `demo-s${d}-${k % 2}`,
         quantity: qty,
         line_total: qty * it.price,
         ordered_at: new Date(Date.now() - d * 864e5 - (k + 2) * 3600e3).toISOString(),

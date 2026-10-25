@@ -11,6 +11,12 @@ export interface WhatsNewEntry {
  */
 export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
   {
+    id: "2026-10-25-analytics-compare",
+    date: "2026-10-25",
+    title: "Analytics: pick any dates, and compare two periods",
+    body: "Use the calendar button next to the ranges to look at any day, or any run of days. Compare puts two periods side by side, e.g. this month against the same days last month, with the change on every figure. The F&B view now also shows how many sessions bought food or drink, counter sales and sales by category.",
+  },
+  {
     id: "2026-10-25-analytics-month-fnb",
     date: "2026-10-25",
     title: "Analytics: This Month, and F&B sales",

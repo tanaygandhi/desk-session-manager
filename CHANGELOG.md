@@ -14,6 +14,15 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-10-25 — Analytics: custom dates, Compare, and F&B by category
+
+- **Custom dates**: a calendar button next to the ranges picks one day or a from–to run (up to 366 days, nothing in the future); change badges compare with the same number of days just before. One day shows its hours. `Period` / `rangeWindow()` / `formatDays()` / `periodTitle()` in `analytics/ranges.ts` (+ tests); the picker is `analytics/days-picker.tsx` (first click starts a new pick, second sets the other end). All three fetches in `analytics/api.ts` now take a period and use its last day instead of today. Staff keeps the five presets.
+- **Compare** view: pick A and B (quick picks: Today, Yesterday, Last 7 days, This month, Last month, Last 30 days); defaults to this month so far vs the same days last month. A table of revenue, revenue per day, sessions, sessions per day, average session, utilization, new customers, F&B revenue, items sold and counter sales with the change from B to A; revenue day 1 vs day 1 (hour by hour when both are one day); each side's top 5 items. `analytics/compare-view.tsx`, rules + tests in `analytics/compare.ts`.
+- **F&B view**: six figures (adds Sessions with F&B, Avg F&B per Session, Counter Sales vs the prior period) and **Sales by Category** (revenue and share; the item's current category, so a renamed category stays one row; past six, the rest fold into "Other categories"). `byCategory()` in `analytics/fnb.ts`.
+- Chart day labels read "1 Oct" (were "Oct 1" on US-English browsers). Shared Analytics pieces moved to `analytics-parts.tsx` and `chart-style.ts`.
+
+---
+
 ## 2026-10-25 — Analytics: This Month, and an F&B view with the top 5 items
 
 - **This Month** range (Analytics and Staff): the 1st of the month to today, today included (25 days on 25 Oct). Change badges compare with the same days of last month (1–25 Sep), cut short when last month is shorter (31 Mar compares with 1–28 Feb). Window rules for every range now live in one place, `rangeWindow()` in `src/features/analytics/ranges.ts` (+ tests); `analytics/api.ts` and `staff/api.ts` use it instead of their own day counts.

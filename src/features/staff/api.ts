@@ -11,9 +11,9 @@
 import { supabase } from "@/lib/supabase";
 import { getCurrentUserContext } from "@/lib/tenant-context";
 import { istMidnightUtc, istWallClockNow } from "@/lib/time";
-import { rangeWindow, type RangeKey } from "@/features/analytics/ranges";
+import { rangeWindow, type PresetKey } from "@/features/analytics/ranges";
 
-export type StaffRange = RangeKey;
+export type StaffRange = PresetKey;
 
 export class StaffPermissionError extends Error {
   constructor() {

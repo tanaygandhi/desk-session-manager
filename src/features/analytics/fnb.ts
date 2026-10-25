@@ -9,6 +9,12 @@ import { istDateKey, istHour } from "@/lib/time";
 export interface FnbOrderRow {
   itemId: string | null;
   name: string;
+  /**
+   * The item's category now, else the one saved on the order line, else null.
+   * Current first, so a renamed category ("DRINKS" -> "COLD DRINKS") stays one.
+   */
+  category: string | null;
+  sessionId: string | null;
   quantity: number;
   lineTotal: number;
   /** ISO instant. */
@@ -73,18 +79,54 @@ export interface FnbTotals {
   itemsSold: number;
   /** Sold without a session. */
   counterRevenue: number;
+  /** On session tabs. */
+  tabRevenue: number;
+  /** Sessions with at least one item on the tab. */
+  sessionsWithFnb: number;
 }
 
 export function fnbTotals(orders: FnbOrderRow[]): FnbTotals {
   let revenue = 0;
   let itemsSold = 0;
   let counterRevenue = 0;
+  const sessions = new Set<string>();
   for (const o of orders) {
     revenue += o.lineTotal;
     itemsSold += o.quantity;
     if (!o.session) counterRevenue += o.lineTotal;
+    else if (o.sessionId) sessions.add(o.sessionId);
   }
-  return { revenue, itemsSold, counterRevenue };
+  return {
+    revenue,
+    itemsSold,
+    counterRevenue,
+    tabRevenue: revenue - counterRevenue,
+    sessionsWithFnb: sessions.size,
+  };
+}
+
+export const UNCATEGORISED = "No category";
+
+export interface FnbCategoryTotal {
+  name: string;
+  revenue: number;
+  quantity: number;
+}
+
+/** Revenue and quantity per category, highest revenue first. */
+export function byCategory(orders: FnbOrderRow[]): FnbCategoryTotal[] {
+  const by = new Map<string, FnbCategoryTotal>();
+  for (const o of orders) {
+    const raw = o.category?.trim();
+    const key = raw ? raw.toLowerCase() : "";
+    const prev = by.get(key) ?? { name: raw || UNCATEGORISED, revenue: 0, quantity: 0 };
+    prev.revenue += o.lineTotal;
+    prev.quantity += o.quantity;
+    by.set(key, prev);
+  }
+  return Array.from(by.values())
+    .map((c) => ({ ...c, revenue: Math.round(c.revenue) }))
+    .sort((a, b) => b.revenue - a.revenue || a.name.localeCompare(b.name));
 }
 
 /** Revenue per India-time day key ("2026-10-25"), or per hour 0-23 when `byHour`. */

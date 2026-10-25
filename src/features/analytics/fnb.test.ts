@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { fnbRevenueBy, fnbTotals, isBilled, topItems, type FnbOrderRow } from "./fnb";
+import {
+  byCategory,
+  fnbRevenueBy,
+  fnbTotals,
+  isBilled,
+  topItems,
+  UNCATEGORISED,
+  type FnbOrderRow,
+} from "./fnb";
 
 const billed = { status: "completed", voidedAt: null, paymentMethod: "upi", discountReason: null };
 const line = (
@@ -11,6 +19,8 @@ const line = (
 ): FnbOrderRow => ({
   itemId: name.toLowerCase(),
   name,
+  category: null,
+  sessionId: "s1",
   quantity,
   lineTotal,
   orderedAt: "2026-10-20T14:00:00Z",
@@ -82,10 +92,19 @@ describe("topItems", () => {
 
 describe("totals and trend", () => {
   it("adds revenue and items, splitting out counter sales", () => {
-    expect(fnbTotals([line("Coke", 2, 40), line("Chips", 1, 20, { session: null })])).toEqual({
-      revenue: 60,
-      itemsSold: 3,
+    expect(
+      fnbTotals([
+        line("Coke", 2, 40),
+        line("Chips", 1, 20, { session: null, sessionId: null }),
+        line("Maggi", 1, 60, { sessionId: "s2" }),
+        line("Water", 1, 20),
+      ]),
+    ).toEqual({
+      revenue: 140,
+      itemsSold: 5,
       counterRevenue: 20,
+      tabRevenue: 120,
+      sessionsWithFnb: 2,
     });
   });
   it("buckets by India day and hour", () => {
@@ -98,5 +117,21 @@ describe("totals and trend", () => {
       "2026-10-20": 20,
     });
     expect(Object.fromEntries(fnbRevenueBy(rows, true))).toEqual({ "0": 20, "19": 20 });
+  });
+});
+
+describe("byCategory", () => {
+  it("adds up each category, highest revenue first, ignoring case", () => {
+    const rows = [
+      line("Coke", 2, 40, { category: "Drinks" }),
+      line("Chips", 3, 60, { category: "Snacks" }),
+      line("Water", 2, 40, { category: "DRINKS" }),
+      line("Mints", 1, 10),
+    ];
+    expect(byCategory(rows)).toEqual([
+      { name: "Drinks", revenue: 80, quantity: 4 },
+      { name: "Snacks", revenue: 60, quantity: 3 },
+      { name: UNCATEGORISED, revenue: 10, quantity: 1 },
+    ]);
   });
 });

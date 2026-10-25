@@ -1,15 +1,5 @@
-import { useEffect, useState } from "react";
-import {
-  Sun,
-  BarChart3,
-  RefreshCw,
-  Lock,
-  ArrowUpRight,
-  ArrowDownRight,
-  AlertTriangle,
-  Coffee,
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { BarChart3, Lock, AlertTriangle } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   ResponsiveContainer,
@@ -24,7 +14,6 @@ import {
   Tooltip as RechartsTooltip,
 } from "recharts";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
 import {
   fetchAnalytics,
   fetchAnalyticsExtras,
@@ -36,32 +25,22 @@ import {
   type FnbAnalytics,
 } from "@/features/analytics/api";
 import {
-  RANGE_LABEL,
-  RANGE_OPTIONS,
-  rangeWindow,
-  type RangeKey,
+  inPeriod,
+  periodLabel,
+  periodTitle,
+  PRESET_OPTIONS,
+  type Period,
+  type PresetKey,
 } from "@/features/analytics/ranges";
 import { Segmented } from "@/features/analytics/segmented";
-import { type FnbItemTotal } from "@/features/analytics/fnb";
+import { RevenueTrendCard, StatCardTile, StateCard } from "@/features/analytics/analytics-parts";
+import { CHART_BLUE, CHART_INDIGO } from "@/features/analytics/chart-style";
+import { FnbSection } from "@/features/analytics/fnb-section";
+import { CompareView } from "@/features/analytics/compare-view";
+import { DaysPicker } from "@/features/analytics/days-picker";
 import { istWallClockNow } from "@/lib/time";
 import { hourLabel, hoursRangeLabel, isLateNight, shapeHourly } from "@/features/analytics/heatmap";
-import { type Station } from "@/features/stations/model";
-import { changeText, changeTone } from "@/features/analytics/change-badge";
 import { formatMoney, useCurrency } from "@/lib/currency";
-
-type StatCard = {
-  label: string;
-  value: string;
-  /** Percentage change vs prior period; null hides the badge. */
-  change: number | null;
-};
-
-// Stats, revenue trend, and device mix are loaded from Supabase rollup tables
-// (see src/features/analytics/api.ts). The remaining sections below are mock.
-
-const CHART_BLUE = "#3b82f6";
-
-const CHART_INDIGO = "#6366f1";
 
 /* ---------- Heatmap ---------- */
 
@@ -134,32 +113,7 @@ type PaySlice = { name: string; pct: number; amount: number; color: string };
 
 const PAY_COLORS = ["#3b82f6", "#6366f1", "#818cf8", "#c7d2fe", "#a5b4fc"];
 
-type ViewKey = "overview" | "fnb";
-
-const VIEW_OPTIONS: { key: ViewKey; label: string }[] = [
-  { key: "overview", label: "Overview" },
-  { key: "fnb", label: "F&B" },
-];
-
-const MONTH_SHORT = (d: Date) => d.toLocaleDateString(undefined, { month: "short" });
-
-/** "Revenue — This Month (1–25 Oct)". */
-function trendTitle(range: RangeKey, what: string) {
-  if (range === "1d") return `${what} — Today (hourly)`;
-  if (range === "mtd") {
-    const w = rangeWindow(range, istWallClockNow());
-    const span =
-      w.days === 1 ? `1 ${MONTH_SHORT(w.end)}` : `1–${w.end.getDate()} ${MONTH_SHORT(w.end)}`;
-    return `${what} — This Month (${span})`;
-  }
-  if (range === "7d") return `${what} — Last 7 Days`;
-  if (range === "30d") return `${what} — Last 30 Days`;
-  return `${what} — Last 90 Days`;
-}
-
-/** "today", "this month", "in the last 7 days". */
-const soldWhen = (range: RangeKey) =>
-  range === "1d" || range === "mtd" ? RANGE_LABEL[range] : `in ${RANGE_LABEL[range]}`;
+type ViewKey = "overview" | "fnb" | "compare";
 
 const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -168,8 +122,7 @@ const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
  * hidden and the overview keeps its rollup F&B tile.
  */
 export function AnalyticsView({ fnbOn = true }: { fnbOn?: boolean }) {
-  const cur = useCurrency();
-  const [range, setRange] = useState<RangeKey>("7d");
+  const [period, setPeriod] = useState<Period>({ key: "7d" });
   const [view, setView] = useState<ViewKey>("overview");
   const [data, setData] = useState<AnalyticsData | null>(null);
   const [extras, setExtras] = useState<AnalyticsExtras | null>(null);
@@ -179,8 +132,17 @@ export function AnalyticsView({ fnbOn = true }: { fnbOn?: boolean }) {
   const [denied, setDenied] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  // India's calendar day, for labels and the date picker (no future days).
+  const today = useMemo(() => {
+    const n = istWallClockNow();
+    return new Date(n.getFullYear(), n.getMonth(), n.getDate());
+  }, []);
+  const comparing = view === "compare";
+  const onDenied = useCallback(() => setDenied(true), []);
 
   useEffect(() => {
+    // Compare loads its own two periods.
+    if (comparing) return;
     let active = true;
     setLoading(true);
     setDenied(false);
@@ -189,12 +151,12 @@ export function AnalyticsView({ fnbOn = true }: { fnbOn?: boolean }) {
     // The F&B numbers load with the rest, so switching views is instant. A
     // failure there only blanks the F&B view, not the overview.
     const fnbLoad: Promise<FnbAnalytics | Error | null> = fnbOn
-      ? fetchFnbAnalytics(range).catch((err: unknown) => {
+      ? fetchFnbAnalytics(period).catch((err: unknown) => {
           if (err instanceof AnalyticsPermissionError) throw err;
           return err instanceof Error ? err : new Error("Could not load F&B");
         })
       : Promise.resolve(null);
-    Promise.all([fetchAnalytics(range), fetchAnalyticsExtras(range), fnbLoad])
+    Promise.all([fetchAnalytics(period), fetchAnalyticsExtras(period), fnbLoad])
       .then(([res, ext, f]) => {
         if (!active) return;
         setData(res);
@@ -218,9 +180,16 @@ export function AnalyticsView({ fnbOn = true }: { fnbOn?: boolean }) {
     return () => {
       active = false;
     };
-  }, [range, reloadKey, fnbOn]);
+  }, [period, reloadKey, fnbOn, comparing]);
 
   const showFnb = fnbOn && view === "fnb";
+  const label = periodLabel(period, today);
+  const title = periodTitle(period, today);
+  const viewOptions: { key: ViewKey; label: string }[] = [
+    { key: "overview", label: "Overview" },
+    ...(fnbOn ? [{ key: "fnb" as const, label: "F&B" }] : []),
+    { key: "compare", label: "Compare" },
+  ];
   // Same order lines as the F&B view, so the two F&B figures always agree.
   const stats = (data?.stats ?? []).map((s) =>
     s.label === "F&B Revenue" && fnb ? fnbStat(fnb) : s,
@@ -245,47 +214,47 @@ export function AnalyticsView({ fnbOn = true }: { fnbOn?: boolean }) {
               the date range under the pointer. */}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <h1 className="text-2xl font-semibold tracking-tight">Analytics</h1>
-            {fnbOn && (
-              <Segmented label="View" options={VIEW_OPTIONS} value={view} onChange={setView} />
-            )}
+            <Segmented label="View" options={viewOptions} value={view} onChange={setView} />
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
-            {showFnb
-              ? `Food and drink sold ${soldWhen(range)}, at the counter and on billed tabs.`
-              : `Revenue, sessions and busy hours for ${RANGE_LABEL[range]}.`}
+            {comparing
+              ? "Two periods side by side: pick A and B."
+              : showFnb
+                ? `Food and drink sold ${inPeriod(period, today)}, at the counter and on billed tabs.`
+                : `Revenue, sessions and busy hours for ${label}.`}
           </p>
         </div>
-        <Segmented label="Date range" options={RANGE_OPTIONS} value={range} onChange={setRange} />
+        {!comparing && (
+          <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+            <Segmented
+              label="Date range"
+              options={PRESET_OPTIONS}
+              value={period.key === "custom" ? ("" as PresetKey) : period.key}
+              onChange={(key) => setPeriod({ key })}
+            />
+            <DaysPicker
+              value={period.key === "custom" ? { from: period.from, to: period.to } : null}
+              onApply={(r) => setPeriod({ key: "custom", from: r.from, to: r.to })}
+              today={today}
+              active={period.key === "custom"}
+            />
+          </div>
+        )}
       </div>
       {denied ? (
-        <Card>
-          <CardContent className="flex flex-col items-center gap-2 py-16 text-center">
-            <Lock className="h-8 w-8 text-muted-foreground/60" />
-            <h2 className="text-base font-semibold">
-              Analytics is only available to owners and managers
-            </h2>
-            <p className="max-w-sm text-sm text-muted-foreground">
-              Ask a workspace owner to upgrade your role if you need access.
-            </p>
-          </CardContent>
-        </Card>
+        <StateCard icon={Lock} title="Analytics is only available to owners and managers">
+          Ask a workspace owner to upgrade your role if you need access.
+        </StateCard>
+      ) : comparing ? (
+        <CompareView fnbOn={fnbOn} onDenied={onDenied} />
       ) : loadError ? (
-        <Card>
-          <CardContent className="flex flex-col items-center gap-2 py-16 text-center">
-            <AlertTriangle className="h-8 w-8 text-muted-foreground/60" />
-            <h2 className="text-base font-semibold">Couldn't load analytics</h2>
-            <p className="max-w-sm text-sm text-muted-foreground">{loadError}</p>
-            <Button
-              variant="outline"
-              size="sm"
-              className="mt-2 gap-1.5"
-              onClick={() => setReloadKey((k) => k + 1)}
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Retry
-            </Button>
-          </CardContent>
-        </Card>
+        <StateCard
+          icon={AlertTriangle}
+          title="Couldn't load analytics"
+          onRetry={() => setReloadKey((k) => k + 1)}
+        >
+          {loadError}
+        </StateCard>
       ) : loading ? (
         <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -299,8 +268,8 @@ export function AnalyticsView({ fnbOn = true }: { fnbOn?: boolean }) {
             ))}
           </div>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {["Revenue trend", "Sessions by station type"].map((title) => (
-              <Card key={title}>
+            {["Revenue trend", "Sessions by station type"].map((t) => (
+              <Card key={t}>
                 <CardContent className="p-6">
                   <div className="mb-4">
                     <div className="h-4 w-36 animate-pulse rounded-md bg-muted" />
@@ -324,21 +293,16 @@ export function AnalyticsView({ fnbOn = true }: { fnbOn?: boolean }) {
         <FnbSection
           fnb={fnb}
           error={fnbError}
-          totalRevenue={data?.revenue ?? 0}
-          range={range}
+          totals={data?.totals ?? null}
+          when={inPeriod(period, today)}
+          trendTitle={title}
           onRetry={() => setReloadKey((k) => k + 1)}
         />
       ) : data?.isEmpty ? (
-        <Card>
-          <CardContent className="flex flex-col items-center gap-2 py-16 text-center">
-            <BarChart3 className="h-8 w-8 text-muted-foreground/60" />
-            <h2 className="text-base font-semibold">No data yet for this period</h2>
-            <p className="max-w-sm text-sm text-muted-foreground">
-              Metrics appear here once sessions are billed for {RANGE_LABEL[range]}. Numbers refresh
-              every 5 minutes, so a bill closed just now can take a few minutes to show.
-            </p>
-          </CardContent>
-        </Card>
+        <StateCard icon={BarChart3} title="No data yet for this period">
+          Metrics appear here once sessions are billed for {label}. Numbers refresh every 5 minutes,
+          so a bill closed just now can take a few minutes to show.
+        </StateCard>
       ) : (
         <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -347,13 +311,13 @@ export function AnalyticsView({ fnbOn = true }: { fnbOn?: boolean }) {
             ))}
           </div>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <RevenueTrendCard id="byob-rev" title={trendTitle(range, "Revenue")} data={trend} />
+            <RevenueTrendCard id="byob-rev" title={`Revenue — ${title}`} data={trend} />
 
             <Card>
               <CardContent className="p-6">
                 <div className="mb-4">
                   <h2 className="text-base font-semibold">Sessions by Station Type</h2>
-                  <p className="text-xs text-muted-foreground">{sentence(RANGE_LABEL[range])}</p>
+                  <p className="text-xs text-muted-foreground">{sentence(label)}</p>
                 </div>
                 <div className="h-64 w-full">
                   {deviceMix.every((d) => !Number(d.sessions)) ? (
@@ -411,7 +375,7 @@ export function AnalyticsView({ fnbOn = true }: { fnbOn?: boolean }) {
         </>
       )}
 
-      {denied || loadError || showFnb ? null : loading ? (
+      {denied || comparing || loadError || showFnb ? null : loading ? (
         <>
           <div className="h-72 animate-pulse rounded-xl bg-muted" />
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -429,194 +393,10 @@ export function AnalyticsView({ fnbOn = true }: { fnbOn?: boolean }) {
             <PaymentMethodsCard slices={paySlices} />
           </div>
 
-          <PeakHoursCard data={peakHours} range={range} hoursLabel={peakRange} />
+          <PeakHoursCard data={peakHours} when={label} hoursLabel={peakRange} />
         </>
       )}
     </div>
-  );
-}
-
-/** Revenue per day (per hour for Today), as bars. */
-function RevenueTrendCard({
-  id,
-  title,
-  data,
-}: {
-  /** Unique per chart on the page: the bar gradient's id. */
-  id: string;
-  title: string;
-  data: { label: string; revenue: number }[];
-}) {
-  const cur = useCurrency();
-  return (
-    <Card>
-      <CardContent className="p-6">
-        <div className="mb-4">
-          <h2 className="text-base font-semibold">{title}</h2>
-          <p className="text-xs text-muted-foreground">Revenue ({cur.trim()})</p>
-        </div>
-        <div className="h-64 w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            {/* Bars, not a smoothed curve: the curve drew values between
-                days that never happened (design step 5). */}
-            <BarChart data={data} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
-              <defs>
-                <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={CHART_BLUE} stopOpacity={0.95} />
-                  <stop offset="100%" stopColor={CHART_INDIGO} stopOpacity={0.7} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-              <XAxis
-                dataKey="label"
-                stroke="var(--muted-foreground)"
-                fontSize={12}
-                tickLine={false}
-                axisLine={false}
-              />
-              <YAxis
-                stroke="var(--muted-foreground)"
-                fontSize={12}
-                tickLine={false}
-                axisLine={false}
-              />
-              <RechartsTooltip
-                contentStyle={{
-                  background: "var(--popover)",
-                  border: "1px solid var(--border)",
-                  borderRadius: 8,
-                  fontSize: 12,
-                }}
-                labelStyle={{ color: "var(--foreground)" }}
-                cursor={{ fill: "var(--muted)", opacity: 0.4 }}
-                formatter={(value: number) => [formatMoney(Number(value), cur), "Revenue"]}
-              />
-              <Bar dataKey="revenue" fill={`url(#${id})`} radius={[4, 4, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
-/** The F&B view: revenue, items sold, best sellers and the daily trend. */
-function FnbSection({
-  fnb,
-  error,
-  totalRevenue,
-  range,
-  onRetry,
-}: {
-  fnb: FnbAnalytics | null;
-  error: string | null;
-  /** The overview's revenue for the same period, for F&B's share. */
-  totalRevenue: number;
-  range: RangeKey;
-  onRetry: () => void;
-}) {
-  if (error || !fnb) {
-    return (
-      <Card>
-        <CardContent className="flex flex-col items-center gap-2 py-16 text-center">
-          <AlertTriangle className="h-8 w-8 text-muted-foreground/60" />
-          <h2 className="text-base font-semibold">Couldn't load F&B sales</h2>
-          <p className="max-w-sm text-sm text-muted-foreground">
-            {error ?? "Something went wrong."}
-          </p>
-          <Button variant="outline" size="sm" className="mt-2 gap-1.5" onClick={onRetry}>
-            <RefreshCw className="h-3.5 w-3.5" />
-            Retry
-          </Button>
-        </CardContent>
-      </Card>
-    );
-  }
-  if (fnb.isEmpty) {
-    return (
-      <Card>
-        <CardContent className="flex flex-col items-center gap-2 py-16 text-center">
-          <Coffee className="h-8 w-8 text-muted-foreground/60" />
-          <h2 className="text-base font-semibold">No food or drink sold {soldWhen(range)}</h2>
-          <p className="max-w-sm text-sm text-muted-foreground">
-            Sales show here once a counter sale, or a session with items on its tab, is billed.
-          </p>
-        </CardContent>
-      </Card>
-    );
-  }
-  // Capped: the overview total comes from the 5-minute rollup, so right after
-  // a sale it can briefly trail the order lines.
-  const share =
-    totalRevenue > 0 ? Math.min(100, Math.round((fnb.revenue / totalRevenue) * 100)) : null;
-  const tiles: StatCard[] = [
-    fnbStat(fnb),
-    {
-      label: "Items Sold",
-      value: fnb.itemsSold.toLocaleString("en-IN"),
-      change: fnb.itemsChange,
-    },
-    { label: "Share of Revenue", value: share == null ? "—" : `${share}%`, change: null },
-  ];
-  return (
-    <>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {tiles.map((stat) => (
-          <StatCardTile key={stat.label} stat={stat} />
-        ))}
-      </div>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <TopItemsCard items={fnb.topItems} />
-        <RevenueTrendCard id="byob-fnb" title={trendTitle(range, "F&B Revenue")} data={fnb.trend} />
-      </div>
-    </>
-  );
-}
-
-/**
- * Best sellers by quantity: name and "41 sold · ₹3,280" on one line, a bar
- * scaled to the top item under it. Plain rows rather than a chart, so the
- * numbers read on a phone without a hover tooltip.
- */
-function TopItemsCard({ items }: { items: FnbItemTotal[] }) {
-  const cur = useCurrency();
-  const most = Math.max(1, ...items.map((i) => i.quantity));
-  return (
-    <Card>
-      <CardContent className="p-6">
-        <div className="mb-4">
-          <h2 className="text-base font-semibold">Top 5 Items</h2>
-          <p className="text-xs text-muted-foreground">By quantity sold</p>
-        </div>
-        <ol className="flex min-h-64 flex-col justify-center gap-4">
-          {items.map((item, i) => (
-            <li key={`${item.name}-${i}`} className="grid grid-cols-[1.25rem_1fr] gap-x-2">
-              <span className="text-sm tabular-nums text-muted-foreground">{i + 1}</span>
-              <div className="min-w-0">
-                <div className="flex items-baseline justify-between gap-3 text-sm">
-                  <span className="truncate font-medium" title={item.name}>
-                    {item.name}
-                  </span>
-                  <span className="shrink-0 tabular-nums text-muted-foreground">
-                    <span className="font-medium text-foreground">{item.quantity}</span> sold ·{" "}
-                    {formatMoney(item.revenue, cur)}
-                  </span>
-                </div>
-                <div className="mt-1.5 h-2 rounded-full bg-muted">
-                  <div
-                    className="h-full rounded-full"
-                    style={{
-                      width: `${Math.max(2, (item.quantity / most) * 100)}%`,
-                      background: `linear-gradient(to right, ${CHART_INDIGO}, ${CHART_BLUE})`,
-                    }}
-                  />
-                </div>
-              </div>
-            </li>
-          ))}
-        </ol>
-      </CardContent>
-    </Card>
   );
 }
 
@@ -819,11 +599,12 @@ function PaymentMethodsCard({ slices }: { slices: PaySlice[] }) {
 
 function PeakHoursCard({
   data,
-  range,
+  when,
   hoursLabel,
 }: {
   data: { hour: string; sessions: number }[];
-  range: RangeKey;
+  /** "the last 7 days", "9 Oct". */
+  when: string;
   hoursLabel: string;
 }) {
   if (data.length === 0) {
@@ -835,7 +616,7 @@ function PeakHoursCard({
             <p className="text-xs text-muted-foreground">{hoursLabel}</p>
           </div>
           <p className="py-10 text-center text-sm text-muted-foreground">
-            No hourly activity recorded for {RANGE_LABEL[range]}.
+            No hourly activity recorded for {when}.
           </p>
         </CardContent>
       </Card>
@@ -886,39 +667,6 @@ function PeakHoursCard({
               <Bar dataKey="sessions" fill="url(#byob-peak)" radius={[6, 6, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
-function StatCardTile({ stat }: { stat: StatCard }) {
-  const change = stat.change;
-  const tone = change == null ? "flat" : changeTone(change);
-  return (
-    <Card className="transition-shadow hover:shadow-md">
-      <CardContent className="p-6">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="text-3xl font-semibold tracking-tight tabular-nums">{stat.value}</div>
-            <div className="mt-1 text-sm text-muted-foreground">{stat.label}</div>
-          </div>
-          {change != null && (
-            <span
-              className={cn(
-                "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium",
-                tone === "up"
-                  ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-                  : tone === "down"
-                    ? "bg-red-500/10 text-red-700 dark:text-red-400"
-                    : "bg-muted text-muted-foreground",
-              )}
-            >
-              {tone === "up" && <ArrowUpRight className="h-3 w-3" aria-hidden />}
-              {tone === "down" && <ArrowDownRight className="h-3 w-3" aria-hidden />}
-              {changeText(change)}
-            </span>
-          )}
         </div>
       </CardContent>
     </Card>
