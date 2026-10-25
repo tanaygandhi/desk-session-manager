@@ -11,6 +11,12 @@ export interface WhatsNewEntry {
  */
 export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
   {
+    id: "2026-10-25-analytics-month-fnb",
+    date: "2026-10-25",
+    title: "Analytics: This Month, and F&B sales",
+    body: "Analytics and Staff have a new This Month range: from the 1st to today, compared with the same days last month. In Analytics, switch from Overview to F&B to see food and drink revenue, items sold and your top 5 items.",
+  },
+  {
     id: "2026-10-11-phones",
     date: "2026-10-11",
     title: "Easier on phones",

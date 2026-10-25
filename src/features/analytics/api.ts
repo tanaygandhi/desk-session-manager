@@ -12,8 +12,17 @@ import { istDayOfWeek, istHour, istMidnightUtc, istStartOfDay, istWallClockNow }
 import { formatMoney } from "@/lib/currency";
 import { formatUtilization, utilizationPercent } from "./utilization";
 import { shapeHourly } from "./heatmap";
+import { rangeWindow, type RangeKey } from "./ranges";
+import {
+  fnbRevenueBy,
+  fnbTotals,
+  isBilled,
+  topItems,
+  type FnbItemTotal,
+  type FnbOrderRow,
+} from "./fnb";
 
-export type AnalyticsRange = "1d" | "7d" | "30d" | "90d";
+export type AnalyticsRange = RangeKey;
 
 export interface AnalyticsStat {
   label: string;
@@ -24,6 +33,8 @@ export interface AnalyticsStat {
 
 export interface AnalyticsData {
   stats: AnalyticsStat[];
+  /** Total revenue for the period (the Revenue tile, unformatted). */
+  revenue: number;
   trend: { label: string; revenue: number }[];
   deviceMix: { device: string; sessions: number }[];
   isEmpty: boolean;
@@ -79,6 +90,13 @@ function hourLabel(h: number) {
   const suffix = h < 12 ? "a" : "p";
   const base = h % 12 === 0 ? 12 : h % 12;
   return `${base}${suffix}`;
+}
+
+/** Trend bar label: weekday for 7 days, else "25 Oct". */
+function dayLabel(range: AnalyticsRange, d: Date) {
+  return range === "7d"
+    ? d.toLocaleDateString(undefined, { weekday: "short" })
+    : d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
 
 function pctChange(current: number, prior: number): number | null {
@@ -184,10 +202,7 @@ export async function fetchAnalytics(range: AnalyticsRange): Promise<AnalyticsDa
     const tenantId = await getTenantId();
     const today = istWallClockNow();
 
-    const days = range === "1d" ? 1 : range === "7d" ? 7 : range === "30d" ? 30 : 90;
-    const startDate = addDays(today, -(days - 1));
-    const priorStart = addDays(startDate, -days);
-    const priorEnd = addDays(startDate, -1);
+    const { start: startDate, days, priorStart, priorEnd } = rangeWindow(range, today);
 
     // ---- daily rows (current + prior period in one query)
     const { data: dailyRaw, error: dailyErr } = await supabase
@@ -233,12 +248,7 @@ export async function fetchAnalytics(range: AnalyticsRange): Promise<AnalyticsDa
       for (const r of curDaily) byDate.set(String(r["metric_date"]), num(r["total_revenue"]));
       trend = Array.from({ length: days }, (_, i) => {
         const d = addDays(startDate, i);
-        const iso = toISODate(d);
-        const label =
-          days === 7
-            ? d.toLocaleDateString(undefined, { weekday: "short" })
-            : d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
-        return { label, revenue: byDate.get(iso) ?? 0 };
+        return { label: dayLabel(range, d), revenue: byDate.get(toISODate(d)) ?? 0 };
       });
     }
 
@@ -266,7 +276,7 @@ export async function fetchAnalytics(range: AnalyticsRange): Promise<AnalyticsDa
       deviceMix.length === 0 &&
       trend.every((t) => t.revenue === 0);
 
-    return { stats: buildStats(cur, prior), trend, deviceMix, isEmpty };
+    return { stats: buildStats(cur, prior), revenue: cur.revenue, trend, deviceMix, isEmpty };
   } catch (err) {
     if (err instanceof AnalyticsPermissionError) throw err;
     if (isPermissionError(err)) throw new AnalyticsPermissionError();
@@ -303,10 +313,6 @@ export interface AnalyticsExtras {
   hasPeakHours: boolean;
 }
 
-function rangeDays(range: AnalyticsRange) {
-  return range === "1d" ? 1 : range === "7d" ? 7 : range === "30d" ? 30 : 90;
-}
-
 const PAYMENT_LABELS: Record<string, string> = {
   cash: "Cash",
   upi: "UPI",
@@ -319,8 +325,7 @@ export async function fetchAnalyticsExtras(range: AnalyticsRange): Promise<Analy
   try {
     const tenantId = await getTenantId();
     const today = istWallClockNow();
-    const days = rangeDays(range);
-    const startDate = addDays(today, -(days - 1));
+    const { start: startDate } = rangeWindow(range, today);
     // Real instants of IST midnight (today's calendar fields are India's).
     const startOfStart = istMidnightUtc(
       startDate.getFullYear(),
@@ -469,6 +474,115 @@ export async function fetchAnalyticsExtras(range: AnalyticsRange): Promise<Analy
       payments,
       peakHours: shaped.peakHours,
       hasPeakHours: shaped.hasPeakHours,
+    };
+  } catch (err) {
+    if (err instanceof AnalyticsPermissionError) throw err;
+    if (isPermissionError(err)) throw new AnalyticsPermissionError();
+    throw err;
+  }
+}
+
+/* --------------------------------------------------------------------- F&B
+ * The Analytics F&B view: revenue, items sold, best sellers and the daily
+ * trend, from the order lines (see fnb.ts for which lines count as sold).
+ */
+
+export interface FnbAnalytics {
+  revenue: number;
+  /** % vs the prior period; null when it had no F&B. */
+  revenueChange: number | null;
+  itemsSold: number;
+  itemsChange: number | null;
+  counterRevenue: number;
+  topItems: FnbItemTotal[];
+  trend: { label: string; revenue: number }[];
+  isEmpty: boolean;
+}
+
+/** The overview's F&B Revenue tile, from the same order lines as the F&B view. */
+export function fnbStat(f: FnbAnalytics): AnalyticsStat {
+  return { label: "F&B Revenue", value: fmtMoney(f.revenue), change: f.revenueChange };
+}
+
+export async function fetchFnbAnalytics(range: AnalyticsRange): Promise<FnbAnalytics> {
+  try {
+    const tenantId = await getTenantId();
+    const today = istWallClockNow();
+    const { start, end, days, priorStart, priorEnd } = rangeWindow(range, today);
+    const instant = (d: Date, plusDays = 0) =>
+      istMidnightUtc(d.getFullYear(), d.getMonth(), d.getDate() + plusDays);
+    const curFrom = instant(start);
+    const priorFrom = instant(priorStart);
+    const priorTo = instant(priorEnd, 1);
+
+    // Prior period through today in one query. For This Month the days between
+    // (26-30 Sep on 25 Oct) come back too and are left out below.
+    const rows = await fetchAllRows((from, to) =>
+      supabase
+        .from("session_orders")
+        .select(
+          "item_id, item_name, quantity, line_total, ordered_at, sessions(status, voided_at, payment_method, discount_reason)",
+        )
+        .eq("tenant_id", tenantId)
+        .gte("ordered_at", priorFrom.toISOString())
+        .lt("ordered_at", instant(end, 1).toISOString())
+        .order("ordered_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to),
+    );
+
+    const orders: FnbOrderRow[] = rows
+      .map((r) => {
+        const s = r["sessions"] as Row | null;
+        return {
+          itemId: r["item_id"] ? String(r["item_id"]) : null,
+          name: String(r["item_name"] ?? "Item"),
+          quantity: num(r["quantity"]),
+          lineTotal: num(r["line_total"]),
+          orderedAt: String(r["ordered_at"]),
+          session: s
+            ? {
+                status: String(s["status"] ?? ""),
+                voidedAt: s["voided_at"] ? String(s["voided_at"]) : null,
+                paymentMethod: s["payment_method"] ? String(s["payment_method"]) : null,
+                discountReason: s["discount_reason"] ? String(s["discount_reason"]) : null,
+              }
+            : null,
+        };
+      })
+      .filter(isBilled);
+
+    const at = (o: FnbOrderRow) => new Date(o.orderedAt).getTime();
+    const cur = orders.filter((o) => at(o) >= curFrom.getTime());
+    const prior = orders.filter((o) => at(o) >= priorFrom.getTime() && at(o) < priorTo.getTime());
+
+    const c = fnbTotals(cur);
+    const p = fnbTotals(prior);
+
+    let trend: { label: string; revenue: number }[];
+    if (range === "1d") {
+      const byHour = fnbRevenueBy(cur, true);
+      trend = Array.from({ length: 24 }, (_, h) => ({
+        label: hourLabel(h),
+        revenue: byHour.get(String(h)) ?? 0,
+      }));
+    } else {
+      const byDay = fnbRevenueBy(cur, false);
+      trend = Array.from({ length: days }, (_, i) => {
+        const d = addDays(start, i);
+        return { label: dayLabel(range, d), revenue: Math.round(byDay.get(toISODate(d)) ?? 0) };
+      });
+    }
+
+    return {
+      revenue: c.revenue,
+      revenueChange: prior.length > 0 ? pctChange(c.revenue, p.revenue) : null,
+      itemsSold: c.itemsSold,
+      itemsChange: prior.length > 0 ? pctChange(c.itemsSold, p.itemsSold) : null,
+      counterRevenue: c.counterRevenue,
+      topItems: topItems(cur),
+      trend,
+      isEmpty: cur.length === 0,
     };
   } catch (err) {
     if (err instanceof AnalyticsPermissionError) throw err;

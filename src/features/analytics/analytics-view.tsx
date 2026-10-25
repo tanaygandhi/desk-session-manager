@@ -7,6 +7,7 @@ import {
   ArrowUpRight,
   ArrowDownRight,
   AlertTriangle,
+  Coffee,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -27,11 +28,22 @@ import { cn } from "@/lib/utils";
 import {
   fetchAnalytics,
   fetchAnalyticsExtras,
+  fetchFnbAnalytics,
+  fnbStat,
   AnalyticsPermissionError,
   type AnalyticsData,
   type AnalyticsExtras,
+  type FnbAnalytics,
 } from "@/features/analytics/api";
-import { RANGE_LABEL, RANGE_OPTIONS, type RangeKey } from "@/features/analytics/ranges";
+import {
+  RANGE_LABEL,
+  RANGE_OPTIONS,
+  rangeWindow,
+  type RangeKey,
+} from "@/features/analytics/ranges";
+import { Segmented } from "@/features/analytics/segmented";
+import { type FnbItemTotal } from "@/features/analytics/fnb";
+import { istWallClockNow } from "@/lib/time";
 import { hourLabel, hoursRangeLabel, isLateNight, shapeHourly } from "@/features/analytics/heatmap";
 import { type Station } from "@/features/stations/model";
 import { changeText, changeTone } from "@/features/analytics/change-badge";
@@ -122,11 +134,47 @@ type PaySlice = { name: string; pct: number; amount: number; color: string };
 
 const PAY_COLORS = ["#3b82f6", "#6366f1", "#818cf8", "#c7d2fe", "#a5b4fc"];
 
-export function AnalyticsView() {
+type ViewKey = "overview" | "fnb";
+
+const VIEW_OPTIONS: { key: ViewKey; label: string }[] = [
+  { key: "overview", label: "Overview" },
+  { key: "fnb", label: "F&B" },
+];
+
+const MONTH_SHORT = (d: Date) => d.toLocaleDateString(undefined, { month: "short" });
+
+/** "Revenue — This Month (1–25 Oct)". */
+function trendTitle(range: RangeKey, what: string) {
+  if (range === "1d") return `${what} — Today (hourly)`;
+  if (range === "mtd") {
+    const w = rangeWindow(range, istWallClockNow());
+    const span =
+      w.days === 1 ? `1 ${MONTH_SHORT(w.end)}` : `1–${w.end.getDate()} ${MONTH_SHORT(w.end)}`;
+    return `${what} — This Month (${span})`;
+  }
+  if (range === "7d") return `${what} — Last 7 Days`;
+  if (range === "30d") return `${what} — Last 30 Days`;
+  return `${what} — Last 90 Days`;
+}
+
+/** "today", "this month", "in the last 7 days". */
+const soldWhen = (range: RangeKey) =>
+  range === "1d" || range === "mtd" ? RANGE_LABEL[range] : `in ${RANGE_LABEL[range]}`;
+
+const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/**
+ * `fnbOn` is false when the venue has the F&B module off: the view switch is
+ * hidden and the overview keeps its rollup F&B tile.
+ */
+export function AnalyticsView({ fnbOn = true }: { fnbOn?: boolean }) {
   const cur = useCurrency();
   const [range, setRange] = useState<RangeKey>("7d");
+  const [view, setView] = useState<ViewKey>("overview");
   const [data, setData] = useState<AnalyticsData | null>(null);
   const [extras, setExtras] = useState<AnalyticsExtras | null>(null);
+  const [fnb, setFnb] = useState<FnbAnalytics | null>(null);
+  const [fnbError, setFnbError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [denied, setDenied] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -137,16 +185,30 @@ export function AnalyticsView() {
     setLoading(true);
     setDenied(false);
     setLoadError(null);
-    Promise.all([fetchAnalytics(range), fetchAnalyticsExtras(range)])
-      .then(([res, ext]) => {
+    setFnbError(null);
+    // The F&B numbers load with the rest, so switching views is instant. A
+    // failure there only blanks the F&B view, not the overview.
+    const fnbLoad: Promise<FnbAnalytics | Error | null> = fnbOn
+      ? fetchFnbAnalytics(range).catch((err: unknown) => {
+          if (err instanceof AnalyticsPermissionError) throw err;
+          return err instanceof Error ? err : new Error("Could not load F&B");
+        })
+      : Promise.resolve(null);
+    Promise.all([fetchAnalytics(range), fetchAnalyticsExtras(range), fnbLoad])
+      .then(([res, ext, f]) => {
         if (!active) return;
         setData(res);
         setExtras(ext);
+        if (f instanceof Error) {
+          setFnb(null);
+          setFnbError(f.message);
+        } else setFnb(f);
       })
       .catch((err: unknown) => {
         if (!active) return;
         setData(null);
         setExtras(null);
+        setFnb(null);
         if (err instanceof AnalyticsPermissionError) setDenied(true);
         else setLoadError((err as Error)?.message ?? "Could not load analytics");
       })
@@ -156,9 +218,13 @@ export function AnalyticsView() {
     return () => {
       active = false;
     };
-  }, [range, reloadKey]);
+  }, [range, reloadKey, fnbOn]);
 
-  const stats = data?.stats ?? [];
+  const showFnb = fnbOn && view === "fnb";
+  // Same order lines as the F&B view, so the two F&B figures always agree.
+  const stats = (data?.stats ?? []).map((s) =>
+    s.label === "F&B Revenue" && fnb ? fnbStat(fnb) : s,
+  );
   const trend = data?.trend ?? [];
   const deviceMix = data?.deviceMix ?? [];
   const heatHours = extras?.hasHeatmap ? extras.hours : EMPTY_HOURLY.hours;
@@ -171,50 +237,25 @@ export function AnalyticsView() {
   const peakHours = extras?.hasPeakHours ? extras.peakHours : [];
   const peakRange = hoursRangeLabel(extras?.hasPeakHours ? extras.hours : EMPTY_HOURLY.hours);
 
-  const trendTitle =
-    range === "1d"
-      ? "Revenue — Today (hourly)"
-      : range === "7d"
-        ? "Revenue — Last 7 Days"
-        : range === "30d"
-          ? "Revenue — Last 30 Days"
-          : "Revenue — Last 90 Days (weekly)";
-
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Analytics</h1>
+        <div className="min-w-0">
+          {/* The view switch sits with the title, so changing view never moves
+              the date range under the pointer. */}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <h1 className="text-2xl font-semibold tracking-tight">Analytics</h1>
+            {fnbOn && (
+              <Segmented label="View" options={VIEW_OPTIONS} value={view} onChange={setView} />
+            )}
+          </div>
           <p className="mt-1 text-sm text-muted-foreground">
-            Revenue, sessions and busy hours for{" "}
-            {range === "1d" ? "today" : `the ${RANGE_LABEL[range]}`}.
+            {showFnb
+              ? `Food and drink sold ${soldWhen(range)}, at the counter and on billed tabs.`
+              : `Revenue, sessions and busy hours for ${RANGE_LABEL[range]}.`}
           </p>
         </div>
-        <div
-          role="tablist"
-          aria-label="Date range"
-          className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted/50 p-1"
-        >
-          {RANGE_OPTIONS.map((opt) => {
-            const active = range === opt.key;
-            return (
-              <button
-                key={opt.key}
-                role="tab"
-                aria-selected={active}
-                onClick={() => setRange(opt.key)}
-                className={cn(
-                  "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-                  active
-                    ? "bg-background text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {opt.label}
-              </button>
-            );
-          })}
-        </div>
+        <Segmented label="Date range" options={RANGE_OPTIONS} value={range} onChange={setRange} />
       </div>
       {denied ? (
         <Card>
@@ -279,6 +320,14 @@ export function AnalyticsView() {
             ))}
           </div>
         </>
+      ) : showFnb ? (
+        <FnbSection
+          fnb={fnb}
+          error={fnbError}
+          totalRevenue={data?.revenue ?? 0}
+          range={range}
+          onRetry={() => setReloadKey((k) => k + 1)}
+        />
       ) : data?.isEmpty ? (
         <Card>
           <CardContent className="flex flex-col items-center gap-2 py-16 text-center">
@@ -298,64 +347,13 @@ export function AnalyticsView() {
             ))}
           </div>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <Card>
-              <CardContent className="p-6">
-                <div className="mb-4">
-                  <h2 className="text-base font-semibold">{trendTitle}</h2>
-                  <p className="text-xs text-muted-foreground">Revenue ({cur.trim()})</p>
-                </div>
-                <div className="h-64 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    {/* Bars, not a smoothed curve: the curve drew values between
-                        days that never happened (design step 5). */}
-                    <BarChart data={trend} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
-                      <defs>
-                        <linearGradient id="byob-rev" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor={CHART_BLUE} stopOpacity={0.95} />
-                          <stop offset="100%" stopColor={CHART_INDIGO} stopOpacity={0.7} />
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid
-                        strokeDasharray="3 3"
-                        stroke="var(--border)"
-                        vertical={false}
-                      />
-                      <XAxis
-                        dataKey="label"
-                        stroke="var(--muted-foreground)"
-                        fontSize={12}
-                        tickLine={false}
-                        axisLine={false}
-                      />
-                      <YAxis
-                        stroke="var(--muted-foreground)"
-                        fontSize={12}
-                        tickLine={false}
-                        axisLine={false}
-                      />
-                      <RechartsTooltip
-                        contentStyle={{
-                          background: "var(--popover)",
-                          border: "1px solid var(--border)",
-                          borderRadius: 8,
-                          fontSize: 12,
-                        }}
-                        labelStyle={{ color: "var(--foreground)" }}
-                        cursor={{ fill: "var(--muted)", opacity: 0.4 }}
-                        formatter={(value: number) => [formatMoney(Number(value), cur), "Revenue"]}
-                      />
-                      <Bar dataKey="revenue" fill="url(#byob-rev)" radius={[4, 4, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              </CardContent>
-            </Card>
+            <RevenueTrendCard id="byob-rev" title={trendTitle(range, "Revenue")} data={trend} />
 
             <Card>
               <CardContent className="p-6">
                 <div className="mb-4">
                   <h2 className="text-base font-semibold">Sessions by Station Type</h2>
-                  <p className="text-xs text-muted-foreground">{RANGE_LABEL[range]}</p>
+                  <p className="text-xs text-muted-foreground">{sentence(RANGE_LABEL[range])}</p>
                 </div>
                 <div className="h-64 w-full">
                   {deviceMix.every((d) => !Number(d.sessions)) ? (
@@ -413,7 +411,7 @@ export function AnalyticsView() {
         </>
       )}
 
-      {denied ? null : loading ? (
+      {denied || loadError || showFnb ? null : loading ? (
         <>
           <div className="h-72 animate-pulse rounded-xl bg-muted" />
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -435,6 +433,190 @@ export function AnalyticsView() {
         </>
       )}
     </div>
+  );
+}
+
+/** Revenue per day (per hour for Today), as bars. */
+function RevenueTrendCard({
+  id,
+  title,
+  data,
+}: {
+  /** Unique per chart on the page: the bar gradient's id. */
+  id: string;
+  title: string;
+  data: { label: string; revenue: number }[];
+}) {
+  const cur = useCurrency();
+  return (
+    <Card>
+      <CardContent className="p-6">
+        <div className="mb-4">
+          <h2 className="text-base font-semibold">{title}</h2>
+          <p className="text-xs text-muted-foreground">Revenue ({cur.trim()})</p>
+        </div>
+        <div className="h-64 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            {/* Bars, not a smoothed curve: the curve drew values between
+                days that never happened (design step 5). */}
+            <BarChart data={data} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+              <defs>
+                <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={CHART_BLUE} stopOpacity={0.95} />
+                  <stop offset="100%" stopColor={CHART_INDIGO} stopOpacity={0.7} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+              <XAxis
+                dataKey="label"
+                stroke="var(--muted-foreground)"
+                fontSize={12}
+                tickLine={false}
+                axisLine={false}
+              />
+              <YAxis
+                stroke="var(--muted-foreground)"
+                fontSize={12}
+                tickLine={false}
+                axisLine={false}
+              />
+              <RechartsTooltip
+                contentStyle={{
+                  background: "var(--popover)",
+                  border: "1px solid var(--border)",
+                  borderRadius: 8,
+                  fontSize: 12,
+                }}
+                labelStyle={{ color: "var(--foreground)" }}
+                cursor={{ fill: "var(--muted)", opacity: 0.4 }}
+                formatter={(value: number) => [formatMoney(Number(value), cur), "Revenue"]}
+              />
+              <Bar dataKey="revenue" fill={`url(#${id})`} radius={[4, 4, 0, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** The F&B view: revenue, items sold, best sellers and the daily trend. */
+function FnbSection({
+  fnb,
+  error,
+  totalRevenue,
+  range,
+  onRetry,
+}: {
+  fnb: FnbAnalytics | null;
+  error: string | null;
+  /** The overview's revenue for the same period, for F&B's share. */
+  totalRevenue: number;
+  range: RangeKey;
+  onRetry: () => void;
+}) {
+  if (error || !fnb) {
+    return (
+      <Card>
+        <CardContent className="flex flex-col items-center gap-2 py-16 text-center">
+          <AlertTriangle className="h-8 w-8 text-muted-foreground/60" />
+          <h2 className="text-base font-semibold">Couldn't load F&B sales</h2>
+          <p className="max-w-sm text-sm text-muted-foreground">
+            {error ?? "Something went wrong."}
+          </p>
+          <Button variant="outline" size="sm" className="mt-2 gap-1.5" onClick={onRetry}>
+            <RefreshCw className="h-3.5 w-3.5" />
+            Retry
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
+  if (fnb.isEmpty) {
+    return (
+      <Card>
+        <CardContent className="flex flex-col items-center gap-2 py-16 text-center">
+          <Coffee className="h-8 w-8 text-muted-foreground/60" />
+          <h2 className="text-base font-semibold">No food or drink sold {soldWhen(range)}</h2>
+          <p className="max-w-sm text-sm text-muted-foreground">
+            Sales show here once a counter sale, or a session with items on its tab, is billed.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+  // Capped: the overview total comes from the 5-minute rollup, so right after
+  // a sale it can briefly trail the order lines.
+  const share =
+    totalRevenue > 0 ? Math.min(100, Math.round((fnb.revenue / totalRevenue) * 100)) : null;
+  const tiles: StatCard[] = [
+    fnbStat(fnb),
+    {
+      label: "Items Sold",
+      value: fnb.itemsSold.toLocaleString("en-IN"),
+      change: fnb.itemsChange,
+    },
+    { label: "Share of Revenue", value: share == null ? "—" : `${share}%`, change: null },
+  ];
+  return (
+    <>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {tiles.map((stat) => (
+          <StatCardTile key={stat.label} stat={stat} />
+        ))}
+      </div>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <TopItemsCard items={fnb.topItems} />
+        <RevenueTrendCard id="byob-fnb" title={trendTitle(range, "F&B Revenue")} data={fnb.trend} />
+      </div>
+    </>
+  );
+}
+
+/**
+ * Best sellers by quantity: name and "41 sold · ₹3,280" on one line, a bar
+ * scaled to the top item under it. Plain rows rather than a chart, so the
+ * numbers read on a phone without a hover tooltip.
+ */
+function TopItemsCard({ items }: { items: FnbItemTotal[] }) {
+  const cur = useCurrency();
+  const most = Math.max(1, ...items.map((i) => i.quantity));
+  return (
+    <Card>
+      <CardContent className="p-6">
+        <div className="mb-4">
+          <h2 className="text-base font-semibold">Top 5 Items</h2>
+          <p className="text-xs text-muted-foreground">By quantity sold</p>
+        </div>
+        <ol className="flex min-h-64 flex-col justify-center gap-4">
+          {items.map((item, i) => (
+            <li key={`${item.name}-${i}`} className="grid grid-cols-[1.25rem_1fr] gap-x-2">
+              <span className="text-sm tabular-nums text-muted-foreground">{i + 1}</span>
+              <div className="min-w-0">
+                <div className="flex items-baseline justify-between gap-3 text-sm">
+                  <span className="truncate font-medium" title={item.name}>
+                    {item.name}
+                  </span>
+                  <span className="shrink-0 tabular-nums text-muted-foreground">
+                    <span className="font-medium text-foreground">{item.quantity}</span> sold ·{" "}
+                    {formatMoney(item.revenue, cur)}
+                  </span>
+                </div>
+                <div className="mt-1.5 h-2 rounded-full bg-muted">
+                  <div
+                    className="h-full rounded-full"
+                    style={{
+                      width: `${Math.max(2, (item.quantity / most) * 100)}%`,
+                      background: `linear-gradient(to right, ${CHART_INDIGO}, ${CHART_BLUE})`,
+                    }}
+                  />
+                </div>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </CardContent>
+    </Card>
   );
 }
 

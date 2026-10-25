@@ -14,6 +14,17 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-10-25 — Analytics: This Month, and an F&B view with the top 5 items
+
+- **This Month** range (Analytics and Staff): the 1st of the month to today, today included (25 days on 25 Oct). Change badges compare with the same days of last month (1–25 Sep), cut short when last month is shorter (31 Mar compares with 1–28 Feb). Window rules for every range now live in one place, `rangeWindow()` in `src/features/analytics/ranges.ts` (+ tests); `analytics/api.ts` and `staff/api.ts` use it instead of their own day counts.
+- **Overview / F&B switch** next to the Analytics title (hidden when the F&B module is off). The F&B view shows F&B revenue and items sold (both vs the prior period), F&B's share of revenue, the **Top 5 Items** by quantity sold (with revenue), and F&B revenue per day (per hour for Today).
+- F&B figures come from the order lines (`fetchFnbAnalytics` in `analytics/api.ts`; rules + tests in `analytics/fnb.ts`): counter sales plus tabs on billed sessions, leaving out open tabs and cancelled sessions. Lines group by menu item, so a renamed item stays one bar. The Overview's F&B Revenue tile now uses the same figure, so the two views agree (it read the 5-minute rollup, which also counted cancelled sessions' tabs).
+- Trend titles name the dates ("Revenue — This Month (1–25 Oct)"). The 90-day title no longer says "(weekly)": the bars were always daily. Station-type subtitle in sentence case.
+- Range and view switches share one component (`analytics/segmented.tsx`); the five ranges fit a 375px phone.
+- Demo mode (`?demo=1`) has two weeks of F&B orders for testing.
+
+---
+
 ## 2026-10-11 — Onboarding: from sign-up to a board with your stations (Impeccable onboard)
 
 Tested end to end in a new offline demo mode, `?demo=1&fresh=1` (a signed-up owner with no venue; creating the business, the starter setup, stations and price edits all happen in memory, dev builds only; `src/dev/demo-venue.ts`). Before: five steps that ended on an empty board ("No stations yet").

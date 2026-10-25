@@ -10,9 +10,10 @@
  */
 import { supabase } from "@/lib/supabase";
 import { getCurrentUserContext } from "@/lib/tenant-context";
-import { istStartOfDay } from "@/lib/time";
+import { istMidnightUtc, istWallClockNow } from "@/lib/time";
+import { rangeWindow, type RangeKey } from "@/features/analytics/ranges";
 
-export type StaffRange = "1d" | "7d" | "30d" | "90d";
+export type StaffRange = RangeKey;
 
 export class StaffPermissionError extends Error {
   constructor() {
@@ -79,9 +80,9 @@ function isPermissionError(err: any) {
 }
 
 function rangeStart(range: StaffRange): Date {
-  const days = range === "1d" ? 1 : range === "7d" ? 7 : range === "30d" ? 30 : 90;
-  // IST midnight `days - 1` IST days ago (India has no DST, so 24h steps are exact).
-  return new Date(istStartOfDay().getTime() - (days - 1) * 24 * 60 * 60 * 1000);
+  // IST midnight on the range's first day (the 1st for This Month).
+  const { start } = rangeWindow(range, istWallClockNow());
+  return istMidnightUtc(start.getFullYear(), start.getMonth(), start.getDate());
 }
 
 function pinStatusOf(row: Row | undefined): PinStatus {

@@ -652,9 +652,7 @@ export function Dashboard({
     // inside Stations (see stationsSubTab below), so it's excluded here even
     // though it stays a real, toggleable ModuleKey for persisted configs.
     return modules
-      .filter(
-        (m) => m.enabled && m.key !== "sessions" && planAllows(plan, NAV_FEATURE[m.key]),
-      )
+      .filter((m) => m.enabled && m.key !== "sessions" && planAllows(plan, NAV_FEATURE[m.key]))
       .map((m) => {
         const def = MODULE_DEFS[m.key];
         return { key: def.key, label: def.label, icon: def.icon };
@@ -990,7 +988,9 @@ export function Dashboard({
     clearStation(stationId);
     void refetchStations();
     if (result.alreadyClosed) {
-      toast.success("Session was already closed", { description: `${stationName} is now available.` });
+      toast.success("Session was already closed", {
+        description: `${stationName} is now available.`,
+      });
       return true;
     }
     toast.success("Session cancelled", {
@@ -1001,7 +1001,9 @@ export function Dashboard({
         onClick: () => {
           restoreVoidedSession(sessionId)
             .then(() => {
-              toast.success("Session restored", { description: `${stationName} is running again.` });
+              toast.success("Session restored", {
+                description: `${stationName} is running again.`,
+              });
               setSessionLog((prev) => prev.filter((r) => r.sessionId !== sessionId));
             })
             .catch((err: unknown) =>
@@ -1105,10 +1107,13 @@ export function Dashboard({
     // is only used when the server gave none.
     const finalAmount = settledAmount(amount, serverTotal);
     if (mismatch.total) {
-      toast.warning(`Billed ${formatMoney(finalAmount, cur)}, but the screen showed ${formatMoney(amount, cur)}`, {
-        description: "The invoice uses the billed amount. Please check with the customer.",
-        duration: 15000,
-      });
+      toast.warning(
+        `Billed ${formatMoney(finalAmount, cur)}, but the screen showed ${formatMoney(amount, cur)}`,
+        {
+          description: "The invoice uses the billed amount. Please check with the customer.",
+          duration: 15000,
+        },
+      );
     }
 
     // Track only a billing that actually went through -- a session that was
@@ -1587,7 +1592,7 @@ export function Dashboard({
                   </MotionWrapper>
                 ) : activeNav === "analytics" ? (
                   <MotionWrapper id="analytics">
-                    <AnalyticsView />
+                    <AnalyticsView fnbOn={navAllowed("fnb")} />
                   </MotionWrapper>
                 ) : activeNav === "fnb" ? (
                   <MotionWrapper id="fnb">

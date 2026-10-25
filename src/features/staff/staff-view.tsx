@@ -14,6 +14,7 @@ import {
   type PinStatus,
 } from "@/features/staff/api";
 import { RANGE_LABEL, RANGE_OPTIONS, type RangeKey } from "@/features/analytics/ranges";
+import { Segmented } from "@/features/analytics/segmented";
 import { formatMoney } from "@/lib/currency";
 
 // ---------------------------------------------------------------- Staff view
@@ -101,31 +102,7 @@ export function StaffView() {
           Roster, performance and shift history for {RANGE_LABEL[range]}.
         </p>
       </div>
-      <div
-        role="tablist"
-        aria-label="Date range"
-        className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted/50 p-1"
-      >
-        {RANGE_OPTIONS.map((opt) => {
-          const isActive = range === opt.key;
-          return (
-            <button
-              key={opt.key}
-              role="tab"
-              aria-selected={isActive}
-              onClick={() => setRange(opt.key)}
-              className={cn(
-                "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-                isActive
-                  ? "bg-background text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {opt.label}
-            </button>
-          );
-        })}
-      </div>
+      <Segmented label="Date range" options={RANGE_OPTIONS} value={range} onChange={setRange} />
     </div>
   );
 

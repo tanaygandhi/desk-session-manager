@@ -229,6 +229,27 @@ function data() {
         revenue: busy * 150,
       });
     }
+  // Analytics F&B view: two weeks of order lines, a third of them counter sales.
+  const billed = {
+    status: "completed",
+    voided_at: null,
+    payment_method: "upi",
+    discount_reason: null,
+  };
+  const fnbOrders: Json[] = [];
+  for (let d = 0; d < 14; d++)
+    fnbItems.forEach((it, k) => {
+      const qty = ((d + k) % 3) + (k === 0 ? 2 : 0);
+      if (qty === 0) return;
+      fnbOrders.push({
+        item_id: it.id,
+        item_name: it.name,
+        quantity: qty,
+        line_total: qty * it.price,
+        ordered_at: new Date(Date.now() - d * 864e5 - (k + 2) * 3600e3).toISOString(),
+        sessions: (d + k) % 3 === 0 ? null : billed,
+      });
+    });
   const names = ["Kabir", "Ananya", "Rohit", "Meera", "Ishaan", "Zoya", "Neel", "Tara"];
   const invoices = names.map((n, i) => ({
     id: "inv" + i,
@@ -322,6 +343,7 @@ function data() {
     shifts: [shift],
     daily_metrics: daily,
     hourly_metrics: hourly,
+    session_orders: fnbOrders,
     module_config: [
       {
         id: "mc",
@@ -617,6 +639,7 @@ export function installDemoVenue(supabaseUrl: string): boolean {
       "fnb_items",
       "daily_metrics",
       "hourly_metrics",
+      "session_orders",
     ])
       tables[t] = [];
     sessions = [];
