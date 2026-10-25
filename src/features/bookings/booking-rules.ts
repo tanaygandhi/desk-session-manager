@@ -52,6 +52,7 @@ const KNOWN = [
   /^A booking must end by/,
   /^Duration must be/,
   /^Pick a date and time$/,
+  /^The venue is closed on /,
 ];
 
 /** Staff wording for create_booking's errors. */

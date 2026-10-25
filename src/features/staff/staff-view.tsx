@@ -15,6 +15,7 @@ import {
 } from "@/features/staff/api";
 import { RANGE_LABEL, PRESET_OPTIONS, type PresetKey } from "@/features/analytics/ranges";
 import { Segmented } from "@/features/analytics/segmented";
+import { TimeOffSection } from "@/features/staff/time-off-section";
 import { formatMoney } from "@/lib/currency";
 
 // ---------------------------------------------------------------- Staff view
@@ -224,6 +225,8 @@ export function StaffView() {
           )}
         </CardContent>
       </Card>
+
+      <TimeOffSection />
 
       {/* Performance */}
       <Card>

@@ -49,6 +49,7 @@ import {
   type StationOption,
 } from "@/features/bookings/api";
 import { useAuth } from "@/features/auth/auth-provider";
+import { offTodayPhrase } from "@/features/staff/time-off-api";
 import { fetchStaff } from "@/features/settings/api";
 import type { StaffMember } from "@/components/settings-tabs";
 import {
@@ -196,6 +197,9 @@ export function ShiftSidebar({
   const [nowTs, setNowTs] = useState(() => Date.now());
   const [assignableStaff, setAssignableStaff] = useState<StaffMember[]>([]);
   const [assignedStaffId, setAssignedStaffId] = useState<string | null>(null);
+  // "Aarav is on leave today": asked once, the next tap starts anyway.
+  const [offWarning, setOffWarning] = useState<string | null>(null);
+  useEffect(() => setOffWarning(null), [assignedStaffId]);
 
   // The Duration tile: catch up the moment the panel opens, then tick.
   useEffect(() => {
@@ -284,6 +288,19 @@ export function ShiftSidebar({
       const assignee = assignedStaffId
         ? assignableStaff.find((s) => s.id === assignedStaffId)
         : null;
+      const who = assignedStaffId ?? user?.id ?? null;
+      if (who && !offWarning) {
+        const off = await offTodayPhrase(who, istDateKey(Date.now())).catch(() => null);
+        if (off) {
+          setOffWarning(
+            assignee
+              ? `${assignee.name} is ${off} today.`
+              : `You're ${off.replace("their", "your")} today.`,
+          );
+          return;
+        }
+      }
+      setOffWarning(null);
       await startShiftRpc(assignee?.name ?? staffName, assignedStaffId);
       await load();
       setSummary(null);
@@ -400,6 +417,7 @@ export function ShiftSidebar({
                     assignedStaffId={assignedStaffId}
                     onAssignedStaffChange={setAssignedStaffId}
                     selfLabel={staffName}
+                    offWarning={offWarning}
                   />
                 ) : (
                   <BookingsTab
@@ -546,6 +564,7 @@ function ShiftTab({
   assignedStaffId = null,
   onAssignedStaffChange,
   selfLabel = "yourself",
+  offWarning = null,
 }: {
   shift: ShiftState | null;
   summary: ShiftSummary | null;
@@ -562,6 +581,8 @@ function ShiftTab({
   assignedStaffId?: string | null;
   onAssignedStaffChange?: (id: string | null) => void;
   selfLabel?: string;
+  /** Set when the person starting is marked off today: the button becomes "Start anyway". */
+  offWarning?: string | null;
 }) {
   const cur = useCurrency();
   if (loading) {
@@ -675,8 +696,16 @@ function ShiftTab({
             </div>
           )}
 
+          {offWarning && (
+            <p
+              role="alert"
+              className="mt-4 rounded-md bg-amber-100 px-3 py-2 text-sm text-amber-900 dark:bg-amber-500/15 dark:text-amber-200"
+            >
+              {offWarning} Start the shift anyway?
+            </p>
+          )}
           <Button className="mt-4" onClick={onStartShift} disabled={busy}>
-            {busy ? "Starting…" : "Start Shift"}
+            {busy ? "Starting…" : offWarning ? "Start anyway" : "Start Shift"}
           </Button>
         </div>
       </div>

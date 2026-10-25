@@ -11,6 +11,12 @@ export interface WhatsNewEntry {
  */
 export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
   {
+    id: "2026-10-25-time-off",
+    date: "2026-10-25",
+    title: "Staff time off and closed days",
+    body: "Staff now has a Who's in card: who's in today, the week's roster with hours on shift, and what's coming up. Owners and managers can add time off (leave, sick, holiday), set each person's weekly days off, and mark days the venue is closed. Nobody can book a closed day online or at the counter. Starting a shift for someone marked off asks first.",
+  },
+  {
     id: "2026-10-25-hour-ending-light",
     date: "2026-10-25",
     title: "A red light when an hour is about to end",

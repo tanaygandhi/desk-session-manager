@@ -105,6 +105,8 @@ export function bookingErrorMessage(code: string | undefined): string {
       return "You can book up to 14 days ahead.";
     case "outside_hours":
       return "That time is outside opening hours.";
+    case "closed":
+      return "The venue is closed that day. Please pick another day.";
     case "bad_name":
       return "Please enter your name.";
     case "bad_phone":

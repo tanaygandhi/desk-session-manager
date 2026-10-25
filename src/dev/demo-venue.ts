@@ -343,7 +343,26 @@ function data() {
       },
     ],
     invoices,
-    shifts: [shift],
+    // History for the roster's hours: Ravi's evenings, Aarav's afternoons.
+    shifts: [
+      shift,
+      ...[1, 2, 3, 5, 6].map((d) => ({
+        id: `shr${d}`,
+        staff_id: "sp2",
+        staff_name: "Ravi",
+        status: "ended",
+        started_at: ago(d * 24 + 6),
+        ended_at: ago(d * 24 - 1),
+      })),
+      ...[1, 3].map((d) => ({
+        id: `sha${d}`,
+        staff_id: "sp1",
+        staff_name: "Aarav Shah",
+        status: "ended",
+        started_at: ago(d * 24 + 9),
+        ended_at: ago(d * 24 + 5),
+      })),
+    ],
     daily_metrics: daily,
     hourly_metrics: hourly,
     session_orders: fnbOrders,
@@ -364,6 +383,7 @@ function data() {
         role: "owner",
         phone: null,
         active: true,
+        week_off_days: [],
         last_login_at: ago(1),
         created_at: "2026-08-01T00:00:00Z",
       },
@@ -374,10 +394,42 @@ function data() {
         role: "staff",
         phone: null,
         active: true,
+        week_off_days: [2],
         last_login_at: ago(3),
         created_at: "2026-08-10T00:00:00Z",
       },
+      {
+        id: "sp3",
+        tenant_id: HOME,
+        name: "Meera",
+        role: "staff",
+        phone: null,
+        active: true,
+        week_off_days: [1],
+        last_login_at: ago(30),
+        created_at: "2026-09-02T00:00:00Z",
+      },
     ],
+    // Staff time off: Meera on leave from today, Ravi was off sick; Diwali closed.
+    staff_time_off: [
+      {
+        id: "to1",
+        staff_id: "sp3",
+        kind: "leave",
+        from_date: isoDay(0),
+        to_date: isoDay(-2),
+        note: "Family wedding",
+      },
+      {
+        id: "to2",
+        staff_id: "sp2",
+        kind: "sick",
+        from_date: isoDay(4),
+        to_date: isoDay(4),
+        note: null,
+      },
+    ],
+    venue_closures: [{ id: "vc1", closed_on: isoDay(-14), reason: "Diwali" }],
   };
   const rpc: Record<string, unknown> = {
     list_my_branches: [
@@ -773,7 +825,8 @@ export function installDemoVenue(supabaseUrl: string): boolean {
       let rows: unknown[] = tables[table] ?? [];
       if (table === "sessions")
         rows = (u.searchParams.get("status") || "").includes("active") ? sessions : [];
-      if (table === "shifts") rows = [shift];
+      if (table === "shifts")
+        rows = (u.searchParams.get("status") || "").includes("active") ? [shift] : tables.shifts;
       if ((headers.get("accept") || "").includes("vnd.pgrst.object"))
         return rows[0] ? json(rows[0]) : json(null, 406);
       return json(rows, 200, { "content-range": `0-${Math.max(0, rows.length - 1)}/*` });

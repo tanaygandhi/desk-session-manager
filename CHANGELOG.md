@@ -14,6 +14,19 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-10-25 — Staff time off, week-offs and closed days (no payroll)
+
+- **Database** (migration `20261025_staff_time_off`, dry-run on Test Cafe in a rolled-back transaction, then applied and read back):
+  - `staff_time_off` (staff, kind leave / sick / holiday / other, first and last day, note). RLS: owners and managers add, change and remove; staff see only their own; the staff member must belong to the venue (`_staff_in_tenant`).
+  - `staff_pins.week_off_days` (0 = Sunday … 6 = Saturday).
+  - `venue_closures` (one row per closed day, optional reason). Readable by everyone in the venue, written by owners and managers.
+  - Closed days refuse bookings: `_pb_check_slot` answers `closed` on the public page ("The venue is closed that day"), and a `booking_not_closed` trigger on `bookings` refuses any new or moved booking on a closed day ("The venue is closed on 8 Nov (Diwali)"). Existing bookings on that day are left alone; the dialog says how many to move.
+- **Staff screen → Who's in** (`staff/time-off-section.tsx`; rules + tests in `staff/time-off.ts`; data in `staff/time-off-api.ts`): who's in today, a Monday–Sunday roster (time off, week-offs, closed days, hours on shift from `shifts`), what's coming up (remove with the bin), and days off this year per person (week-offs and closed days not counted). Buttons: **Time off**, **Week-offs**, **Closed days**.
+- **Start Shift** warns once when the person is marked off today ("Meera is on leave today. Start the shift anyway?"); the next tap starts it.
+- Demo mode: a third staff member, time off, a closed day and shift history.
+
+---
+
 ## 2026-10-25 — Stations: a red light when an hour is about to end
 
 - A live card gets a red light running round its edge from the 59th minute of each hour (29th of a half-hour card) until the next block is charged, grace minutes included; its "+₹177 in …" line turns red and counts down in seconds. Off while paused and for per-session cards. With "reduce motion" on the device it is a steady red ring. `blockEnding()` / `BLOCK_WARN_SECONDS` in `stations/board-model.ts` (+ tests); `nextBlockInfo()` now also returns the grace; styles in `styles.css` (`.block-ending`).

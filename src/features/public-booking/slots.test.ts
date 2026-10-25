@@ -99,6 +99,7 @@ describe("input rules (mirror the server)", () => {
       "too_soon",
       "too_far",
       "outside_hours",
+      "closed",
       "bad_phone",
       "rate_limited",
       "not_found",
