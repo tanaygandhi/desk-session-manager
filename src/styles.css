@@ -300,3 +300,56 @@
 .theme-switching *::after {
   transition: none !important;
 }
+
+/* A session's block is about to end (station-board.tsx, `blockEnding`): a red
+   light runs round the card from the 59th minute until the next block is
+   charged, so staff check with the customer first. With reduced motion it is
+   a steady red ring instead. */
+@property --byob-sweep {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+.block-ending {
+  box-shadow:
+    0 0 0 1px rgb(239 68 68 / 0.45),
+    0 6px 20px -6px rgb(239 68 68 / 0.45);
+}
+
+.block-ending::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  padding: 2px;
+  pointer-events: none;
+  background: conic-gradient(
+    from var(--byob-sweep),
+    transparent 0deg 200deg,
+    rgb(239 68 68 / 0.25) 260deg,
+    rgb(239 68 68) 340deg,
+    rgb(254 202 202) 352deg,
+    transparent 360deg
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: byob-sweep 1.4s linear infinite;
+}
+
+@keyframes byob-sweep {
+  to {
+    --byob-sweep: 360deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .block-ending::before {
+    animation: none !important;
+    background: rgb(239 68 68);
+  }
+}

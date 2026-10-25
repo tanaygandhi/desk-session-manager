@@ -84,7 +84,8 @@ function data() {
     ...extra,
   });
   const sessions = [
-    sess("x1", "s1", 0.75, "Rahul M", "Regular 60", 150, {
+    // At the 59th minute: shows the block-ending light (station-board).
+    sess("x1", "s1", 0.985, "Rahul M", "Regular 60", 150, {
       session_orders: [{ item_id: "i1", item_name: "Cold Coffee", quantity: 2, line_total: 160 }],
     }),
     sess("x2", "s2", 7.2, "Priya S", "Regular 60", 150),

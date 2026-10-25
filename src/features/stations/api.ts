@@ -113,12 +113,15 @@ export async function voidSession(
   stationId: string,
   details: { reason: string; amount: number; approverPin?: string },
 ): Promise<unknown> {
-  const { data, error } = await supabase.rpc("void_session" as never, {
-    p_session_id: sessionId,
-    p_reason: details.reason,
-    p_amount: Math.max(0, Math.round(details.amount * 100) / 100),
-    p_approver_pin: details.approverPin || null,
-  } as never);
+  const { data, error } = await supabase.rpc(
+    "void_session" as never,
+    {
+      p_session_id: sessionId,
+      p_reason: details.reason,
+      p_amount: Math.max(0, Math.round(details.amount * 100) / 100),
+      p_approver_pin: details.approverPin || null,
+    } as never,
+  );
   if (error) throw error;
   // A PIN request isn't a cancel: the session is still running.
   if (voidOutcome(data).kind === "voided") await setStationStatus(stationId, "available");
@@ -127,9 +130,12 @@ export async function voidSession(
 
 /** Undo a cancel (restore_voided_session: within 2 minutes, station still free). */
 export async function restoreVoidedSession(sessionId: string): Promise<void> {
-  const { error } = await supabase.rpc("restore_voided_session" as never, {
-    p_session_id: sessionId,
-  } as never);
+  const { error } = await supabase.rpc(
+    "restore_voided_session" as never,
+    {
+      p_session_id: sessionId,
+    } as never,
+  );
   if (error) throw error;
 }
 

@@ -25,10 +25,11 @@ import {
   formatSoon,
   freeByType,
   nextIncrease,
+  blockEnding,
   stationTypeName,
   toCollect,
 } from "./board-model";
-import { type Station, isRateRecalculated, typeAccent } from "./model";
+import { type Station, formatCountdown, isRateRecalculated, typeAccent } from "./model";
 
 /**
  * Live Stations (2026-10-03, Impeccable live variant "Live grid + free
@@ -400,6 +401,8 @@ function LiveCard({
   const running = runningMs(s, now);
   const money = toCollect(s, now, ctx, players);
   const next = nextIncrease(s, now, ctx, players);
+  // Last minute of the block (and its grace): check before the next one is charged.
+  const ending = blockEnding(next);
   const service = s.billingMode === "service";
   // A fixed card charges once: no next block, and pausing changes nothing.
   const flat = !service && isPerSession(s.billing, ctx.rateCards, s.type);
@@ -431,6 +434,7 @@ function LiveCard({
       aria-label={`${s.name}, ${s.customer ?? "session"}`}
       className={cn(
         "relative cursor-pointer overflow-hidden rounded-xl p-3.5 shadow-sm transition-shadow hover:shadow-md",
+        ending && "block-ending",
         state === "very-long"
           ? "border-2 border-red-500 bg-red-50 dark:border-red-500/70 dark:bg-red-950/50"
           : state === "long"
@@ -535,13 +539,20 @@ function LiveCard({
                   : "to collect"}
           </div>
         </div>
-        <div className={cn("shrink-0 text-right text-xs tabular-nums", soft)}>
+        <div
+          className={cn(
+            "shrink-0 text-right text-xs tabular-nums",
+            ending ? "font-semibold text-red-600 dark:text-red-400" : soft,
+          )}
+        >
           {paused
             ? "clock stopped"
             : flat
               ? "per session"
               : next &&
-                `+${formatAmountShort(cur, next.amount)} in ${formatSoon(next.secondsLeft)}`}
+                `+${formatAmountShort(cur, next.amount)} in ${
+                  ending ? formatCountdown(next.secondsLeft) : formatSoon(next.secondsLeft)
+                }`}
         </div>
       </div>
 

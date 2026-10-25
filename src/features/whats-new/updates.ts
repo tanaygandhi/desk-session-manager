@@ -11,6 +11,12 @@ export interface WhatsNewEntry {
  */
 export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
   {
+    id: "2026-10-25-hour-ending-light",
+    date: "2026-10-25",
+    title: "A red light when an hour is about to end",
+    body: "From the 59th minute of each hour (the 29th on half-hour prices), a red light runs round the session's card until the next hour is charged, and the card counts down the seconds. Check with the customer whether they're carrying on before it charges.",
+  },
+  {
     id: "2026-10-25-analytics-compare",
     date: "2026-10-25",
     title: "Analytics: pick any dates, and compare two periods",

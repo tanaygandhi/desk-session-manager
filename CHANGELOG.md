@@ -14,6 +14,13 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-10-25 — Stations: a red light when an hour is about to end
+
+- A live card gets a red light running round its edge from the 59th minute of each hour (29th of a half-hour card) until the next block is charged, grace minutes included; its "+₹177 in …" line turns red and counts down in seconds. Off while paused and for per-session cards. With "reduce motion" on the device it is a steady red ring. `blockEnding()` / `BLOCK_WARN_SECONDS` in `stations/board-model.ts` (+ tests); `nextBlockInfo()` now also returns the grace; styles in `styles.css` (`.block-ending`).
+- Demo mode's PS5-1 session sits at the 59th minute to show it.
+
+---
+
 ## 2026-10-25 — Analytics: custom dates, Compare, and F&B by category
 
 - **Custom dates**: a calendar button next to the ranges picks one day or a from–to run (up to 366 days, nothing in the future); change badges compare with the same number of days just before. One day shows its hours. `Period` / `rangeWindow()` / `formatDays()` / `periodTitle()` in `analytics/ranges.ts` (+ tests); the picker is `analytics/days-picker.tsx` (first click starts a new pick, second sets the other end). All three fetches in `analytics/api.ts` now take a period and use its last day instead of today. Staff keeps the five presets.

@@ -256,7 +256,7 @@ export function nextBlockInfo(
   rateCards: RateCard[] = [],
   graceMinutes = 0,
   playerCount = 1,
-): { block: number; at: number; secondsLeft: number } | null {
+): { block: number; at: number; secondsLeft: number; graceSeconds: number } | null {
   if (!station.billing || !station.startedAt) return null;
   const day = istDayOfWeek(station.startedAt);
   const card = rateCardFor(station.billing, rateCards, station.type);
@@ -277,7 +277,12 @@ export function nextBlockInfo(
   const blockMs = block * 60000;
   const blocksUsed = Math.max(1, Math.ceil(Math.max(0, elapsedMs - graceMs) / blockMs));
   const at = start + graceMs + blocksUsed * blockMs;
-  return { block, at, secondsLeft: Math.max(0, Math.round((at - now) / 1000)) };
+  return {
+    block,
+    at,
+    secondsLeft: Math.max(0, Math.round((at - now) / 1000)),
+    graceSeconds: graceMs / 1000,
+  };
 }
 
 export function formatCountdown(totalSeconds: number): string {

@@ -58,13 +58,22 @@ export function toCollect(
   return { preTax: bill.netAmount, total: bill.finalAmount };
 }
 
+export interface NextIncrease {
+  /** What the next block adds, tax included. */
+  amount: number;
+  /** Until it is charged (grace included). */
+  secondsLeft: number;
+  /** The grace minutes after a block ends, in seconds. */
+  graceSeconds: number;
+}
+
 /** How much the next time block adds (tax included) and when, or null for flat/slot rates. */
 export function nextIncrease(
   station: Station,
   now: number,
   ctx: BillContext,
   playerCount = 1,
-): { amount: number; secondsLeft: number } | null {
+): NextIncrease | null {
   if (station.status !== "Occupied" || station.isPaused || station.billingMode === "service") {
     return null;
   }
@@ -72,8 +81,21 @@ export function nextIncrease(
   if (!next) return null;
   const after = toCollect(station, next.at + 1000, ctx, playerCount).total;
   const amount = Math.round((after - toCollect(station, now, ctx, playerCount).total) * 100) / 100;
-  return amount > 0 ? { amount, secondsLeft: next.secondsLeft } : null;
+  return amount > 0
+    ? { amount, secondsLeft: next.secondsLeft, graceSeconds: next.graceSeconds }
+    : null;
 }
+
+/** Warn this long before a block ends: the 59th minute of an hour, the 29th of a half hour. */
+export const BLOCK_WARN_SECONDS = 60;
+
+/**
+ * The block is about to end (2026-10-25, asked for by WAGMI): from a minute
+ * before it ends until the grace minutes run out and the next block is
+ * charged. Staff check with the customer before another hour starts.
+ */
+export const blockEnding = (next: NextIncrease | null): boolean =>
+  next != null && next.secondsLeft <= next.graceSeconds + BLOCK_WARN_SECONDS;
 
 export type CardState = "free" | "playing" | "paused" | LongLevel;
 

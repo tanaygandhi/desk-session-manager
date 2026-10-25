@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  blockEnding,
   boardOrder,
   cardState,
   formatAmount,
@@ -51,7 +52,11 @@ describe("toCollect", () => {
 
 describe("nextIncrease", () => {
   it("says what the next block adds, tax included, and when", () => {
-    expect(nextIncrease(playing("a", 45), NOW, ctx)).toEqual({ amount: 118, secondsLeft: 900 });
+    expect(nextIncrease(playing("a", 45), NOW, ctx)).toEqual({
+      amount: 118,
+      secondsLeft: 900,
+      graceSeconds: 0,
+    });
   });
 
   it("is null while paused, and for flat slot rates", () => {
@@ -59,6 +64,36 @@ describe("nextIncrease", () => {
       nextIncrease(playing("a", 45, { isPaused: true, pausedAt: new Date(NOW) }), NOW, ctx),
     ).toBe(null);
     expect(nextIncrease(playing("a", 20, { billing: "Rig 1 hr" }), NOW, ctx)).toBe(null);
+  });
+});
+
+describe("blockEnding", () => {
+  const at = (mins: number, graceMinutes = 0) =>
+    blockEnding(nextIncrease(playing("a", mins), NOW, { ...ctx, graceMinutes }));
+  it("lights up in the last minute of an hour", () => {
+    expect(at(58.9)).toBe(false);
+    expect(at(59)).toBe(true);
+    expect(at(119.5)).toBe(true);
+  });
+  it("stays on through the grace minutes, until the next hour is charged", () => {
+    expect(at(59, 3)).toBe(true);
+    expect(at(62.5, 3)).toBe(true);
+    expect(at(63.5, 3)).toBe(false);
+    expect(at(30, 3)).toBe(false);
+  });
+  it("starts at the 29th minute of a half-hour card", () => {
+    const half = (mins: number) =>
+      blockEnding(nextIncrease(playing("a", mins, { billing: "Regular 30" }), NOW, ctx));
+    expect(half(28.5)).toBe(false);
+    expect(half(29.2)).toBe(true);
+  });
+  it("is off while paused and for per-session cards", () => {
+    expect(
+      blockEnding(
+        nextIncrease(playing("a", 59.5, { isPaused: true, pausedAt: new Date(NOW) }), NOW, ctx),
+      ),
+    ).toBe(false);
+    expect(blockEnding(null)).toBe(false);
   });
 });
 
