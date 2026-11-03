@@ -844,3 +844,40 @@ of it on phones (`md:bottom-0` on tablets), with a spacer so it never covers the
 last row of items. Verified at 375x812: the element under Checkout's centre is
 Checkout itself (`document.elementFromPoint`).
 
+
+---
+
+## Incident #14 — Owners stuck on the 2FA set-up screen from 1 Nov
+
+| | |
+|---|---|
+| **Date** | 2026-11-01 → 2026-11-03 |
+| **Severity** | High — owners without 2FA couldn't open the dashboard without setting it up, and clients couldn't work out how. Staff PIN sign-in was unaffected. |
+| **Tenant(s) affected** | Every venue whose owner hadn't set up 2FA: all of them, WAGMI included (only one owner account on prod had a verified factor). |
+| **Reported by** | The user, on behalf of clients ("clients are not able to figure it out") |
+| **Status** | **Fixed 2026-11-03**: the deadline moved to 10 Dec; live once `main` is published (Earth deploys on push). |
+
+### Root cause
+
+`OWNER_MFA_REQUIRED_FROM` (`src/features/auth/mfa.ts`) passed on 1 Nov. From
+then the sign-in gate shows `MfaEnrollScreen` with `required`, whose only exits are
+"set up an authenticator app" or "Sign out". Owners who had pressed "Not now" for
+weeks hit a hard wall with no warning that day, and the set-up asks them to install
+and scan with an authenticator app, which most venue owners have never used.
+
+### Fix
+
+Deadline moved to 10 Dec 2026, so "Not now" works again through 9 Dec. App-only:
+the database (`20260927_mfa_enforcement.sql`) only restricts sessions of users who
+already have a verified factor, so nothing changed there. A What's New entry tells
+owners the new date and how to set it up.
+
+### Why didn't this get caught earlier?
+
+The deadline is a constant with no check against who had actually enrolled. Nobody
+looked at enrolment before 1 Nov: on the day, 12 of 13 owner accounts had no
+factor. The "Not now" prompt also never said how many days were left.
+
+**Before 10 Dec:** check enrolment (owners without a verified factor in
+`auth.mfa_factors`) a week ahead, help WAGMI's owner set it up, and consider a
+countdown on the prompt plus a short how-to (which app to install, where to scan).

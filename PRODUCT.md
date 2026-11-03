@@ -14,7 +14,7 @@ Responsive web app (TanStack Start on Supabase, hosted on Lovable at desk-sessio
 
 **Secondary: the owner.** Sets prices, stations, staff and modules; checks money, shifts and analytics; manages branches; often from a phone and away from the venue.
 
-Staff sign in with a venue Workspace ID + PIN; owners with email or Google (two-factor required for owners from 1 Nov 2026).
+Staff sign in with a venue Workspace ID + PIN; owners with email or Google (two-factor required for owners from 10 Dec 2026).
 
 ## Product Purpose
 

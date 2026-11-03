@@ -14,6 +14,12 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-11-03 — Owner 2FA deadline moved to 10 Dec
+
+- **2FA for owners**: required from 10 Dec 2026 instead of 1 Nov (`OWNER_MFA_REQUIRED_FROM` in `src/features/auth/mfa.ts`; PRODUCT.md, SECURITY.md). Owners without 2FA who were stuck on the set-up screen since 1 Nov get "Not now" back. App-only change; the database only enforces 2FA for accounts that already have a factor. See INCIDENTS.md #14.
+
+---
+
 ## 2026-10-25 — Staff time off, week-offs and closed days (no payroll)
 
 - **Database** (migration `20261025_staff_time_off`, dry-run on Test Cafe in a rolled-back transaction, then applied and read back):

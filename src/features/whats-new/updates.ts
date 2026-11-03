@@ -11,6 +11,12 @@ export interface WhatsNewEntry {
  */
 export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
   {
+    id: "2026-11-03-2fa-10-dec",
+    date: "2026-11-03",
+    title: "Two-factor sign-in: required from 10 December",
+    body: "Owners can press \u201cNot now\u201d at sign-in again until 9 December. From 10 December, owner accounts need an authenticator app code to open BYOB. Set it up any time in Settings > Security: scan the QR code with Google Authenticator or Microsoft Authenticator, then type the 6-digit code it shows.",
+  },
+  {
     id: "2026-10-25-time-off",
     date: "2026-10-25",
     title: "Staff time off and closed days",
