@@ -11,6 +11,12 @@ export interface WhatsNewEntry {
  */
 export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
   {
+    id: "2026-12-06-one-phone-one-customer",
+    date: "2026-12-06",
+    title: "One phone number, one customer",
+    body: "Starting a session with a phone number BYOB already knows now adds the visit to that customer instead of making a new one, even if the name is typed differently. Owners and managers: Customers shows when a phone number is on more than one customer. Open one, check it's the same person, and press Merge to move the other's visits, bills, bookings and points across.",
+  },
+  {
     id: "2026-12-06-players-at-start",
     date: "2026-12-06",
     title: "Pick the number of players when you start a session",

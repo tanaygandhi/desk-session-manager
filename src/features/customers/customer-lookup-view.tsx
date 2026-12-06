@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Search, Download, ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Search, Download, ArrowDown, ArrowUp, ArrowUpDown, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -29,6 +29,12 @@ import {
   type SortKey,
   type SortState,
 } from "@/features/customers/lookup";
+import {
+  duplicateIds,
+  duplicatePhoneCount,
+  phoneKey,
+  sharingPhone,
+} from "@/features/customers/duplicates";
 import { track } from "@/lib/posthog";
 import {
   type CustomerRecord,
@@ -42,6 +48,7 @@ export function CustomerLookupView({
   plans,
   onAssignPlan,
   canExport = false,
+  onMerge,
 }: {
   customers: CustomerRecord[];
   plans: MembershipPlan[];
@@ -49,14 +56,57 @@ export function CustomerLookupView({
   onAssignPlan: (customerId: string, planId: string | null) => Promise<boolean>;
   /** Owners and managers only: the export has every customer's full phone number. */
   canExport?: boolean;
+  /**
+   * Owners and managers: merge the second customer into the first (same phone
+   * number). Resolves true once the server has done it. Absent = no merging.
+   */
+  onMerge?: (keepId: string, mergeId: string) => Promise<boolean>;
 }) {
   const cur = useCurrency();
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<CustomerRecord | null>(null);
 
   const [sort, setSort] = useState<SortState | null>(null);
+  const [onlyDuplicates, setOnlyDuplicates] = useState(false);
+  /** The customer about to be merged into `selected` (second, confirming step). */
+  const [mergeTarget, setMergeTarget] = useState<CustomerRecord | null>(null);
+  const [merging, setMerging] = useState(false);
 
-  const filtered = sortCustomers(filterCustomers(customers, query), sort);
+  const dupIds = useMemo(() => duplicateIds(customers), [customers]);
+  const dupPhones = useMemo(() => duplicatePhoneCount(customers), [customers]);
+  const showOnlyDuplicates = onlyDuplicates && dupPhones > 0;
+
+  const matching = filterCustomers(
+    showOnlyDuplicates ? customers.filter((c) => dupIds.has(c.id)) : customers,
+    query,
+  );
+  // Duplicates read best side by side: grouped by phone, in the chosen order within.
+  const filtered = showOnlyDuplicates
+    ? [...sortCustomers(matching, sort ?? { key: "name", dir: "asc" })].sort((a, b) =>
+        (phoneKey(a.customer_phone_enc) ?? "").localeCompare(phoneKey(b.customer_phone_enc) ?? ""),
+      )
+    : sortCustomers(matching, sort);
+  const samePhone = selected ? sharingPhone(customers, selected) : [];
+
+  const closeDetails = () => {
+    setSelected(null);
+    setMergeTarget(null);
+  };
+
+  const confirmMerge = async () => {
+    if (!selected || !mergeTarget || !onMerge) return;
+    setMerging(true);
+    const ok = await onMerge(selected.id, mergeTarget.id);
+    setMerging(false);
+    if (!ok) return;
+    setSelected({
+      ...selected,
+      total_sessions: (selected.total_sessions ?? 0) + (mergeTarget.total_sessions ?? 0),
+      total_spent: Number(selected.total_spent ?? 0) + Number(mergeTarget.total_spent ?? 0),
+      loyalty_points: (selected.loyalty_points ?? 0) + (mergeTarget.loyalty_points ?? 0),
+    });
+    setMergeTarget(null);
+  };
 
   /** A sortable column header: shows the active direction, click to sort/flip. */
   const SortHead = ({
@@ -155,6 +205,26 @@ export function CustomerLookupView({
         />
       </div>
 
+      {onMerge && dupPhones > 0 && (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm text-amber-950 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-100">
+          <Users className="h-4 w-4 shrink-0" />
+          <span className="min-w-0 flex-1">
+            {dupPhones === 1
+              ? "1 phone number is on more than one customer."
+              : `${dupPhones} phone numbers are on more than one customer.`}{" "}
+            Open a customer to merge their visits and points into one.
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            className="bg-background"
+            onClick={() => setOnlyDuplicates((v) => !v)}
+          >
+            {showOnlyDuplicates ? "Show everyone" : "Show only these"}
+          </Button>
+        </div>
+      )}
+
       {filtered.length === 0 ? (
         <Card className="border-dashed">
           <CardContent className="p-8 text-center text-sm text-muted-foreground">
@@ -164,9 +234,11 @@ export function CustomerLookupView({
       ) : (
         <div className="space-y-2">
           <p className="text-xs text-muted-foreground">
-            {filtered.length === customers.length
-              ? `${customers.length} customers`
-              : `${filtered.length} of ${customers.length} customers`}
+            {showOnlyDuplicates
+              ? `${filtered.length} customers sharing ${dupPhones} phone number${dupPhones === 1 ? "" : "s"}`
+              : filtered.length === customers.length
+                ? `${customers.length} customers`
+                : `${filtered.length} of ${customers.length} customers`}
           </p>
           <Card>
             <CardContent className="p-0">
@@ -234,7 +306,7 @@ export function CustomerLookupView({
         </div>
       )}
 
-      <Dialog open={!!selected} onOpenChange={(o) => !o && setSelected(null)}>
+      <Dialog open={!!selected} onOpenChange={(o) => !o && closeDetails()}>
         <DialogContent className="sm:max-w-lg">
           {selected && (
             <>
@@ -290,9 +362,60 @@ export function CustomerLookupView({
                     ))}
                   </div>
                 </div>
+
+                {onMerge && samePhone.length > 0 && (
+                  <div className="space-y-2 rounded-lg border border-amber-300 p-3 dark:border-amber-500/40">
+                    <Label>Same phone number</Label>
+                    {mergeTarget ? (
+                      <div className="space-y-3 text-sm">
+                        <p>
+                          Merge <strong>{mergeTarget.customer_name_enc}</strong> into{" "}
+                          <strong>{selected.customer_name_enc}</strong>? Their{" "}
+                          {mergeTarget.total_sessions ?? 0} visits,{" "}
+                          {formatMoney(Number(mergeTarget.total_spent ?? 0), cur)} spent and{" "}
+                          {mergeTarget.loyalty_points ?? 0} points move to{" "}
+                          {selected.customer_name_enc}, with their bills and bookings, and{" "}
+                          {mergeTarget.customer_name_enc} is removed from the list. This can't be
+                          undone here.
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          <Button size="sm" onClick={confirmMerge} disabled={merging}>
+                            {merging ? "Merging…" : "Merge"}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setMergeTarget(null)}
+                            disabled={merging}
+                          >
+                            Cancel
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <ul className="space-y-2">
+                        {samePhone.map((o) => (
+                          <li key={o.id} className="flex flex-wrap items-center gap-2 text-sm">
+                            <span className="min-w-0 flex-1">
+                              <span className="font-medium">{o.customer_name_enc}</span>
+                              <span className="ml-2 text-xs text-muted-foreground">
+                                {o.total_sessions ?? 0} visits ·{" "}
+                                {formatMoney(Number(o.total_spent ?? 0), cur)} ·{" "}
+                                {o.loyalty_points ?? 0} pts
+                              </span>
+                            </span>
+                            <Button size="sm" variant="outline" onClick={() => setMergeTarget(o)}>
+                              Merge into {selected.customer_name_enc}
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
               </div>
               <DialogFooter>
-                <Button variant="outline" onClick={() => setSelected(null)}>
+                <Button variant="outline" onClick={closeDetails}>
                   Close
                 </Button>
               </DialogFooter>

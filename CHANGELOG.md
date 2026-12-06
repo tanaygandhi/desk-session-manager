@@ -14,10 +14,19 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-12-06 — One phone, one customer + Merge customers
+
+- **Database** (migration `20261206_one_phone_one_customer`, dry-run on Test Cafe in a rolled-back transaction as the owner: same phone in another format found the existing customer, a new phone created one and a repeat didn't, a merge moved the session/points/email and deleted the duplicate, totals still matched the drift check, a staff-role login was refused; applied and read back):
+  - `find_or_create_customer(p_name, p_phone)`: same venue + same phone (last 10 digits) returns the existing customer; otherwise inserts. Per-phone advisory lock against two devices racing.
+  - `merge_customers(p_keep, p_merge)`: owner/manager only. Moves sessions, invoices, bookings, memberships, points and coupon uses; adds visits/spend/points; fills a missing email; keeps the merged row in `backup.customers_merged`; logs `customer.merge` in audit_log (ids and counts only).
+  - No unique phone index yet: WAGMI's 6 existing pairs need merging first.
+- `src/features/dashboard/dashboard.tsx`: session start uses `findOrCreateCustomer` (was a direct insert with no phone check). `src/features/sessions/start-session-form.tsx`: editing the name no longer drops a customer found by phone (how most duplicates were made), with a note when the typed name differs.
+- `src/features/customers/customer-lookup-view.tsx`: owners/managers see "N phone numbers are on more than one customer" with "Show only these"; a customer's details list others with the same phone and "Merge into …" with a confirm step. Rules in `src/features/customers/duplicates.ts` (+ tests). Demo venue (`?demo=1`) has made-up customers incl. two shared phones.
+
 ## 2026-12-06 — Hourly check: customer totals vs billed sessions (Incident #15 prevention)
 
 - **Database** (migration `20261206_smoke_customer_stats_drift`, dry-run on Test Cafe in a rolled-back transaction caught a planted mismatch; applied; live result `[]`): `smoke_customer_stats_drift()` (service role only) returns, per venue, how many customers' visits / spend differ from their billed sessions. Venue names and numbers only, no customer details.
-- `supabase/functions/smoke-test`: new `customer-stats` step (`customerDriftProblems` in `checks.ts`, tested). **Not deployed yet**: smoke-test is still v1 live.
+- `supabase/functions/smoke-test`: new `customer-stats` step (`customerDriftProblems` in `checks.ts`, tested). Deployed as smoke-test v3 (matches repo); first run: `customer-stats` passed.
 - Email alerts need the Supabase secrets `RESEND_API_KEY` and `ALERT_EMAIL`; `smoke_runs` shows 90 failed runs and 0 emails sent so far.
 
 ## 2026-12-06 — Start Session: Players buttons (1P, 2P, 3P ...)

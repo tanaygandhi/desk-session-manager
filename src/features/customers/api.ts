@@ -27,20 +27,32 @@ export async function listCustomers(limit = 100) {
   return data ?? [];
 }
 
-export async function createCustomer(name: string, phone?: string, email?: string) {
-  const tenantId = await getCurrentTenantId();
-  const { data, error } = await supabase
-    .from("customers")
-    .insert({
-      tenant_id: tenantId,
-      customer_name_enc: name,
-      customer_name_idx: name.toLowerCase().trim(),
-      customer_phone_enc: phone ?? null,
-      customer_phone_idx: phone?.replace(/\D/g, "") ?? null,
-      customer_email_enc: email ?? null,
-    })
-    .select()
-    .single();
+/**
+ * The customer for this phone number at this venue, created only if there
+ * isn't one yet (one phone, one customer). The database matches on the last
+ * 10 digits and locks per phone, so two devices can't create the same person.
+ */
+export async function findOrCreateCustomer(
+  name: string,
+  phone?: string,
+): Promise<{ created: boolean; customer: Record<string, unknown> & { id: string } }> {
+  const { data, error } = await supabase.rpc("find_or_create_customer", {
+    p_name: name,
+    p_phone: phone ?? null,
+  });
   if (error) throw error;
-  return data;
+  return data as { created: boolean; customer: Record<string, unknown> & { id: string } };
+}
+
+/**
+ * Owners and managers: move everything of `mergeId` (sessions, invoices,
+ * bookings, membership, points) to `keepId` and remove `mergeId`.
+ */
+export async function mergeCustomers(keepId: string, mergeId: string) {
+  const { data, error } = await supabase.rpc("merge_customers", {
+    p_keep: keepId,
+    p_merge: mergeId,
+  });
+  if (error) throw error;
+  return data as { ok: boolean; kept: string; moved_sessions: number; moved_invoices: number };
 }

@@ -13,6 +13,7 @@ import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { formatLastVisit, maskPhone } from "@/features/customers/format";
 import { searchCustomerByPhone, searchCustomers } from "@/features/customers/api";
+import { samePhone } from "@/features/customers/duplicates";
 import {
   type CustomerRecord,
   type MembershipPlan,
@@ -330,6 +331,15 @@ export function StartSessionForm({
                   <span>Last: {formatLastVisit(foundCustomer.last_visit)}</span>
                 )}
               </div>
+              {name.trim() &&
+                foundCustomer.customer_name_enc &&
+                name.trim().toLowerCase() !==
+                  String(foundCustomer.customer_name_enc).trim().toLowerCase() && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    This number is {foundCustomer.customer_name_enc}&apos;s. The visit and points go
+                    to {foundCustomer.customer_name_enc}; the session keeps the name typed above.
+                  </p>
+                )}
               {memberPlan && memberPlan.discount_percent > 0 && (
                 <p className="mt-1 text-xs text-emerald-600 dark:text-emerald-400">
                   {memberPlan.discount_percent}% member discount will apply at billing
@@ -354,8 +364,13 @@ export function StartSessionForm({
             onChange={(e) => {
               setName(e.target.value);
               if (errors.name) setErrors((p) => ({ ...p, name: undefined }));
-              setSelectedCustomerId(null);
-              setFoundCustomer(null);
+              // One phone, one customer: a customer found by this phone number
+              // stays linked when the name is edited (clearing it here is how
+              // most duplicate customers were made).
+              if (!foundCustomer || !samePhone(foundCustomer.customer_phone_enc, phone)) {
+                setSelectedCustomerId(null);
+                setFoundCustomer(null);
+              }
               handleCustomerSearch(e.target.value, "name");
             }}
             onBlur={() => {

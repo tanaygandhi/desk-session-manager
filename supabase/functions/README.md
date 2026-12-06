@@ -16,17 +16,17 @@ repo-relative file names and entrypoint `supabase/functions/<name>/index.ts`.
 
 ## Deployment status (as of 2026-12-06)
 
-| Function                 | Live | verify_jwt | Notes                                                                                                  |
-| ------------------------ | ---- | ---------- | ------------------------------------------------------------------------------------------------------ |
-| `stop-session`           | v17  | on         | matches repo                                                                                           |
-| `analytics-sheet`        | v1   | on         | matches repo; reports `configured:false` until the four `GOOGLE_*` secrets are set (see below)         |
-| `create-payment-order`   | v2   | off        | CORS fixed 2026-09-23                                                                                  |
-| `razorpay-webhook`       | v2   | off        | signature in `signature.ts`; booking update via `_pb_confirm_deposit`                                  |
-| `smoke-test`             | v1   | off        | hourly via pg_cron; needs `x-smoke-token`. **Repo ahead**: `customer-stats` step not deployed yet      |
-| `notify-booking`         | v4   | off        | matches repo; `ONESIGNAL_REST_API_KEY` set 2026-10-03; reports `no_subscribers` when no device matched |
-| `auth-pin`               | v5   | on         | not re-checked against repo on 2026-09-23                                                              |
-| `posthog-sync`           | v3   | on         | **not in this repo** -- nothing in the app calls it                                                    |
-| `admin-create-test-user` | v3   | on         | decommissioned stub (returns 410)                                                                      |
+| Function                 | Live | verify_jwt | Notes                                                                                                                              |
+| ------------------------ | ---- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `stop-session`           | v17  | on         | matches repo                                                                                                                       |
+| `analytics-sheet`        | v1   | on         | matches repo; reports `configured:false` until the four `GOOGLE_*` secrets are set (see below)                                     |
+| `create-payment-order`   | v2   | off        | CORS fixed 2026-09-23                                                                                                              |
+| `razorpay-webhook`       | v2   | off        | signature in `signature.ts`; booking update via `_pb_confirm_deposit`                                                              |
+| `smoke-test`             | v3   | off        | matches repo; hourly via pg_cron `smoke-test-hourly`; needs `x-smoke-token`; steps schema, zero-checkouts, customer-stats, booking |
+| `notify-booking`         | v4   | off        | matches repo; `ONESIGNAL_REST_API_KEY` set 2026-10-03; reports `no_subscribers` when no device matched                             |
+| `auth-pin`               | v5   | on         | not re-checked against repo on 2026-09-23                                                                                          |
+| `posthog-sync`           | v3   | on         | **not in this repo** -- nothing in the app calls it                                                                                |
+| `admin-create-test-user` | v3   | on         | decommissioned stub (returns 410)                                                                                                  |
 
 Keep this table honest whenever a function changes -- it's the one place
 that says what's actually running in production versus what's in git.
@@ -35,8 +35,8 @@ that says what's actually running in production versus what's in git.
 
 Runs the booking path for real on Test Cafe (anon key, public REST, captcha
 solved with the same `challenge.ts` the booking page uses), checks the schema
-for the traps behind Incident #5 and the ₹0-checkout pattern behind
-Incident #2, stores each run in `smoke_runs`, and emails on failure/recovery
+for the traps behind Incident #5, the ₹0-checkout pattern behind
+Incident #2 and customer totals drifting from billed sessions (Incident #15), stores each run in `smoke_runs`, and emails on failure/recovery
 (every 12h while still failing).
 
 - Run it after every migration or publish: `SELECT public.run_smoke_test();`

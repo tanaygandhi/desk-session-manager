@@ -24,18 +24,18 @@ caught it first, or the next entry looks the same as this one.
 
 ## Incident #1 — Paused sessions could not be billed (WAGMI)
 
-| | |
-|---|---|
-| **Date** | 2026-09-17 |
-| **Severity** | High — active revenue blocked for a live tenant |
-| **Tenant(s) affected** | WAGMI Gaming Lounge |
-| **Reported by** | Tenant, via WhatsApp screenshot forwarded by the founder |
-| **Status** | Fixed, deployed, and backlog cleared. `stop-session` v10 confirmed live and correct on 2026-09-18. The 4 sessions stuck paused by this bug were never re-billed by staff, so they were closed out via direct admin SQL (same formula `stop-session` uses — bills only up to the moment each was paused, excludes the stuck-paused time) for ₹590 each, ₹2,360 total. See "Backlog cleared" below for details. |
+|                        |                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Date**               | 2026-09-17                                                                                                                                                                                                                                                                                                                                                                                                    |
+| **Severity**           | High — active revenue blocked for a live tenant                                                                                                                                                                                                                                                                                                                                                               |
+| **Tenant(s) affected** | WAGMI Gaming Lounge                                                                                                                                                                                                                                                                                                                                                                                           |
+| **Reported by**        | Tenant, via WhatsApp screenshot forwarded by the founder                                                                                                                                                                                                                                                                                                                                                      |
+| **Status**             | Fixed, deployed, and backlog cleared. `stop-session` v10 confirmed live and correct on 2026-09-18. The 4 sessions stuck paused by this bug were never re-billed by staff, so they were closed out via direct admin SQL (same formula `stop-session` uses — bills only up to the moment each was paused, excludes the stuck-paused time) for ₹590 each, ₹2,360 total. See "Backlog cleared" below for details. |
 
 ### Symptom
 
 Staff clicked "Generate Bill" on a station and got a generic toast:
-*"Could not stop session. Please try again."* — repeatedly, with no way
+_"Could not stop session. Please try again."_ — repeatedly, with no way
 to proceed. By the time this was investigated, all three of WAGMI's open
 sessions (Mohd Saad ×2, abdulla) were stuck in this state.
 
@@ -49,7 +49,7 @@ sessions (Mohd Saad ×2, abdulla) were stuck in this state.
   bill) rejects the request outright — it has only ever accepted sessions
   with `status = 'active'`.
 - The client shows the same generic error for every failure reason, so
-  staff have no way to know *why* it failed.
+  staff have no way to know _why_ it failed.
 - Staff, reasonably, try pausing again as a "stop the clock while I sort
   this out" reaction — which doesn't help, since the session was already
   paused, and just adds to the confusion.
@@ -72,8 +72,8 @@ Two things compounded:
    pausing before billing was mandatory — because it never was supposed to
    be a rule in the first place; the server just silently required it.
 
-Neither side alone would have caused this: if the button had *warned* about
-paused sessions, or if the server had *silently ignored* pause state, the
+Neither side alone would have caused this: if the button had _warned_ about
+paused sessions, or if the server had _silently ignored_ pause state, the
 gap between the two wouldn't have surfaced as a hard failure. It took both
 being wrong in the same direction — client permits an action the server
 categorically rejects — for it to become a stuck session with no recovery
@@ -99,7 +99,7 @@ see "why didn't this get caught earlier" below).
 ### Why didn't this get caught earlier
 
 - **No tests existed for the session status state machine.** The billing
-  *math* safety net added in response to this incident (Vitest,
+  _math_ safety net added in response to this incident (Vitest,
   `src/lib/billing.ts` / `supabase/functions/stop-session/billing.ts`, the
   client/server cross-check suite) would **not** have caught this specific
   bug — those tests verify dollar amounts are computed correctly, not which
@@ -113,7 +113,7 @@ see "why didn't this get caught earlier" below).
 - **The edge function's source didn't live in git** until the safety-net
   work that followed this incident. There was no diff to review, no
   history to grep, nothing to point a test at — it only existed as
-  something pasted into a dashboard. This made the bug harder to *find*
+  something pasted into a dashboard. This made the bug harder to _find_
   once reported (had to reconstruct the live behavior from scratch) and
   impossible to have caught via any kind of review beforehand.
 
@@ -123,7 +123,7 @@ A day after the fix shipped, a routine health check found the 4 sessions from
 this incident (`PS5-2`, `PS5-4`, `PS5-6`, `PS5-3`) still sitting `paused` —
 staff never came back to re-click "Generate Bill" on them, even though the
 fix would have worked. Also found, unrelated to this incident: a 5th session
-on a *different* tenant record also named "WAGMI Gaming" (created 2026-08-21,
+on a _different_ tenant record also named "WAGMI Gaming" (created 2026-08-21,
 8 lifetime sessions, last activity 2026-08-31) still marked `active` after 18
 days — an orphaned session on what looks like an abandoned earlier signup,
 not the tenant WAGMI has actually been using (that one has 54 sessions, most
@@ -180,13 +180,13 @@ earlier" above even further than already written.
 
 ## Incident #2 — Every checkout silently failed and voided at ₹0 (all tenants)
 
-| | |
-|---|---|
-| **Date** | 2026-09-19 (found); broken since the v10 deploy on 2026-09-17 |
-| **Severity** | Critical — no payment could be collected on any tenant, and the failures were hidden as ₹0 sessions |
-| **Tenant(s) affected** | All. Confirmed on Bold Base Co-Work (reported) and WAGMI GAMING (2 sessions voided on 2026-09-18) |
-| **Reported by** | Atharva (Bold Base Co-Work owner), via WhatsApp: "when I click collect payment when ending a session it does not let me end it" |
-| **Status** | Fixed and verified live. `stop-session` v11 deployed 2026-09-19; Atharva's real UPI checkout completed at ₹118 and wrote its audit row. WAGMI's two voided sessions still need re-billing (see Follow-up). |
+|                        |                                                                                                                                                                                                            |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Date**               | 2026-09-19 (found); broken since the v10 deploy on 2026-09-17                                                                                                                                              |
+| **Severity**           | Critical — no payment could be collected on any tenant, and the failures were hidden as ₹0 sessions                                                                                                        |
+| **Tenant(s) affected** | All. Confirmed on Bold Base Co-Work (reported) and WAGMI GAMING (2 sessions voided on 2026-09-18)                                                                                                          |
+| **Reported by**        | Atharva (Bold Base Co-Work owner), via WhatsApp: "when I click collect payment when ending a session it does not let me end it"                                                                            |
+| **Status**             | Fixed and verified live. `stop-session` v11 deployed 2026-09-19; Atharva's real UPI checkout completed at ₹118 and wrote its audit row. WAGMI's two voided sessions still need re-billing (see Follow-up). |
 
 ### Symptom
 
@@ -214,7 +214,7 @@ the app's fallback, the session closed as `payment_method = free`, ₹0, with
 `stop-session` built its "service role" client like this:
 
 ```ts
-createClient(URL, SERVICE_ROLE_KEY, { global: { headers: { Authorization: authHeader } } })
+createClient(URL, SERVICE_ROLE_KEY, { global: { headers: { Authorization: authHeader } } });
 ```
 
 Forwarding the caller's `Authorization` header makes PostgREST run every query
@@ -273,8 +273,8 @@ audit row.
   instead. Never auto-close a session at ₹0 on a failure.
 - Add a smoke test that runs a real checkout through `stop-session` as a
   non-admin user, so an RLS/function mismatch fails a check instead of
-  production. *(2026-09-23: the hourly `smoke-test` covers booking and schema;
-  checkout still needs a Test Cafe staff login.)*
+  production. _(2026-09-23: the hourly `smoke-test` covers booking and schema;
+  checkout still needs a Test Cafe staff login.)_
 - ~~Alert on `free` payment share per tenant per day.~~ **Done 2026-09-23:**
   `smoke_zero_checkouts()` in the hourly smoke test (email once
   `RESEND_API_KEY`/`ALERT_EMAIL` are set).
@@ -290,12 +290,12 @@ audit row.
 
 ## Incident #3 — Receipt printed on one page followed by 4-6 blank pages
 
-| | |
-|---|---|
-| **Date** | 2026-09-20 (reported; an earlier fix, `6d2dd95`, had not fully resolved it) |
-| **Severity** | Low-Medium — wasted paper at the counter; receipt itself printed correctly |
-| **Tenant(s) affected** | Any tenant printing an invoice (reported at WAGMI) |
-| **Status** | Fixed in `src/styles.css`; verified by printing a reproduction to PDF (4 pages -> 1). Live after publish. |
+|                        |                                                                                                           |
+| ---------------------- | --------------------------------------------------------------------------------------------------------- |
+| **Date**               | 2026-09-20 (reported; an earlier fix, `6d2dd95`, had not fully resolved it)                               |
+| **Severity**           | Low-Medium — wasted paper at the counter; receipt itself printed correctly                                |
+| **Tenant(s) affected** | Any tenant printing an invoice (reported at WAGMI)                                                        |
+| **Status**             | Fixed in `src/styles.css`; verified by printing a reproduction to PDF (4 pages -> 1). Live after publish. |
 
 ### Root cause
 
@@ -304,7 +304,7 @@ made only `.byob-receipt` visible. `visibility: hidden` keeps an element's
 layout box, so the whole dashboard (tall, `min-h-screen`) was still laid out —
 invisibly — across several sheets, and the receipt was followed by that many
 blank pages. The earlier fix only stopped the dialog wrapper from blanking the
-*first* page (fixed + translate); it left the layout footprint in place.
+_first_ page (fixed + translate); it left the layout footprint in place.
 Radix also locks page scroll with `body[data-scroll-locked]`
 (`overflow: hidden; position: relative`), which a print layout doesn't want.
 
@@ -393,13 +393,13 @@ that a database value of `tax_enabled = false` wins over the default of ON.
 
 ## Incident #5 — Every online booking fails at "Confirm" on the published site (all venues, incl. WAGMI)
 
-| | |
-|---|---|
-| **Date** | 2026-09-23 (found during a full health check); broken since 2026-09-22 05:21 UTC |
-| **Severity** | High — the public booking page for the only venue with booking enabled (WAGMI) cannot create a booking. Latent so far: no real visitor has reached Confirm since the break (edge logs), so no booking is known to be lost. |
-| **Tenant(s) affected** | Every venue with booking enabled. Today that is only WAGMI GAMING (`wagmigaminglounge` / `233A`). |
-| **Reported by** | Found by Claude during the 2026-09-23 audit, not by a tenant |
-| **Status** | **Fixed 2026-09-23** (migration `20260923_fix_booking_overloads`). Verified by a real booking through the unchanged published site on Test Cafe (ref `BC8A0EEB`), and the direct captcha-less call now returns `permission denied` (42501). Publishing current `main` is still recommended so the live client matches the DB. |
+|                        |                                                                                                                                                                                                                                                                                                                               |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Date**               | 2026-09-23 (found during a full health check); broken since 2026-09-22 05:21 UTC                                                                                                                                                                                                                                              |
+| **Severity**           | High — the public booking page for the only venue with booking enabled (WAGMI) cannot create a booking. Latent so far: no real visitor has reached Confirm since the break (edge logs), so no booking is known to be lost.                                                                                                    |
+| **Tenant(s) affected** | Every venue with booking enabled. Today that is only WAGMI GAMING (`wagmigaminglounge` / `233A`).                                                                                                                                                                                                                             |
+| **Reported by**        | Found by Claude during the 2026-09-23 audit, not by a tenant                                                                                                                                                                                                                                                                  |
+| **Status**             | **Fixed 2026-09-23** (migration `20260923_fix_booking_overloads`). Verified by a real booking through the unchanged published site on Test Cafe (ref `BC8A0EEB`), and the direct captcha-less call now returns `permission denied` (42501). Publishing current `main` is still recommended so the live client matches the DB. |
 
 ### Symptom
 
@@ -467,7 +467,7 @@ per hour, 3 open per phone, 50 pending per venue, slot locking) still hold.
    is the old behaviour). The REVOKE closes the captcha bypass. Record it as a
    migration file.
 2. **Publish** the current `main` in Lovable so the live client matches the
-   database the Sep 22 work was written against. *(Still to do — founder's action.)*
+   database the Sep 22 work was written against. _(Still to do — founder's action.)_
 3. `security/booking-pentest.sh` now sends `p_tnc_accepted`, requires the
    captcha-less function to fail with 42501 specifically (both signatures), and
    checks that a call without `p_tnc_accepted` still resolves to one function.
@@ -490,7 +490,7 @@ per hour, 3 open per phone, 50 pending per venue, slot locking) still hold.
 5. **The pentest script would have given a false pass on the bypass.**
    `security/booking-pentest.sh` also omits `p_tnc_accepted`, so its booking
    checks now fail with PGRST203, and its "old public_create_booking is closed
-   to anon" check (line 204) passes on *any* response with a `code` field —
+   to anon" check (line 204) passes on _any_ response with a `code` field —
    which PGRST203 has. Even a re-run would have reported the bypass as closed.
    Confirmed live on Test Cafe during the audit: calling the 12-arg
    `public_create_booking` directly with no captcha created booking `F524BC87`.
@@ -510,13 +510,13 @@ per hour, 3 open per phone, 50 pending per venue, slot locking) still hold.
 
 ## Incident #6 — "Cancel Session (no charge)" recorded the full price as revenue (WAGMI)
 
-| | |
-|---|---|
-| **Date** | 2026-09-23 (found while fixing health-check item 7); present since the first build (2026-08-09) |
-| **Severity** | Medium — WAGMI's revenue figures are overstated; no customer was charged extra (staff collect money at the counter, and the screen said "no charge"). |
-| **Tenant(s) affected** | WAGMI GAMING: 14 sessions, ₹5,253.40, 2026-09-10 → 2026-09-23. The dormant duplicate "WAGMI Gaming": 5 sessions, ₹2,867.40, 2026-08-23. No other venue. |
-| **Reported by** | Found by Claude, not by a tenant |
-| **Status** | **Code fixed 2026-09-23 (in `main`, live once published in Lovable).** The 19 existing rows are **not** corrected yet -- that changes a real venue's books, so it is the founder's call (see Follow-up). |
+|                        |                                                                                                                                                                                                          |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Date**               | 2026-09-23 (found while fixing health-check item 7); present since the first build (2026-08-09)                                                                                                          |
+| **Severity**           | Medium — WAGMI's revenue figures are overstated; no customer was charged extra (staff collect money at the counter, and the screen said "no charge").                                                    |
+| **Tenant(s) affected** | WAGMI GAMING: 14 sessions, ₹5,253.40, 2026-09-10 → 2026-09-23. The dormant duplicate "WAGMI Gaming": 5 sessions, ₹2,867.40, 2026-08-23. No other venue.                                                  |
+| **Reported by**        | Found by Claude, not by a tenant                                                                                                                                                                         |
+| **Status**             | **Code fixed 2026-09-23 (in `main`, live once published in Lovable).** The 19 existing rows are **not** corrected yet -- that changes a real venue's books, so it is the founder's call (see Follow-up). |
 
 ### Symptom
 
@@ -553,8 +553,8 @@ invisible: a failing billing call turned into a successful-looking free close.
   (already closed on another device) counts as done.
 - `src/routes/index.tsx`: `remoteStop` and its fallback are gone. The dialog
   waits for the server. If the cancel fails, the station stays occupied, the
-  dialog stays open, and staff see *"Couldn't cancel this session -- the
-  session is still running"*. The button shows "Cancelling…" and can't be
+  dialog stays open, and staff see _"Couldn't cancel this session -- the
+  session is still running"_. The button shows "Cancelling…" and can't be
   double-tapped.
 - `void_session` itself was already safe (server-computed, tenant-scoped); it
   is now callable only by logged-in users (health-check item 8, same day).
@@ -585,7 +585,7 @@ invisible: a failing billing call turned into a successful-looking free close.
 - **Correct the 19 rows (founder decision) — superseded by the line above; kept for the proposal.** Proposed: set them to what the
   button promised -- `total_charged/subtotal/tax_amount = 0`,
   `payment_method = 'free'`, `discount_reason = 'Ended without billing
-  (corrected, Incident #6)'` -- write an audit row per session, then re-run the
+(corrected, Incident #6)'` -- write an audit row per session, then re-run the
   rollups for the affected days. Four of WAGMI's 14 closed at the same instant
   (2026-09-18 03:47:29.924666 UTC) and may have been closed by a database-side
   cleanup rather than the button; confirm those with WAGMI before changing them.
@@ -598,13 +598,13 @@ invisible: a failing billing call turned into a successful-looking free close.
 
 ## Incident #7 — Station transfer never reaches the server (all venues)
 
-| | |
-|---|---|
-| **Date** | 2026-09-23 (found in the E2E walkthrough on a fresh test venue); broken since 2026-08-21 (commit `34dd564`) |
-| **Severity** | Medium — no money lost (billing follows the session, not the station), but the station board is wrong after any transfer. |
-| **Tenant(s) affected** | Every venue that has used Transfer. `station_transfers` has **0 rows ever**, so no transfer has ever been saved. |
-| **Reported by** | Found by Claude, not by a tenant |
-| **Status** | **Fixed in code 2026-09-27** (`src/features/stations/transfer.ts`); live once `main` is published. Verified: the new call resolves on prod's API (old shape: PGRST202), and a replayed transfer as a venue owner moved the session, freed/occupied the right stations and wrote a `station_transfers` row. Not yet click-tested in the app (needs a staff login). |
+|                        |                                                                                                                                                                                                                                                                                                                                                                   |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Date**               | 2026-09-23 (found in the E2E walkthrough on a fresh test venue); broken since 2026-08-21 (commit `34dd564`)                                                                                                                                                                                                                                                       |
+| **Severity**           | Medium — no money lost (billing follows the session, not the station), but the station board is wrong after any transfer.                                                                                                                                                                                                                                         |
+| **Tenant(s) affected** | Every venue that has used Transfer. `station_transfers` has **0 rows ever**, so no transfer has ever been saved.                                                                                                                                                                                                                                                  |
+| **Reported by**        | Found by Claude, not by a tenant                                                                                                                                                                                                                                                                                                                                  |
+| **Status**             | **Fixed in code 2026-09-27** (`src/features/stations/transfer.ts`); live once `main` is published. Verified: the new call resolves on prod's API (old shape: PGRST202), and a replayed transfer as a venue owner moved the session, freed/occupied the right stations and wrote a `station_transfers` row. Not yet click-tested in the app (needs a staff login). |
 
 ### Symptom
 
@@ -640,21 +640,21 @@ screen anyway.
 1. **Optimistic UI with a silent fallback** again ("using local state"), the same
    pattern behind Incidents #2 and #6.
 2. **Nothing checks client RPC calls against the database's signatures.** The
-   2026-09-23 prod check compared function *names* the app calls with the DB, not
+   2026-09-23 prod check compared function _names_ the app calls with the DB, not
    their arguments.
 3. **No end-to-end walkthrough** of staff flows on a real venue until today.
 
 ---
 
-## Incident #8 — Checkout picks the billing block from the rate card's *name*, not its unit (WAGMI)
+## Incident #8 — Checkout picks the billing block from the rate card's _name_, not its unit (WAGMI)
 
-| | |
-|---|---|
-| **Date** | 2026-09-27 (found in the code audit) |
-| **Severity** | Medium — live under-billing on WAGMI; staff see a "Billed ₹X, but the screen showed ₹Y" warning and the invoice uses the lower, wrong figure. |
-| **Tenant(s) affected** | WAGMI GAMING (cards added 2026-09-26/27): "sim racing" ₹150, "vr" ₹250, "sim plus vr" ₹350, all *per 30 min*, billed per hour. So far: 2 "sim racing" sessions (152 min) billed ₹450 instead of about ₹900. Also mis-set: "Regular 30" ₹50 marked *per hour* but billed in 30-min blocks. Latent elsewhere: WAGMI Repair's and Bold Base's *fixed* cards would be billed per hour. |
-| **Reported by** | Found by Claude, not by a tenant |
-| **Status** | **Fixed and deployed 2026-10-11** (`stop-session` v14; it had stayed on v13 from 2026-09-19 for two weeks after the code fix). Damage while undeployed, found in the 2026-10-11 audit: WAGMI's "ps5 night" card (₹1,000 *fixed*, first used 2026-10-08) was billed ₹3,000 cash for a 2h20m session on 2026-10-09, ₹2,000 over what the screen showed -- either the drawer is ₹2,000 short of the books or the customer overpaid; to confirm with WAGMI. Four "sim racing" sessions (2026-09-26 to 10-03) were billed ₹750 under. Lesson: a fix to an edge function isn't done until it's deployed; the audit now compares the deployed version's date with the last commit touching `supabase/functions/`. Original note: fixed in code 2026-09-27 (the Supabase deploy tool was unavailable in that session). `blockMinutesFor` now lives in both billing modules and the checkout reads `rate_cards.unit`; `src/lib/billing.cross-check.test.ts` pins screen and server to the same block for WAGMI's real cards. Until deployed, checkout keeps billing these cards by name. Note: WAGMI's "Regular 30" card is set to *per hour* at ₹50, so after the deploy it bills hourly (as the screen already shows) — WAGMI may want to change that card's unit. |
+|                        |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Date**               | 2026-09-27 (found in the code audit)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| **Severity**           | Medium — live under-billing on WAGMI; staff see a "Billed ₹X, but the screen showed ₹Y" warning and the invoice uses the lower, wrong figure.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| **Tenant(s) affected** | WAGMI GAMING (cards added 2026-09-26/27): "sim racing" ₹150, "vr" ₹250, "sim plus vr" ₹350, all _per 30 min_, billed per hour. So far: 2 "sim racing" sessions (152 min) billed ₹450 instead of about ₹900. Also mis-set: "Regular 30" ₹50 marked _per hour_ but billed in 30-min blocks. Latent elsewhere: WAGMI Repair's and Bold Base's _fixed_ cards would be billed per hour.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| **Reported by**        | Found by Claude, not by a tenant                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| **Status**             | **Fixed and deployed 2026-10-11** (`stop-session` v14; it had stayed on v13 from 2026-09-19 for two weeks after the code fix). Damage while undeployed, found in the 2026-10-11 audit: WAGMI's "ps5 night" card (₹1,000 _fixed_, first used 2026-10-08) was billed ₹3,000 cash for a 2h20m session on 2026-10-09, ₹2,000 over what the screen showed -- either the drawer is ₹2,000 short of the books or the customer overpaid; to confirm with WAGMI. Four "sim racing" sessions (2026-09-26 to 10-03) were billed ₹750 under. Lesson: a fix to an edge function isn't done until it's deployed; the audit now compares the deployed version's date with the last commit touching `supabase/functions/`. Original note: fixed in code 2026-09-27 (the Supabase deploy tool was unavailable in that session). `blockMinutesFor` now lives in both billing modules and the checkout reads `rate_cards.unit`; `src/lib/billing.cross-check.test.ts` pins screen and server to the same block for WAGMI's real cards. Until deployed, checkout keeps billing these cards by name. Note: WAGMI's "Regular 30" card is set to _per hour_ at ₹50, so after the deploy it bills hourly (as the screen already shows) — WAGMI may want to change that card's unit. |
 
 ### Root cause
 
@@ -676,13 +676,13 @@ rolled-back replay on WAGMI's actual cards.
 
 ## Incident #9 — A password-reset link logs you straight in, without setting a new password
 
-| | |
-|---|---|
-| **Date** | 2026-09-27 (reported by the founder after testing a reset on the live site) |
-| **Severity** | High (security) — anyone who can open the reset email gets a full signed-in session and is never made to change the password; the dashboard opens as if it were a normal login. |
-| **Tenant(s) affected** | Every email/password account. |
-| **Reported by** | Founder |
-| **Status** | **Fixed in code 2026-09-27**, live once `main` is published. To confirm on the live site: request a reset, open the link, then try to open the home page — it must send you back to "Set a new password". |
+|                        |                                                                                                                                                                                                           |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Date**               | 2026-09-27 (reported by the founder after testing a reset on the live site)                                                                                                                               |
+| **Severity**           | High (security) — anyone who can open the reset email gets a full signed-in session and is never made to change the password; the dashboard opens as if it were a normal login.                           |
+| **Tenant(s) affected** | Every email/password account.                                                                                                                                                                             |
+| **Reported by**        | Founder                                                                                                                                                                                                   |
+| **Status**             | **Fixed in code 2026-09-27**, live once `main` is published. To confirm on the live site: request a reset, open the link, then try to open the home page — it must send you back to "Set a new password". |
 
 ### Root cause
 
@@ -710,13 +710,13 @@ id means a later ordinary login is never mistaken for a recovery.
 
 ## Incident #10 — Shift panel and end-of-shift summary always show ₹0 (all venues)
 
-| | |
-|---|---|
-| **Date** | 2026-10-02 (QA round 2, item C2) |
-| **Severity** | High (money reporting) — the shift panel showed Revenue 0 / Sessions 0 / Cash 0 all shift, and ending a shift would have saved and shown zeros, so a cash-drawer count against it could never match. |
+|                        |                                                                                                                                                                                                                           |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Date**               | 2026-10-02 (QA round 2, item C2)                                                                                                                                                                                          |
+| **Severity**           | High (money reporting) — the shift panel showed Revenue 0 / Sessions 0 / Cash 0 all shift, and ending a shift would have saved and shown zeros, so a cash-drawer count against it could never match.                      |
 | **Tenant(s) affected** | Every venue that uses shifts. WAGMI's shift has been open since 6 Sep with 147 sessions (₹65,344.56) billed in it; it would have ended as ₹0. No ended shift held real totals yet (1 shift ever ended, an 8-second test). |
-| **Reported by** | QA test run (`tanay+2` test venue) |
-| **Status** | **Database fixed and live 2026-10-02** (migration `20261002_shift_totals.sql`); panel fix live once `main` is published. |
+| **Reported by**        | QA test run (`tanay+2` test venue)                                                                                                                                                                                        |
+| **Status**             | **Database fixed and live 2026-10-02** (migration `20261002_shift_totals.sql`); panel fix live once `main` is published.                                                                                                  |
 
 ### Root cause
 
@@ -750,13 +750,13 @@ shape the panel reads. The panel asks for live totals on open and every 20 s
 
 ## Incident #11 — Food and drink drop off a station's running total after a reload or transfer
 
-| | |
-|---|---|
-| **Date** | 2026-10-02 (QA round 2, item C3) |
-| **Severity** | Medium (money display) — the card's running total and tab lost the F&B lines after any station reload (a transfer, a page refresh, another device's change), so staff could quote a customer less than the bill. The bill itself was always right (checkout reads the orders). |
-| **Tenant(s) affected** | Every venue selling F&B on sessions. |
-| **Reported by** | QA test run (transfer PS5 → PC: €101.50 → €99) |
-| **Status** | **Fixed in code 2026-10-02**, live once `main` is published. |
+|                        |                                                                                                                                                                                                                                                                                |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Date**               | 2026-10-02 (QA round 2, item C3)                                                                                                                                                                                                                                               |
+| **Severity**           | Medium (money display) — the card's running total and tab lost the F&B lines after any station reload (a transfer, a page refresh, another device's change), so staff could quote a customer less than the bill. The bill itself was always right (checkout reads the orders). |
+| **Tenant(s) affected** | Every venue selling F&B on sessions.                                                                                                                                                                                                                                           |
+| **Reported by**        | QA test run (transfer PS5 → PC: €101.50 → €99)                                                                                                                                                                                                                                 |
+| **Status**             | **Fixed in code 2026-10-02**, live once `main` is published.                                                                                                                                                                                                                   |
 
 ### Root cause
 
@@ -778,13 +778,13 @@ adding an item and reading the total.
 
 ## Incident #12 — "Any station" bookings double-book a station; refused bookings show as saved
 
-| | |
-|---|---|
-| **Date** | 2026-10-03 (QA round 3, items R1, R5, R14) |
-| **Severity** | High (bookings) — a venue could promise the same station to two customers at once. No real impact: WAGMI has never made a booking; only test venues had any. |
-| **Tenant(s) affected** | Every venue using staff bookings (online bookings were not affected). |
-| **Reported by** | QA test run: PS5 1 booked 18:00–19:00, then "PS5, Any station" at 18:30 was confirmed with one PS5. |
-| **Status** | **Fixed on the server 2026-10-03** (migrations `20261003_booking_checks`, `20261003_booking_midnight_checkin`, live); app fixes live once `main` is published. |
+|                        |                                                                                                                                                                |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Date**               | 2026-10-03 (QA round 3, items R1, R5, R14)                                                                                                                     |
+| **Severity**           | High (bookings) — a venue could promise the same station to two customers at once. No real impact: WAGMI has never made a booking; only test venues had any.   |
+| **Tenant(s) affected** | Every venue using staff bookings (online bookings were not affected).                                                                                          |
+| **Reported by**        | QA test run: PS5 1 booked 18:00–19:00, then "PS5, Any station" at 18:30 was confirmed with one PS5.                                                            |
+| **Status**             | **Fixed on the server 2026-10-03** (migrations `20261003_booking_checks`, `20261003_booking_midnight_checkin`, live); app fixes live once `main` is published. |
 
 ### Root cause
 
@@ -820,13 +820,13 @@ server refusal behind what looked like success.
 
 ## Incident #13 — F&B Quick Sale can't be checked out on a phone
 
-| | |
-|---|---|
-| **Date** | 2026-10-11 (found in the Impeccable critique; present since the first version, 2026-08-06) |
-| **Severity** | High for phone users — a standalone food and drink sale could not be finished on a phone: tapping Checkout opened Invoices. Tablets and desktops were unaffected (no bottom bar there, and desktop has its own cart panel). |
-| **Tenant(s) affected** | Any venue selling F&B from a phone (screens under 768px). |
-| **Reported by** | Found by Claude (critique hit-test), not by a tenant |
-| **Status** | **Fixed 2026-10-11**; live once `main` is published. |
+|                        |                                                                                                                                                                                                                             |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Date**               | 2026-10-11 (found in the Impeccable critique; present since the first version, 2026-08-06)                                                                                                                                  |
+| **Severity**           | High for phone users — a standalone food and drink sale could not be finished on a phone: tapping Checkout opened Invoices. Tablets and desktops were unaffected (no bottom bar there, and desktop has its own cart panel). |
+| **Tenant(s) affected** | Any venue selling F&B from a phone (screens under 768px).                                                                                                                                                                   |
+| **Reported by**        | Found by Claude (critique hit-test), not by a tenant                                                                                                                                                                        |
+| **Status**             | **Fixed 2026-10-11**; live once `main` is published.                                                                                                                                                                        |
 
 ### Root cause
 
@@ -844,18 +844,17 @@ of it on phones (`md:bottom-0` on tablets), with a spacer so it never covers the
 last row of items. Verified at 375x812: the element under Checkout's centre is
 Checkout itself (`document.elementFromPoint`).
 
-
 ---
 
 ## Incident #14 — Owners stuck on the 2FA set-up screen from 1 Nov
 
-| | |
-|---|---|
-| **Date** | 2026-11-01 → 2026-11-03 |
-| **Severity** | High — owners without 2FA couldn't open the dashboard without setting it up, and clients couldn't work out how. Staff PIN sign-in was unaffected. |
-| **Tenant(s) affected** | Every venue whose owner hadn't set up 2FA: all of them, WAGMI included (only one owner account on prod had a verified factor). |
-| **Reported by** | The user, on behalf of clients ("clients are not able to figure it out") |
-| **Status** | **Fixed 2026-11-03**: the deadline moved to 10 Dec; live once `main` is published (Earth deploys on push). |
+|                        |                                                                                                                                                   |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Date**               | 2026-11-01 → 2026-11-03                                                                                                                           |
+| **Severity**           | High — owners without 2FA couldn't open the dashboard without setting it up, and clients couldn't work out how. Staff PIN sign-in was unaffected. |
+| **Tenant(s) affected** | Every venue whose owner hadn't set up 2FA: all of them, WAGMI included (only one owner account on prod had a verified factor).                    |
+| **Reported by**        | The user, on behalf of clients ("clients are not able to figure it out")                                                                          |
+| **Status**             | **Fixed 2026-11-03**: the deadline moved to 10 Dec; live once `main` is published (Earth deploys on push).                                        |
 
 ### Root cause
 
@@ -886,13 +885,13 @@ countdown on the prompt plus a short how-to (which app to install, where to scan
 
 ## Incident #15 — Customer visits and spend under-counted for 12 weeks (WAGMI)
 
-| | |
-|---|---|
-| **Date** | 2026-09-17 to 2026-12-06 (found 2026-12-06) |
-| **Severity** | Medium — wrong numbers shown to staff; no bill, payment, invoice or points balance was affected |
-| **Tenant(s) affected** | WAGMI Gaming Lounge (140 of 209 customers); one customer at Bold Base Co-Work |
-| **Reported by** | Found while checking a suspected (different) trigger bug |
-| **Status** | Fixed and repaired. Trigger fixed (`20261206_customer_stats_paused`); every customer recalculated from billed sessions (`20261206_customer_stats_recalc`, owner approved after reviewing the per-customer list; dry run changed exactly the expected 141 rows; read back: 0 mismatches at every venue). Old values in `backup.customers_stats_20261206`. |
+|                        |                                                                                                                                                                                                                                                                                                                                                          |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Date**               | 2026-09-17 to 2026-12-06 (found 2026-12-06)                                                                                                                                                                                                                                                                                                              |
+| **Severity**           | Medium — wrong numbers shown to staff; no bill, payment, invoice or points balance was affected                                                                                                                                                                                                                                                          |
+| **Tenant(s) affected** | WAGMI Gaming Lounge (140 of 209 customers); one customer at Bold Base Co-Work                                                                                                                                                                                                                                                                            |
+| **Reported by**        | Found while checking a suspected (different) trigger bug                                                                                                                                                                                                                                                                                                 |
+| **Status**             | Fixed and repaired. Trigger fixed (`20261206_customer_stats_paused`); every customer recalculated from billed sessions (`20261206_customer_stats_recalc`, owner approved after reviewing the per-customer list; dry run changed exactly the expected 141 rows; read back: 0 mismatches at every venue). Old values in `backup.customers_stats_20261206`. |
 
 ### Symptom
 
@@ -944,13 +943,17 @@ to the event it means ("a session was billed"). Incident #1 added a second way t
 - All customers recalculated from billed sessions (backup first). A cancel bills at ₹0 and counts
   as a visit, as before.
 
-### Prevention (proposed, not built yet)
+### Prevention
 
-- **Drift check:** a database check that compares every venue's customer totals with its billed
-  sessions, run by the hourly smoke test, alerting on any mismatch. It would have caught this in
-  the first week.
+- **Drift check (built 2026-12-06):** `smoke_customer_stats_drift()` compares every venue's
+  customer totals with its billed sessions; the hourly smoke test (v3) fails its `customer-stats`
+  step on any mismatch. First live run passed. Emails need `RESEND_API_KEY` / `ALERT_EMAIL` set.
 - **Process:** before changing which statuses a session can move between, list every trigger
   `WHEN` clause and function that names those statuses (one SQL query) and check each.
 - **Related, found in the same check:** nothing stops a phone number being saved on two customers;
   6 phones at WAGMI are on 2 records each (3 look like typos of one person, 1 test, 2 shared
   phones). A customer created at session start isn't checked against existing phones.
+  **Built 2026-12-06:** `find_or_create_customer` (same phone, last 10 digits, links to the
+  existing customer; per-phone lock), the start form keeps a phone-matched customer when the name
+  is edited, and owners/managers can merge the existing pairs from Customers (`merge_customers`,
+  backup in `backup.customers_merged`, `customer.merge` in audit_log).

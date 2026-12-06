@@ -456,6 +456,17 @@ function data() {
         is_home: false,
       },
     ],
+    // Made-up customers; two pairs share a phone so the Customers screen's
+    // "same phone" notice and Merge can be designed and checked.
+    list_customers: [
+      demoCustomer("dc1", "Priya S", "9000000101", 14, 4210, 120, -1),
+      demoCustomer("dc2", "Priya Sharma", "+91 90000 00101", 2, 460, 15, -20),
+      demoCustomer("dc3", "Arjun K", "9000000102", 9, 2890, 60, -2),
+      demoCustomer("dc4", "Rahul M", "9000000103", 6, 1540, 30, -5),
+      demoCustomer("dc5", "Rahul", "9000000103", 1, 150, 0, -40),
+      demoCustomer("dc6", "Vikram R", "9000000104", 3, 885, 10, -9),
+    ],
+    merge_customers: { ok: true, kept: "dc1", moved_sessions: 2, moved_invoices: 2 },
     // ?plan=free|delta|sigma (default sigma) previews the plan tiers.
     my_plan: demoPlan(),
     shift_summary: {
@@ -629,6 +640,28 @@ function demoPlan() {
 }
 
 /** Installs the demo venue when `?demo=1` was used. Must run before the Supabase client is created. */
+function demoCustomer(
+  id: string,
+  name: string,
+  phone: string,
+  visits: number,
+  spent: number,
+  points: number,
+  lastVisitDaysAgo: number,
+) {
+  return {
+    id,
+    customer_name_enc: name,
+    customer_phone_enc: phone,
+    total_sessions: visits,
+    total_spent: spent,
+    loyalty_points: points,
+    last_visit: new Date(Date.now() + lastVisitDaysAgo * 86_400_000).toISOString(),
+    active_membership_id: null,
+    plan_name: null,
+  };
+}
+
 export function installDemoVenue(supabaseUrl: string): boolean {
   if (typeof window === "undefined" || !demoOn()) return false;
   const ref = new URL(supabaseUrl).hostname.split(".")[0];

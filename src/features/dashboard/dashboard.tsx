@@ -78,7 +78,8 @@ import {
   subscribeStations,
 } from "@/features/stations/api";
 import { fetchInvoiceDetail, generateInvoiceForSession } from "@/features/invoices/api";
-import { listCustomers, createCustomer } from "@/features/customers/api";
+import { findOrCreateCustomer, listCustomers, mergeCustomers } from "@/features/customers/api";
+import { applyMerge } from "@/features/customers/duplicates";
 import {
   listMembershipPlans,
   assignMembership,
@@ -628,6 +629,25 @@ export function Dashboard({
   }, []);
 
   /** Server first (audit M4): the screen changes only once the membership is saved. */
+  /** Owners/managers: merge a duplicate into the customer kept. True once the server has done it. */
+  const handleMergeCustomers = async (keepId: string, mergeId: string): Promise<boolean> => {
+    try {
+      const res = await mergeCustomers(keepId, mergeId);
+      setCustomers((prev) => applyMerge(prev, keepId, mergeId));
+      track("customers_merged", { moved_sessions: res?.moved_sessions ?? 0 });
+      toast.success("Customers merged", {
+        description: `${res?.moved_sessions ?? 0} visit${res?.moved_sessions === 1 ? "" : "s"} moved.`,
+      });
+      return true;
+    } catch (err) {
+      console.warn("[Supabase] merge_customers failed:", (err as Error)?.message);
+      toast.error("Couldn't merge these customers", {
+        description: (err as Error)?.message || "Nothing was changed. Try again.",
+      });
+      return false;
+    }
+  };
+
   const handleAssignPlan = async (customerId: string, planId: string | null): Promise<boolean> => {
     if (!planId) {
       // There is no server call to end a membership yet; the old "None" only
@@ -775,23 +795,23 @@ export function Dashboard({
 
     // Every session should link to a real customers row (members, loyalty). A
     // failure here doesn't block play: the session still records the name.
+    // One phone, one customer: a phone the venue already has links to that
+    // customer instead of creating a second one.
     let linked: CustomerRecord | null = found ?? null;
     if (!found?.id) {
       try {
-        const created: any = await createCustomer(customer, phone || undefined);
-        if (created?.id) {
-          linked = {
-            id: String(created.id),
-            customer_name_enc: customer,
-            customer_phone_enc: phone || null,
-            total_sessions: 0,
-            total_spent: 0,
-            loyalty_points: 0,
-            last_visit: "Just now",
-            active_membership_id: null,
+        const { created, customer: row } = await findOrCreateCustomer(customer, phone || undefined);
+        if (row?.id) {
+          const existing = customers.find((c) => c.id === row.id);
+          linked = existing ?? {
+            ...(row as unknown as CustomerRecord),
+            id: String(row.id),
+            customer_name_enc: String(row.customer_name_enc ?? customer),
+            customer_phone_enc: (row.customer_phone_enc as string | null) ?? (phone || null),
+            last_visit: created ? "Just now" : ((row.last_visit as string | null) ?? null),
             plan_name: null,
           };
-          setCustomers((prev) => [linked as CustomerRecord, ...prev]);
+          if (created) setCustomers((prev) => [linked as CustomerRecord, ...prev]);
         }
       } catch (err) {
         console.warn("[Supabase] Customer create failed:", (err as Error)?.message);
@@ -1621,6 +1641,11 @@ export function Dashboard({
                       plans={plans}
                       onAssignPlan={handleAssignPlan}
                       canExport={["owner", "manager"].includes(authProfile?.role ?? "")}
+                      onMerge={
+                        ["owner", "manager"].includes(authProfile?.role ?? "")
+                          ? handleMergeCustomers
+                          : undefined
+                      }
                     />
                   </MotionWrapper>
                 ) : activeNav === "settings" ? (
