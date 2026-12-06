@@ -884,45 +884,73 @@ countdown on the prompt plus a short how-to (which app to install, where to scan
 
 ---
 
-## Incident #15 — Customer visits and spend under-counted since paused billing was allowed (WAGMI)
+## Incident #15 — Customer visits and spend under-counted for 12 weeks (WAGMI)
 
 | | |
 |---|---|
-| **Date** | Found 2026-12-06 (started 2026-09-17) |
-| **Severity** | Medium — wrong numbers shown to staff; no bill, payment or invoice was affected |
+| **Date** | 2026-09-17 to 2026-12-06 (found 2026-12-06) |
+| **Severity** | Medium — wrong numbers shown to staff; no bill, payment, invoice or points balance was affected |
 | **Tenant(s) affected** | WAGMI Gaming Lounge (140 of 209 customers); one customer at Bold Base Co-Work |
-| **Reported by** | Found while checking a suspected trigger bug |
-| **Status** | Cause fixed (migration `20261206_customer_stats_paused`, applied and read back). Existing totals not yet recalculated — waiting for the owner's approval of the numbers below. |
+| **Reported by** | Found while checking a suspected (different) trigger bug |
+| **Status** | Fixed and repaired. Trigger fixed (`20261206_customer_stats_paused`); every customer recalculated from billed sessions (`20261206_customer_stats_recalc`, owner approved after reviewing the per-customer list; dry run changed exactly the expected 141 rows; read back: 0 mismatches at every venue). Old values in `backup.customers_stats_20261206`. |
 
 ### Symptom
 
 Customers → Total visits / Total spent, and "N visits" on the start form, were far too low.
-WAGMI stored 210 visits / ₹78,025.56 across its customers; its billed sessions add up to
-499 visits / ₹1,51,137.36.
+WAGMI stored 210 visits / ₹78,025.56; its billed sessions add up to 499 visits / ₹1,51,137.36.
+Many regulars showed 0 visits / ₹0. Biggest: abdulla 20 → 46 visits, hatim ₹2,160 → ₹7,500.
+
+### Timeline
+
+- **Before 2026-09-17:** a paused session couldn't be billed, so staff resumed first; every bill
+  went `active → completed` and was counted.
+- **2026-09-17 (Incident #1):** `stop-session` learns to bill paused sessions. The stats trigger
+  (`session_customer_stats`, `WHEN old.status = 'active' AND new.status = 'completed'`) isn't
+  touched.
+- **Weeks after:** staff settle into "Pause, then Bill" (stop the clock while the customer pays).
+  Share of bills made while paused, by week: 0% → 22% → 13% → 51% → 60% → 62% → 73% → 79% →
+  54% → 57% → 78% → **84%**. The more the habit grew, the less got counted.
+- **2026-12-06:** found while re-checking the trigger; 278 of 499 billed sessions never counted.
 
 ### Root cause
 
-`session_customer_stats` only fired on `active → completed`. Incident #1 (2026-09-17) made
-`stop-session` bill **paused** sessions, and checkout normally bills a session that's paused:
-278 of WAGMI's 499 billed sessions with a customer went `paused → completed`, so the trigger
-never ran for them. Cancelling a paused session wasn't counted either, while "Undo cancel"
-(`restore_voided_session`) still subtracted a visit.
+The visit/spend counter was wired to one specific status change (`active → completed`) instead of
+to the event it means ("a session was billed"). Incident #1 added a second way to reach
+`completed` (`paused → completed`) and nothing re-checked who depended on the old path.
 
-### Why it wasn't caught
+### Why it persisted for 12 weeks (the real point)
 
-The Incident #1 fix changed which statuses can be billed but nothing listed what else keyed off
-`active → completed`. The stats are only displayed (nothing bills from them), so wrong numbers
-looked plausible, and no check compared them with the sessions they summarise.
+1. **The screen hid it.** Right after billing, the Stations screen adds +1 visit and the amount to
+   the customer **in the browser** (`dashboard.tsx`, optimistic update), so staff saw the number
+   go up every time. The database value (lower) only showed after a reload or on another device,
+   long after the bill, so nobody linked the two.
+2. **It failed gradually and quietly.** Nothing errored; a partly-counted total looks like a real
+   total. It started at a few percent of bills and grew with a staff habit, so there was no
+   "it broke today" moment.
+3. **No check compares the summary with its source.** `customers.total_*` is a copy of numbers
+   derivable from `sessions`, but no test, smoke check or report ever compared them. The smoke test
+   covers booking; the 542 unit tests cover TypeScript only; database triggers have no tests.
+4. **The Incident #1 fix was reviewed for billing, not for dependents.** Its RCA asked "why
+   couldn't paused sessions be billed", not "what else assumes a bill starts from active". No
+   step in the process lists triggers/functions keyed on a status before changing that status's
+   transitions.
+5. **Display-only data gets less scrutiny.** Visits and spend don't drive bills or points
+   (loyalty uses its own ledger), so wrong values caused no complaint from customers or staff.
 
 ### Fix
 
-- Trigger now fires on `active` **or** `paused` → `completed`. Dry-run on Test Cafe (rolled back):
-  paused→billed counts once, editing a billed session doesn't recount, active→billed still
-  counts, cancelled doesn't count.
-- **Pending approval:** recalculate every customer's visits / spend from their billed sessions
-  (cancelled-at-₹0 sessions count as a visit, as before), with a backup first.
+- Trigger fires on `active` **or** `paused` → `completed` (dry run: paused→billed counts once,
+  editing a billed session doesn't recount, active→billed still counts, cancelled doesn't count).
+- All customers recalculated from billed sessions (backup first). A cancel bills at ₹0 and counts
+  as a visit, as before.
 
-### Lesson
+### Prevention (proposed, not built yet)
 
-When a status transition changes (who can go where), grep every trigger `WHEN` clause and
-function that names the old transition.
+- **Drift check:** a database check that compares every venue's customer totals with its billed
+  sessions, run by the hourly smoke test, alerting on any mismatch. It would have caught this in
+  the first week.
+- **Process:** before changing which statuses a session can move between, list every trigger
+  `WHEN` clause and function that names those statuses (one SQL query) and check each.
+- **Related, found in the same check:** nothing stops a phone number being saved on two customers;
+  6 phones at WAGMI are on 2 records each (3 look like typos of one person, 1 test, 2 shared
+  phones). A customer created at session start isn't checked against existing phones.

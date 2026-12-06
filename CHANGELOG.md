@@ -16,7 +16,7 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ## 2026-12-06 — Customer visits/spend count sessions billed while paused (Incident #15)
 
-- **Database** (migration `20261206_customer_stats_paused`, dry-run on Test Cafe in a rolled-back transaction, then applied and read back): `session_customer_stats` now fires on `active` or `paused` → `completed` (was `active` only), so sessions billed while paused add to `customers.total_sessions` / `total_spent`. Existing totals are unchanged until the owner approves a recalculation (numbers in INCIDENTS.md #15).
+- **Database** (migration `20261206_customer_stats_paused`, dry-run on Test Cafe in a rolled-back transaction, then applied and read back): `session_customer_stats` now fires on `active` or `paused` → `completed` (was `active` only), so sessions billed while paused add to `customers.total_sessions` / `total_spent`. Then, after the owner reviewed the per-customer list, migration `20261206_customer_stats_recalc` recalculated every customer's visits / spend from billed sessions (backup in `backup.customers_stats_20261206`; dry run changed exactly 141 rows; read back with 0 mismatches). WAGMI: 210 → 499 visits, ₹78,025.56 → ₹1,51,137.36 across 140 customers; none went down. Root cause and why it lasted 12 weeks: INCIDENTS.md #15.
 
 ---
 
