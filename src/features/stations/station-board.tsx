@@ -30,6 +30,12 @@ import {
   toCollect,
 } from "./board-model";
 import { type Station, formatCountdown, isRateRecalculated, typeAccent } from "./model";
+import {
+  type VenueHappyHours,
+  happyHourState,
+  happyHoursLabel,
+  heldStations,
+} from "@/features/pricing/venue-pricing";
 
 /**
  * Live Stations (2026-10-03, Impeccable live variant "Live grid + free
@@ -70,6 +76,9 @@ export interface StationBoardProps {
   onAddPlayers: (stationId: string) => void;
   /** What the venue's plan includes (all on when unknown). */
   can?: { shifts: boolean; addons: boolean; fnb: boolean };
+  /** Updated Pricing System venues: happy hours today, and the "holiday today" switch. */
+  happyHours?: VenueHappyHours | null;
+  onToggleHappyHours?: (offToday: boolean) => void;
 }
 
 export function StationBoard(p: StationBoardProps) {
@@ -87,13 +96,19 @@ export function StationBoard(p: StationBoardProps) {
 
   const typeOf = stationTypeName;
   const typeFilter = p.filter !== "All" && !STATUS_LABEL[p.filter] ? p.filter : null;
+  // Stations another session is holding (PS5-VR during Sim + VR): busy, but
+  // nobody is playing on them, so they sit in the free strip, greyed out.
+  const held = heldStations(p.stations, p.rateCards);
+  const heldOnly = (s: Station) => held.has(s.id) && !s.startedAt;
+  const playing = (s: Station) => s.status === "Occupied" && !heldOnly(s);
   const inType = p.stations.filter((s) => !typeFilter || typeOf(s) === typeFilter);
-  const live = p.filter === "Available" ? [] : boardOrder(inType, now);
-  const free = p.filter === "Occupied" ? [] : inType.filter((s) => s.status !== "Occupied");
+  const live = p.filter === "Available" ? [] : boardOrder(inType.filter(playing), now);
+  const free = p.filter === "Occupied" ? [] : inType.filter((s) => !playing(s));
+  const hh = happyHourState(p.happyHours ?? null, new Date(now));
 
-  const playingCount = p.stations.filter((s) => s.status === "Occupied").length;
+  const playingCount = p.stations.filter(playing).length;
   const collectTotal = p.stations
-    .filter((s) => s.status === "Occupied")
+    .filter(playing)
     .reduce((sum, s) => sum + toCollect(s, now, ctx, p.playerCount(s.id)).total, 0);
   const countFor = (f: string) =>
     f === "All"
@@ -184,6 +199,36 @@ export function StationBoard(p: StationBoardProps) {
           </p>
         </div>
         <div className="flex items-center gap-2 sm:ml-auto">
+          {hh !== "none" && p.happyHours && p.onToggleHappyHours && (
+            <button
+              type="button"
+              className={cn(
+                pill,
+                hh === "off-today" && "border-amber-500/60 text-amber-800 dark:text-amber-200",
+              )}
+              onClick={() => p.onToggleHappyHours?.(hh !== "off-today")}
+              title={
+                hh === "off-today"
+                  ? "Switched off for today (holiday). Tap to turn happy hours back on."
+                  : "New sessions in this window get happy-hour prices. Tap if today is a public holiday."
+              }
+            >
+              <span
+                className={cn(
+                  "h-2 w-2 rounded-full",
+                  hh === "on"
+                    ? "bg-emerald-600"
+                    : hh === "off-today"
+                      ? "bg-amber-500"
+                      : "bg-muted-foreground/40",
+                )}
+                aria-hidden
+              />
+              {hh === "off-today"
+                ? "Happy hours off today"
+                : `Happy hours ${hh === "on" ? "now · " : ""}${happyHoursLabel(p.happyHours)}`}
+            </button>
+          )}
           {(p.can?.shifts ?? true) && (
             <button
               type="button"
@@ -306,25 +351,35 @@ export function StationBoard(p: StationBoardProps) {
                       />
                       <span className="truncate text-sm font-semibold">{g.type}</span>
                       <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                        {g.stations.length} free
+                        {g.stations.filter((s) => !heldOnly(s)).length} free
                       </span>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      {g.stations.map((s) => (
-                        <button
-                          key={s.id}
-                          type="button"
-                          onClick={() => p.onOpen(s)}
-                          aria-label={`Start a session on ${s.name}`}
-                          className="inline-flex h-11 items-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-semibold transition-colors hover:border-foreground/30 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        >
-                          {s.name}
-                          <span className="inline-flex items-center gap-0.5 font-medium text-muted-foreground">
-                            <Plus className="h-3.5 w-3.5" aria-hidden />
-                            Start
+                      {g.stations.map((s) =>
+                        heldOnly(s) ? (
+                          <span
+                            key={s.id}
+                            className="inline-flex h-11 items-center gap-2 rounded-lg border border-dashed border-border px-3 text-sm font-semibold text-muted-foreground"
+                          >
+                            {s.name}
+                            <span className="font-medium">In use · {held.get(s.id)}</span>
                           </span>
-                        </button>
-                      ))}
+                        ) : (
+                          <button
+                            key={s.id}
+                            type="button"
+                            onClick={() => p.onOpen(s)}
+                            aria-label={`Start a session on ${s.name}`}
+                            className="inline-flex h-11 items-center gap-2 rounded-lg border border-border bg-card px-3 text-sm font-semibold transition-colors hover:border-foreground/30 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          >
+                            {s.name}
+                            <span className="inline-flex items-center gap-0.5 font-medium text-muted-foreground">
+                              <Plus className="h-3.5 w-3.5" aria-hidden />
+                              Start
+                            </span>
+                          </button>
+                        ),
+                      )}
                     </div>
                   </li>
                 ))}
@@ -477,6 +532,11 @@ function LiveCard({
           {s.billing && ` · ${s.billing}`}
           {fnb && ` · ${fnb}`}
         </span>
+        {s.happyHour && (
+          <span className="shrink-0 rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-300">
+            Happy hrs
+          </span>
+        )}
         {isRateRecalculated(s, ctx.rateCards) && (
           <Tooltip>
             <TooltipTrigger asChild>

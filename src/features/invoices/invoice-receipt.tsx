@@ -59,6 +59,11 @@ export function InvoiceReceipt({
 
         <div className="space-y-0.5 text-xs">
           <div className="font-semibold">INVOICE: {invoice.invoice_number}</div>
+          {invoice.pricing_system === "legacy" && (
+            <div className="text-neutral-600">
+              Legacy billing{invoice.issued_as ? ` · issued as ${invoice.issued_as}` : ""}
+            </div>
+          )}
           <div className="text-neutral-600">
             Date: {formatDate(issued)}, {formatTime(issued)}
           </div>

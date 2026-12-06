@@ -1,3 +1,5 @@
+import { type VenueHappyHours, venueHappyHoursFromTenant } from "@/features/pricing/venue-pricing";
+import { setHappyHoursOffToday } from "@/features/pricing/api";
 import { BookingBell } from "@/features/booking-notifications/booking-bell";
 import { ConcurrentLogins } from "@/features/logins/concurrent-logins";
 import { loginEnd, loginKeyFor } from "@/features/logins/api";
@@ -440,6 +442,8 @@ export function Dashboard({
             active?.rate_price != null && Number.isFinite(Number(active.rate_price))
               ? Number(active.rate_price)
               : undefined,
+          rateCardId: active?.rate_card_id ?? undefined,
+          happyHour: active?.happy_hour === true,
           totalPausedSeconds: Number(active?.total_paused_seconds ?? 0),
           isPaused: active?.status === "paused",
           pausedAt: openPause ? new Date(openPause.paused_at) : null,
@@ -489,6 +493,8 @@ export function Dashboard({
 
   /* ---- Customers, membership & loyalty ---- */
   const [loyalty, setLoyalty] = useState<LoyaltySettings>(DEFAULT_LOYALTY);
+  // Updated Pricing System: happy hours today and the "holiday today" switch.
+  const [venueHappyHours, setVenueHappyHours] = useState<VenueHappyHours | null>(null);
 
   // The venue's prices and tax/grace settings. Until they load, the screen has
   // only built-in defaults (no rate cards, 18% GST, 3-min grace); if loading
@@ -517,6 +523,7 @@ export function Dashboard({
           // GST switched off still saw 18% on every bill after a page load.
           setCurrencySymbol(t.currency);
           setCafeProfile((prev) => settingsApi.tenantToProfile(t, prev));
+          setVenueHappyHours(venueHappyHoursFromTenant(t));
           setLoyalty({
             enabled: t.loyalty_enabled ?? DEFAULT_LOYALTY.enabled,
             pointsPerRupee: Number(t.points_per_rupee ?? DEFAULT_LOYALTY.pointsPerRupee),
@@ -826,6 +833,9 @@ export function Dashboard({
               billingMode: stationBillingMode,
               ratePrice:
                 row.rate_price != null && Number.isFinite(stored) ? stored : startRatePrice,
+              rateCardId: row.rate_card_id ?? undefined,
+              // The database decides happy hours when the session starts.
+              happyHour: row.happy_hour === true,
               isPaused: false,
               pausedAt: null,
               totalPausedSeconds: 0,
@@ -1289,8 +1299,25 @@ export function Dashboard({
     });
   }, [activeNav]);
 
+  const toggleHappyHours = async (offToday: boolean) => {
+    try {
+      const date = await setHappyHoursOffToday(offToday);
+      setVenueHappyHours((prev) => (prev ? { ...prev, offDate: date } : prev));
+      toast.success(offToday ? "Happy hours off for today" : "Happy hours back on", {
+        description: offToday
+          ? "New sessions today use regular prices. Sessions already running keep theirs."
+          : "New sessions in the window get happy-hour prices again.",
+        action: { label: "Undo", onClick: () => void toggleHappyHours(!offToday) },
+      });
+    } catch (err) {
+      toast.error("Couldn't change happy hours", { description: sessionActionError(err) });
+    }
+  };
+
   const stationsView = (
     <StationBoard
+      happyHours={venueHappyHours}
+      onToggleHappyHours={(off) => void toggleHappyHours(off)}
       stations={stations}
       filters={filters}
       filter={filter}

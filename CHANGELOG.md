@@ -14,6 +14,20 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-12-06 — Updated Pricing System; WAGMI's old bills kept as Legacy billing
+
+- **Database** (migration `20261206_updated_pricing_system`, dry-run on Test Cafe in a rolled-back transaction, then applied and read back):
+  - `rate_cards.pricing` (jsonb: block prices per player count, a happy-hours table, `minMinutes`, `flat`, `alsoOccupies`) and `rate_cards.pricing_system`.
+  - `tenants.pricing_system` ('legacy' / 'updated') and `tenants.happy_hour_off_date` (the "no happy hours today" switch). `set_happy_hour_off(p_off)` RPC sets it for the caller's venue and writes the audit log.
+  - `sessions.happy_hour` and `sessions.pricing_system`, stamped by the database when a session starts (`sessions_pricing_stamp` trigger, `venue_happy_hour_now()`: India time, the venue's days and hours, the off-today date). Values sent by the app are ignored.
+  - `sync_station_status` also occupies and frees a card's `alsoOccupies` station (Sim + VR holds the VR station); a session can't start on a held station, and Sim + VR can't start while VR is busy.
+  - `invoices.pricing_system` (set on insert from the session, else the venue) and `invoices.display_number` (generated: legacy `INV-0001` shows as `INV-L-0001`; the original number stays stored and searchable). `generate_invoice_from_session` adds players and "happy hours" to the time line.
+- **Billing of record** (`supabase/functions/stop-session`, v16): cards with `pricing` bill through `pricing.ts` (a byte-for-byte copy of `src/features/pricing/engine.ts`, checked by `engine.copy.test.ts`): cheapest mix of blocks after the grace, happy hours from `sessions.happy_hour`, `minMinutes`, flat prices. Cards without it bill exactly as before.
+- **App**: `src/features/pricing/` (engine, price table, venue happy hours, held stations, WAGMI's card definitions + tests). Stations board: happy-hours pill with an "off today" switch (Undo), "Happy hrs" chip on sessions, held stations shown as "In use · Sim + VR on …" and not offered as free. Live totals, the next-charge countdown and Session details use the same engine. Start form shows "₹150/hr · ₹80/30 min". Settings → Rate Cards shows the player/happy-hour table and locks Updated Pricing cards (changes go through BYOB). Invoices: All / Updated pricing / Legacy billing tabs, server-side search across old and new numbers, "Show older", a Legacy badge, and "Legacy billing · issued as INV-xxxx" on the receipt.
+- **WAGMI Gaming Lounge cut-over** (migration `20261206_wagmi_updated_pricing`, applied after this deploy): backups in `backup.wagmi_20261206_*`; every existing session and invoice marked legacy (numbers, totals and count checked against the backup); old rate cards kept but switched off; new device types PS5 Racing / PS5 VR / PS5 Projector on the rig, VR and projector stations; 8 new cards (PC, PS5 1–4 players, GTA Special, PS5 Night ₹1000, VR, Sim racing, Sim + VR, PS5 on projector); Tekken 3 (5 coins, ₹50) as a counter item; happy hours Mon–Fri 10 AM–3 PM; grace 5 min; new invoices numbered `INV-N-0463` onward. GST unchanged (off).
+
+---
+
 ## 2026-11-03 — Owner 2FA deadline moved to 10 Dec
 
 - **2FA for owners**: required from 10 Dec 2026 instead of 1 Nov (`OWNER_MFA_REQUIRED_FROM` in `src/features/auth/mfa.ts`; PRODUCT.md, SECURITY.md). Owners without 2FA who were stuck on the set-up screen since 1 Nov get "Not now" back. App-only change; the database only enforces 2FA for accounts that already have a factor. See INCIDENTS.md #14.

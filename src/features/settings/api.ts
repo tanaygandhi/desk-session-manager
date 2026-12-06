@@ -4,6 +4,7 @@
  * Every function throws on failure; call sites wrap in try/catch and fall back
  * to the existing mock/local data. Nothing here mutates UI state directly.
  */
+import { isUpdatedPricing } from "@/features/pricing/engine";
 import { supabase } from "@/lib/supabase";
 import type {
   CafeProfile,
@@ -325,6 +326,7 @@ export function mapRateCardRow(c: Row): RateCard {
     extraPlayerPrice: c.extra_player_price != null ? Number(c.extra_player_price) : undefined,
     dayPlayerPricing: c.day_player_pricing ?? null,
     gracePeriodMinutes: c.grace_period_minutes != null ? Number(c.grace_period_minutes) : null,
+    pricing: isUpdatedPricing(c.pricing) ? c.pricing : null,
   };
 }
 

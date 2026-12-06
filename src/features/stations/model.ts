@@ -9,6 +9,11 @@ import {
 } from "@/lib/billing";
 import { istDayOfWeek, istHour } from "@/lib/time";
 import { FNB_MENU } from "@/features/fnb/menu-store";
+import {
+  chargeFor,
+  isUpdatedPricing,
+  nextIncrease as nextPricingIncrease,
+} from "@/features/pricing/engine";
 
 export interface SessionLogEntry {
   id: string;
@@ -98,6 +103,10 @@ export interface Station {
   totalPausedSeconds?: number;
   /** Per-unit price snapshotted onto the session row when it started. */
   ratePrice?: number;
+  /** The session's rate card (Updated Pricing System: decides held stations). */
+  rateCardId?: string;
+  /** The session started in happy hours (set by the database; Updated Pricing System). */
+  happyHour?: boolean;
 }
 
 export function menuStock(name: string): number {
@@ -199,10 +208,23 @@ export function calcCharge(
     trueStartedAt?: number;
     /** Station device type, to pick the right card when labels are shared. */
     deviceType?: string;
+    /** The session started in happy hours (Updated Pricing System cards only). */
+    happyHour?: boolean;
   } = {},
 ): number {
   if (!billing || !startedAt) return 0;
   const cards = opts.rateCards ?? [];
+  const pricingCard = rateCardFor(billing, cards, opts.deviceType);
+  if (pricingCard && isUpdatedPricing(pricingCard.pricing)) {
+    // Same engine and inputs as stop-session, the charge of record.
+    return chargeFor({
+      pricing: pricingCard.pricing,
+      minutes: Math.max(0, (now - startedAt) / 60000),
+      players: opts.playerCount ?? 1,
+      happyHour: opts.happyHour === true,
+      graceMinutes: pricingCard.gracePeriodMinutes ?? opts.graceMinutes ?? 0,
+    }).amount;
+  }
   // Day-of-week is locked to when the session actually started, not "now"
   // -- a session that runs past midnight bills at the day it began, same
   // as block/grace math already anchors everything to startedAt.
@@ -243,6 +265,7 @@ export function stationTimeCharge(
     playerCount,
     trueStartedAt: station.startedAt,
     deviceType: station.type,
+    happyHour: station.happyHour,
   });
 }
 
@@ -260,6 +283,27 @@ export function nextBlockInfo(
   if (!station.billing || !station.startedAt) return null;
   const day = istDayOfWeek(station.startedAt);
   const card = rateCardFor(station.billing, rateCards, station.type);
+  if (card && isUpdatedPricing(card.pricing)) {
+    const start = effectiveStart(station, now);
+    const input = {
+      pricing: card.pricing,
+      minutes: Math.max(0, (now - start) / 60000),
+      players: playerCount,
+      happyHour: station.happyHour === true,
+      graceMinutes: card.gracePeriodMinutes ?? graceMinutes,
+    };
+    const next = nextPricingIncrease(input);
+    if (!next) return null;
+    const covered = chargeFor(input).coveredMinutes;
+    const after = chargeFor({ ...input, minutes: next.atMinutes + 1 }).coveredMinutes;
+    const at = start + next.atMinutes * 60000;
+    return {
+      block: Math.max(1, Math.round(after - covered)),
+      at,
+      secondsLeft: Math.max(0, Math.round((at - now) / 1000)),
+      graceSeconds: next.graceMinutes * 60,
+    };
+  }
   const price = resolveUnitPrice(
     station.billing,
     station.ratePrice,

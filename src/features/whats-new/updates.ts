@@ -11,6 +11,12 @@ export interface WhatsNewEntry {
  */
 export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
   {
+    id: "2026-12-06-updated-pricing",
+    date: "2026-12-06",
+    title: "New prices, happy hours, and old bills kept as Legacy",
+    body: "Venues on the Updated Pricing System bill by player count and time blocks: 1 hr 30 min is charged as 1 hr + 30 min, whichever mix is cheapest. Sessions started in happy hours show a Happy hrs chip and use the happy-hours price; on a holiday, tap the happy-hours pill on Stations to switch them off for the day. Sim + VR keeps the VR station busy too. Invoices has Updated pricing and Legacy billing tabs: older bills keep their totals and show as INV-L-0001 (search the old number too); new bills start at INV-N.",
+  },
+  {
     id: "2026-11-03-2fa-10-dec",
     date: "2026-11-03",
     title: "Two-factor sign-in: required from 10 December",

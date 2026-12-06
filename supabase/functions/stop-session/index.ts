@@ -7,6 +7,7 @@ import {
   resolveCardPrice,
   type RateCardRow,
 } from "./billing.ts";
+import { chargeFor, isUpdatedPricing, type Charge } from "./pricing.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -98,7 +99,7 @@ serve(async (req) => {
       const { data: cardRow } = await supabase
         .from("rate_cards")
         .select(
-          "price_per_unit, multiplayer_enabled, max_players, extra_player_price, day_player_pricing, grace_period_minutes, unit",
+          "price_per_unit, multiplayer_enabled, max_players, extra_player_price, day_player_pricing, grace_period_minutes, unit, pricing",
         )
         .eq("id", session.rate_card_id)
         .single();
@@ -149,8 +150,21 @@ serve(async (req) => {
     );
 
     let subtotal = 0;
+    // Updated Pricing System (2026-12-06): block tables per player count, with
+    // happy hours decided when the session started (sessions.happy_hour, set by
+    // the database). Same engine as the screen: src/features/pricing/engine.ts.
+    let updatedCharge: Charge | null = null;
 
-    if (session.billing_mode === "time") {
+    if (session.billing_mode === "time" && rateCard && isUpdatedPricing(rateCard.pricing)) {
+      updatedCharge = chargeFor({
+        pricing: rateCard.pricing,
+        minutes: durationMinutes,
+        players: playerCount,
+        happyHour: session.happy_hour === true,
+        graceMinutes,
+      });
+      subtotal = updatedCharge.amount;
+    } else if (session.billing_mode === "time") {
       // The rate card's own live price wins (day/player-aware); a deleted
       // card falls back to the session's snapshotted rate_price, same as
       // before this change.
@@ -249,6 +263,14 @@ serve(async (req) => {
         tax: taxAmount,
         total: totalCharged,
         payment_method,
+        ...(updatedCharge
+          ? {
+              pricing_system: "updated",
+              happy_hour: updatedCharge.happyHour,
+              blocks: updatedCharge.blocks,
+              time_charge: updatedCharge.amount,
+            }
+          : {}),
       },
     });
 

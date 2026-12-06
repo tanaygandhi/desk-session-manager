@@ -1,3 +1,4 @@
+import { priceSummary } from "@/features/pricing/engine";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Settings, Search } from "lucide-react";
 import { type RateCard } from "@/components/settings-tabs";
@@ -155,6 +156,8 @@ export function StartSessionForm({
 
   /** Price label for a billing option, straight from the tenant's rate cards. */
   const priceLabelFor = (label: string): string => {
+    const card = rateCardFor(label, rateCards, station.type);
+    if (card?.pricing) return priceSummary(card.pricing, false, 1, cur);
     const price = resolveUnitPrice(label, undefined, rateCards, 1, undefined, station.type);
     if (price == null) return "Rate not set";
     const block = blockMinutesFor(label, rateCardFor(label, rateCards, station.type)?.unit);

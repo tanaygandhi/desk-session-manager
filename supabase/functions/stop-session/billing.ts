@@ -15,6 +15,8 @@ export interface RateCardRow {
   grace_period_minutes?: number | null;
   /** "per hour" / "per 30 min" / "fixed" -- decides the billing block. */
   unit?: string | null;
+  /** Updated Pricing System table (checked with isUpdatedPricing in ./pricing.ts); null on classic cards. */
+  pricing?: unknown;
 }
 
 /**

@@ -1,3 +1,4 @@
+import { PriceTable } from "@/features/pricing/price-table";
 import { useEffect, useState } from "react";
 import {
   CardGridSkeleton,
@@ -5,7 +6,7 @@ import {
   ListSkeleton,
   RefreshingBadge,
 } from "@/components/settings-skeletons";
-import { Pencil, Trash2, Plus, KeyRound, Info, ChevronDown } from "lucide-react";
+import { Pencil, Trash2, Plus, KeyRound, Info, ChevronDown, Lock } from "lucide-react";
 import { toast } from "sonner";
 import * as api from "@/features/settings/api";
 import { VoidPinLimitCard } from "@/features/staff/void-pin-limit";
@@ -140,6 +141,12 @@ export interface RateCard {
   dayPlayerPricing?: Record<string, Record<string, number>> | null;
   /** Per-card override of the tenant's grace period. Null = use the tenant default. */
   gracePeriodMinutes?: number | null;
+  /**
+   * Updated Pricing System table (src/features/pricing/engine.ts). When set,
+   * it decides the price and the fields above are only a fallback for
+   * screens that predate it.
+   */
+  pricing?: import("@/features/pricing/engine").CardPricing | null;
 }
 
 export interface StaffMember {
@@ -471,6 +478,11 @@ export function RateCardsTab({
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <h3 className="truncate font-semibold">{rc.label}</h3>
+                    {rc.pricing && (
+                      <Badge variant="secondary" className="text-[10px]">
+                        Updated pricing
+                      </Badge>
+                    )}
                     {rc.isHappyHour && (
                       <Badge variant="secondary" className="text-[10px]">
                         Happy Hour
@@ -494,6 +506,12 @@ export function RateCardsTab({
                     {rc.description}
                   </p>
                 </div>
+                {rc.pricing ? (
+                  <Lock
+                    className="mt-1 h-3.5 w-3.5 shrink-0 text-muted-foreground"
+                    aria-label="Price table set up by BYOB. Ask us to change these prices."
+                  />
+                ) : (
                 <div className="flex shrink-0 gap-1">
                   <Button
                     variant="ghost"
@@ -529,8 +547,14 @@ export function RateCardsTab({
                     <Trash2 className="h-3.5 w-3.5" />
                   </Button>
                 </div>
+                )}
               </div>
 
+              {rc.pricing ? (
+                <div className="mt-3">
+                  <PriceTable pricing={rc.pricing} currency={currency} />
+                </div>
+              ) : (
               <div className="mt-3 flex items-baseline gap-1.5">
                 <span className="text-2xl font-semibold tracking-tight">
                   {currency}
@@ -538,6 +562,7 @@ export function RateCardsTab({
                 </span>
                 <span className="text-xs text-muted-foreground">{unitLabel(rc.unit)}</span>
               </div>
+              )}
 
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {rc.applicableTo.length === 0 && (
@@ -567,7 +592,7 @@ export function RateCardsTab({
                 </p>
               )}
 
-              {rc.multiplayerEnabled && (rc.extraPlayerPrice ?? 0) > 0 && (
+              {!rc.pricing && rc.multiplayerEnabled && (rc.extraPlayerPrice ?? 0) > 0 && (
                 <p className="mt-3 text-xs text-muted-foreground">
                   +{currency}
                   {rc.extraPlayerPrice} {rc.unit} per extra guest

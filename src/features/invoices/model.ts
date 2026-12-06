@@ -32,7 +32,22 @@ export interface InvoiceRecord {
   payment_method: string;
   payment_reference?: string;
   status: InvoiceStatus;
+  /**
+   * Updated Pricing System venues: "legacy" for everything billed before the
+   * switch, "updated" after. Null at venues that never switched.
+   */
+  pricing_system?: PricingSystem | null;
+  /** The number it was issued under, when it now shows differently (INV-0001 -> INV-L-0001). */
+  issued_as?: string;
 }
+
+export type PricingSystem = "legacy" | "updated";
+
+/** "Legacy billing" / "Updated pricing", for badges and tabs. */
+export const PRICING_SYSTEM_LABEL: Record<PricingSystem, string> = {
+  legacy: "Legacy billing",
+  updated: "Updated pricing",
+};
 
 export const EMPTY_INVOICE: InvoiceRecord = {
   id: "",
@@ -77,9 +92,18 @@ export function normalizeInvoice(raw: any, fallback: InvoiceRecord): InvoiceReco
   const lines = Array.isArray(row.lines ?? row.line_items)
     ? receiptLines(row.lines ?? row.line_items)
     : fallback.lines;
+  // Legacy invoices show as INV-L-0001; the stored number never changes.
+  const stored = String(row.invoice_number ?? fallback.invoice_number);
+  const shown = row.display_number ? String(row.display_number) : stored;
+  const system =
+    row.pricing_system === "legacy" || row.pricing_system === "updated"
+      ? (row.pricing_system as PricingSystem)
+      : null;
   return {
     id: String(row.id ?? fallback.id),
-    invoice_number: String(row.invoice_number ?? fallback.invoice_number),
+    invoice_number: shown,
+    issued_as: shown !== stored ? stored : undefined,
+    pricing_system: system,
     business_name: String(row.business_name ?? fallback.business_name),
     business_address: row.business_address ?? fallback.business_address,
     business_phone: row.business_phone ?? fallback.business_phone,
@@ -144,6 +168,7 @@ export function buildLocalInvoice(
         graceMinutes: profile.gracePeriodMinutes,
         trueStartedAt: station.startedAt,
         deviceType: station.type,
+        happyHour: station.happyHour,
       })
     : 0;
   const lines: InvoiceLine[] = [];

@@ -306,6 +306,7 @@ export function SessionDetails({
     playerCount: 1 + players.length,
     trueStartedAt: station.startedAt,
     deviceType: station.type,
+    happyHour: station.happyHour,
   });
   const serviceCharge = servicesTotal(sessionServices);
   // Rate card (0 for a services-only session) + services (none unless the station sells them),
