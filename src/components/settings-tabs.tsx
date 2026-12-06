@@ -13,7 +13,6 @@ import { VoidPinLimitCard } from "@/features/staff/void-pin-limit";
 import { track } from "@/lib/posthog";
 import { useDiscardConfirm } from "@/hooks/use-discard-confirm";
 
-
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -55,12 +54,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { useBranches } from "@/features/branches/branches-context";
@@ -215,7 +209,6 @@ export const DEFAULT_CAFE_PROFILE: CafeProfile = {
   happyHourDays: [1, 2, 3, 4, 5],
 };
 
-
 const BUSINESS_TYPES = [
   { value: "gaming", label: "Gaming Cafe" },
   { value: "barbershop", label: "Barbershop / Salon" },
@@ -233,13 +226,14 @@ const ROLE_DESCRIPTIONS: Record<StaffMember["role"], string> = {
 };
 
 function typeBadgeClass(t: SettingsDeviceType) {
-  if (t === "PS5") return "bg-station-ps5-accent/10 text-station-ps5-accent border-station-ps5-accent/30";
-  if (t === "PC") return "bg-station-pc-accent/10 text-station-pc-accent border-station-pc-accent/30";
+  if (t === "PS5")
+    return "bg-station-ps5-accent/10 text-station-ps5-accent border-station-ps5-accent/30";
+  if (t === "PC")
+    return "bg-station-pc-accent/10 text-station-pc-accent border-station-pc-accent/30";
   if (t === "Racing Rig")
     return "bg-station-rig-accent/10 text-station-rig-accent border-station-rig-accent/30";
   return "bg-muted text-muted-foreground border-border";
 }
-
 
 function randomPin() {
   return String(Math.floor(1000 + Math.random() * 9000));
@@ -363,7 +357,6 @@ export function RateCardsTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-
   const openNew = () => {
     const draft = emptyRate();
     setEditing(draft);
@@ -442,7 +435,6 @@ export function RateCardsTab({
     }
   };
 
-
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
@@ -451,7 +443,9 @@ export function RateCardsTab({
           <p className="mt-1 text-sm text-muted-foreground">
             Pricing options available when starting a session.
           </p>
-          <div className="mt-1"><RefreshingBadge show={refreshing} /></div>
+          <div className="mt-1">
+            <RefreshingBadge show={refreshing} />
+          </div>
         </div>
         <Button size="sm" onClick={openNew}>
           <Plus className="mr-1.5 h-4 w-4" />
@@ -471,7 +465,6 @@ export function RateCardsTab({
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {rateCards.map((rc) => (
-
           <Card key={rc.id} className="rounded-xl">
             <CardContent className="p-4">
               <div className="flex items-start justify-between gap-2">
@@ -512,41 +505,41 @@ export function RateCardsTab({
                     aria-label="Price table set up by BYOB. Ask us to change these prices."
                   />
                 ) : (
-                <div className="flex shrink-0 gap-1">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8"
-                    aria-label={`Edit ${rc.label}`}
-                    onClick={() => {
-                      // Hold the hours the form shows (10-13) when a Happy Hour card
-                      // was saved without any, or it couldn't be saved again (audit).
-                      const draft = {
-                        ...rc,
-                        happyHourStart: rc.happyHourStart ?? 10,
-                        happyHourEnd: rc.happyHourEnd ?? 13,
-                      };
-                      setEditing(draft);
-                      discard.markSnapshot(draft);
-                      setIsNew(false);
-                      setError(null);
-                      setAdvancedOpen(false);
-                      setAdvancedTab("day-pricing");
-                    }}
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8 text-destructive hover:text-destructive"
-                    aria-label={`Delete ${rc.label}`}
-                    disabled={rateCards.length <= 1}
-                    onClick={() => setDeleteId(rc.id)}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
+                  <div className="flex shrink-0 gap-1">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8"
+                      aria-label={`Edit ${rc.label}`}
+                      onClick={() => {
+                        // Hold the hours the form shows (10-13) when a Happy Hour card
+                        // was saved without any, or it couldn't be saved again (audit).
+                        const draft = {
+                          ...rc,
+                          happyHourStart: rc.happyHourStart ?? 10,
+                          happyHourEnd: rc.happyHourEnd ?? 13,
+                        };
+                        setEditing(draft);
+                        discard.markSnapshot(draft);
+                        setIsNew(false);
+                        setError(null);
+                        setAdvancedOpen(false);
+                        setAdvancedTab("day-pricing");
+                      }}
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 text-destructive hover:text-destructive"
+                      aria-label={`Delete ${rc.label}`}
+                      disabled={rateCards.length <= 1}
+                      onClick={() => setDeleteId(rc.id)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
                 )}
               </div>
 
@@ -555,13 +548,13 @@ export function RateCardsTab({
                   <PriceTable pricing={rc.pricing} currency={currency} />
                 </div>
               ) : (
-              <div className="mt-3 flex items-baseline gap-1.5">
-                <span className="text-2xl font-semibold tracking-tight">
-                  {currency}
-                  {rc.pricePerUnit}
-                </span>
-                <span className="text-xs text-muted-foreground">{unitLabel(rc.unit)}</span>
-              </div>
+                <div className="mt-3 flex items-baseline gap-1.5">
+                  <span className="text-2xl font-semibold tracking-tight">
+                    {currency}
+                    {rc.pricePerUnit}
+                  </span>
+                  <span className="text-xs text-muted-foreground">{unitLabel(rc.unit)}</span>
+                </div>
               )}
 
               <div className="mt-3 flex flex-wrap gap-1.5">
@@ -613,7 +606,14 @@ export function RateCardsTab({
 
               <div className="space-y-4 py-2">
                 <div className="space-y-1.5">
-                  <FieldLabel htmlFor="rc-label" tip={"Shown to staff when picking a rate at session start, and printed on the invoice line."}>Name</FieldLabel>
+                  <FieldLabel
+                    htmlFor="rc-label"
+                    tip={
+                      "Shown to staff when picking a rate at session start, and printed on the invoice line."
+                    }
+                  >
+                    Name
+                  </FieldLabel>
                   <Input
                     id="rc-label"
                     value={editing.label}
@@ -623,7 +623,14 @@ export function RateCardsTab({
                 </div>
 
                 <div className="space-y-1.5">
-                  <FieldLabel htmlFor="rc-desc" tip={"Internal note to help staff pick the right rate. Not printed on invoices."}>Description</FieldLabel>
+                  <FieldLabel
+                    htmlFor="rc-desc"
+                    tip={
+                      "Internal note to help staff pick the right rate. Not printed on invoices."
+                    }
+                  >
+                    Description
+                  </FieldLabel>
                   <Input
                     id="rc-desc"
                     value={editing.description}
@@ -634,7 +641,14 @@ export function RateCardsTab({
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
-                    <FieldLabel htmlFor="rc-price" tip={"Amount charged per unit below. Editing it changes live running totals for sessions already in progress."}>Price ({currency})</FieldLabel>
+                    <FieldLabel
+                      htmlFor="rc-price"
+                      tip={
+                        "Amount charged per unit below. Editing it changes live running totals for sessions already in progress."
+                      }
+                    >
+                      Price ({currency})
+                    </FieldLabel>
                     <Input
                       id="rc-price"
                       type="number"
@@ -646,7 +660,13 @@ export function RateCardsTab({
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <FieldLabel tip={"How the price repeats: per hour or per 30 min bills in blocks; per session charges once, however long it runs (no timer)."}>Unit</FieldLabel>
+                    <FieldLabel
+                      tip={
+                        "How the price repeats: per hour or per 30 min bills in blocks; per session charges once, however long it runs (no timer)."
+                      }
+                    >
+                      Unit
+                    </FieldLabel>
                     <Select
                       value={editing.unit}
                       onValueChange={(v) => setEditing({ ...editing, unit: v })}
@@ -666,7 +686,13 @@ export function RateCardsTab({
                 </div>
 
                 <div className="space-y-2">
-                  <FieldLabel tip={"Limits which station types can be billed with this rate, at session start and on transfer. None ticked = every type."}>Applicable to</FieldLabel>
+                  <FieldLabel
+                    tip={
+                      "Limits which station types can be billed with this rate, at session start and on transfer. None ticked = every type."
+                    }
+                  >
+                    Applicable to
+                  </FieldLabel>
                   <div className="flex flex-wrap gap-4">
                     {deviceTypeNames.length === 0 && (
                       <p className="text-xs text-muted-foreground">
@@ -955,7 +981,9 @@ export function RateCardsTab({
                                 <div className="space-y-1.5">
                                   <FieldLabel
                                     htmlFor="hh-end"
-                                    tip={"Hour of day this happy-hour rate stops applying, 1 to 24 (24 = midnight)."}
+                                    tip={
+                                      "Hour of day this happy-hour rate stops applying, 1 to 24 (24 = midnight)."
+                                    }
                                   >
                                     End hour
                                   </FieldLabel>
@@ -1175,7 +1203,9 @@ export function StationsSettingsTab({
             size="sm"
             onClick={() => {
               const first = deviceTypes[0];
-              const n = first ? stations.filter((s) => String(s.type) === first.name).length + 1 : 1;
+              const n = first
+                ? stations.filter((s) => String(s.type) === first.name).length + 1
+                : 1;
               setEditing({
                 id: "",
                 name: first ? `${first.name}-${n}` : "",
@@ -1191,7 +1221,6 @@ export function StationsSettingsTab({
             Add Station
           </Button>
         </div>
-
 
         <div className="overflow-hidden rounded-xl border border-border">
           <Table>
@@ -1209,16 +1238,15 @@ export function StationsSettingsTab({
                 return (
                   <TableRow key={s.id}>
                     <TableCell>
-                      <button
-                        className="font-medium hover:underline"
-                        onClick={() => openEdit(s)}
-
-                      >
+                      <button className="font-medium hover:underline" onClick={() => openEdit(s)}>
                         {s.name}
                       </button>
                     </TableCell>
                     <TableCell>
-                      <Badge variant="outline" className={cn("text-[10px]", typeBadgeClass(s.type))}>
+                      <Badge
+                        variant="outline"
+                        className={cn("text-[10px]", typeBadgeClass(s.type))}
+                      >
                         {s.type}
                       </Badge>
                     </TableCell>
@@ -1243,7 +1271,6 @@ export function StationsSettingsTab({
                           className="h-8 w-8"
                           aria-label={`Edit ${s.name}`}
                           onClick={() => openEdit(s)}
-
                         >
                           <Pencil className="h-3.5 w-3.5" />
                         </Button>
@@ -1298,7 +1325,6 @@ export function StationsSettingsTab({
                 </TableRow>
               )}
             </TableBody>
-
           </Table>
         </div>
 
@@ -1311,7 +1337,12 @@ export function StationsSettingsTab({
                 </DialogHeader>
                 <div className="space-y-4 py-2">
                   <div className="space-y-1.5">
-                    <FieldLabel htmlFor="st-name" tip={"The name staff see on the station card and on invoices."}>Name</FieldLabel>
+                    <FieldLabel
+                      htmlFor="st-name"
+                      tip={"The name staff see on the station card and on invoices."}
+                    >
+                      Name
+                    </FieldLabel>
                     <Input
                       id="st-name"
                       value={editing.name}
@@ -1320,7 +1351,13 @@ export function StationsSettingsTab({
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <FieldLabel tip={"Station type drives the card colour, filters, and which rate cards can be used here."}>Type</FieldLabel>
+                    <FieldLabel
+                      tip={
+                        "Station type drives the card colour, filters, and which rate cards can be used here."
+                      }
+                    >
+                      Type
+                    </FieldLabel>
                     <Select
                       value={editing.typeId ?? ""}
                       onValueChange={(v) => {
@@ -1375,7 +1412,14 @@ export function StationsSettingsTab({
               <DialogTitle>New station type</DialogTitle>
             </DialogHeader>
             <div className="space-y-1.5 py-2">
-              <FieldLabel htmlFor="new-type" tip={"Creates a new station type (e.g. Chair, Desk, Booth) you can assign to stations."}>Type name</FieldLabel>
+              <FieldLabel
+                htmlFor="new-type"
+                tip={
+                  "Creates a new station type (e.g. Chair, Desk, Booth) you can assign to stations."
+                }
+              >
+                Type name
+              </FieldLabel>
               <Input
                 id="new-type"
                 value={newTypeName}
@@ -1414,7 +1458,6 @@ export function StationsSettingsTab({
           </DialogContent>
         </Dialog>
 
-
         <AlertDialog open={!!deleteId} onOpenChange={(o) => !o && setDeleteId(null)}>
           <AlertDialogContent>
             <AlertDialogHeader>
@@ -1437,8 +1480,10 @@ export function StationsSettingsTab({
 /* ----------------------------------------------------------------- staff */
 
 function roleBadgeClass(role: StaffMember["role"]) {
-  if (role === "owner") return "border-violet-500/30 bg-violet-500/10 text-violet-600 dark:text-violet-400";
-  if (role === "manager") return "border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-blue-400";
+  if (role === "owner")
+    return "border-violet-500/30 bg-violet-500/10 text-violet-600 dark:text-violet-400";
+  if (role === "manager")
+    return "border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-blue-400";
   return "border-border bg-muted text-muted-foreground";
 }
 
@@ -1482,12 +1527,7 @@ export function StaffTab({
   const save = async () => {
     if (!editing) return;
     if (!editing.name.trim()) return setError("Name is required");
-    if (
-      !isNew &&
-      editing.role !== "owner" &&
-      owners.length === 1 &&
-      owners[0].id === editing.id
-    ) {
+    if (!isNew && editing.role !== "owner" && owners.length === 1 && owners[0].id === editing.id) {
       return setError("There must be at least one owner");
     }
     const member = { ...editing, name: editing.name.trim() };
@@ -1558,7 +1598,6 @@ export function StaffTab({
     }
   };
 
-
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
@@ -1591,7 +1630,9 @@ export function StaffTab({
         </Button>
       </div>
 
-      <div className="mb-3"><RefreshingBadge show={refreshing} /></div>
+      <div className="mb-3">
+        <RefreshingBadge show={refreshing} />
+      </div>
 
       {loading && <ListSkeleton count={3} />}
 
@@ -1605,7 +1646,6 @@ export function StaffTab({
 
       <div className="space-y-3">
         {staff.map((m) => {
-
           const isLastOwner = m.role === "owner" && owners.length === 1;
           return (
             <Card key={m.id} className="rounded-xl">
@@ -1613,7 +1653,10 @@ export function StaffTab({
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="truncate font-semibold">{m.name}</h3>
-                    <Badge variant="outline" className={cn("text-[10px] capitalize", roleBadgeClass(m.role))}>
+                    <Badge
+                      variant="outline"
+                      className={cn("text-[10px] capitalize", roleBadgeClass(m.role))}
+                    >
                       {m.role}
                     </Badge>
                     {!m.active && (
@@ -1636,7 +1679,9 @@ export function StaffTab({
                     checked={m.active}
                     aria-label={`Toggle ${m.name} active`}
                     onCheckedChange={(v) => {
-                      setStaff((prev) => prev.map((s) => (s.id === m.id ? { ...s, active: v } : s)));
+                      setStaff((prev) =>
+                        prev.map((s) => (s.id === m.id ? { ...s, active: v } : s)),
+                      );
                       api.setStaffActive(m.id, v).catch((err) => {
                         console.warn("[Supabase] Staff toggle failed:", (err as Error)?.message);
                         setStaff((prev) =>
@@ -1647,7 +1692,6 @@ export function StaffTab({
                         });
                       });
                     }}
-
                   />
                   <Button
                     variant="ghost"
@@ -1710,7 +1754,12 @@ export function StaffTab({
 
               <div className="space-y-4 py-2">
                 <div className="space-y-1.5">
-                  <FieldLabel htmlFor="sf-name" tip={"Name shown in shift logs and on sessions this staff member handles."}>Name</FieldLabel>
+                  <FieldLabel
+                    htmlFor="sf-name"
+                    tip={"Name shown in shift logs and on sessions this staff member handles."}
+                  >
+                    Name
+                  </FieldLabel>
                   <Input
                     id="sf-name"
                     value={editing.name}
@@ -1721,10 +1770,18 @@ export function StaffTab({
                 </div>
 
                 <div className="space-y-1.5">
-                  <FieldLabel tip={"Controls what this person can access — settings, billing, or sessions only."}>Role</FieldLabel>
+                  <FieldLabel
+                    tip={
+                      "Controls what this person can access — settings, billing, or sessions only."
+                    }
+                  >
+                    Role
+                  </FieldLabel>
                   <Select
                     value={editing.role}
-                    onValueChange={(v) => setEditing({ ...editing, role: v as StaffMember["role"] })}
+                    onValueChange={(v) =>
+                      setEditing({ ...editing, role: v as StaffMember["role"] })
+                    }
                   >
                     <SelectTrigger>
                       <SelectValue />
@@ -1739,7 +1796,10 @@ export function StaffTab({
                 </div>
 
                 <div className="space-y-1.5">
-                  <FieldLabel htmlFor="sf-phone" tip={"Used for contacting staff; never shown to customers."}>
+                  <FieldLabel
+                    htmlFor="sf-phone"
+                    tip={"Used for contacting staff; never shown to customers."}
+                  >
                     Phone <span className="text-muted-foreground">(optional)</span>
                   </FieldLabel>
                   <Input
@@ -1857,7 +1917,6 @@ export function BusinessProfileTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-
   return (
     <div className="max-w-3xl space-y-4">
       <div>
@@ -1872,284 +1931,345 @@ export function BusinessProfileTab({
           <FormSkeleton rows={4} />
         </div>
       ) : (
-      <>
-
-      <Section title="Business Info">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <FieldLabel htmlFor="bp-name" tip={"Appears in the top nav and as the header on every invoice."}>Business name</FieldLabel>
-            <Input
-              id="bp-name"
-              value={profile.businessName}
-              onChange={(e) => set("businessName", e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <FieldLabel htmlFor="bp-city" tip={"Used on invoices and in reporting."}>City</FieldLabel>
-            <Input id="bp-city" value={profile.city} onChange={(e) => set("city", e.target.value)} />
-          </div>
-          <div className="space-y-1.5 sm:col-span-2">
-            <FieldLabel tip={"Tailors default wording and billing modes (time-based vs service-based) for your business."}>Business type</FieldLabel>
-            <Select value={profile.businessType} onValueChange={(v) => set("businessType", v)}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {BUSINESS_TYPES.map((b) => (
-                  <SelectItem key={b.value} value={b.value}>
-                    {b.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-      </Section>
-
-      <Section title="Tax & Currency">
-        <div className="mb-4 flex items-center justify-between gap-4 rounded-lg border border-border bg-muted/30 p-3">
-          <div>
-            <div className="flex items-center gap-1.5 text-sm font-medium">
-              Charge tax on bills
-            </div>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Turn off if you don't charge tax — e.g. under the composition scheme, or tax-exempt.
-              No tax line will appear on bills or invoices. Your rate below is kept for whenever you turn it back on.
-            </p>
-          </div>
-          <Switch
-            checked={profile.taxEnabled}
-            onCheckedChange={async (v) => {
-              set("taxEnabled", v);
-              try {
-                await api.saveTaxEnabled(v);
-                toast.success(v ? "Tax turned on" : "Tax turned off", {
-                  description: "Applies to every new bill.",
-                });
-              } catch (err) {
-                set("taxEnabled", !v);
-                toast.error("Could not change the tax setting", {
-                  description: (err as Error)?.message || "Please try again.",
-                });
-              }
-            }}
-          />
-        </div>
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div className="space-y-1.5">
-            <FieldLabel htmlFor="bp-cur" tip={"Symbol prefixed to every price across the dashboard and invoices."}>Currency symbol</FieldLabel>
-            <Input
-              id="bp-cur"
-              value={profile.currency}
-              onChange={(e) => set("currency", e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <FieldLabel htmlFor="bp-tax" tip={"Percentage added on top of the bill at payment time and shown as a tax line on invoices. Different businesses (restaurants, salons, etc.) can each set their own bracket."}>Tax rate (%)</FieldLabel>
-            <Input
-              id="bp-tax"
-              type="number"
-              min={0}
-              max={100}
-              disabled={!profile.taxEnabled}
-              value={profile.taxRate}
-              onChange={(e) => set("taxRate", Number(e.target.value))}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <FieldLabel htmlFor="bp-taxlabel" tip={"What the tax line is called on invoices, e.g. GST or VAT."}>Tax label</FieldLabel>
-            <Input
-              id="bp-taxlabel"
-              value={profile.taxLabel}
-              disabled={!profile.taxEnabled}
-              onChange={(e) => set("taxLabel", e.target.value)}
-              placeholder="GST"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <FieldLabel
-              htmlFor="bp-grace"
-              tip="Extra time after a billing block ends before the customer is charged for the next block. E.g. with a 3-minute grace period, a 60-minute session that runs to 62 minutes is still billed as one hour; at 63 minutes and 1 second it rolls to the next block."
-            >
-              Billing grace period (min)
-            </FieldLabel>
-            <Input
-              id="bp-grace"
-              type="number"
-              min={0}
-              max={30}
-              value={profile.gracePeriodMinutes}
-              onChange={(e) =>
-                set(
-                  "gracePeriodMinutes",
-                  Math.max(0, Math.min(30, Math.round(Number(e.target.value) || 0))),
-                )
-              }
-            />
-          </div>
-        </div>
-      </Section>
-
-      <Section title="Contact">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <FieldLabel htmlFor="bp-phone" tip={"Contact number printed on customer invoices."}>Phone</FieldLabel>
-            <Input
-              id="bp-phone"
-              value={profile.contactPhone}
-              onChange={(e) => set("contactPhone", e.target.value)}
-              inputMode="tel"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <FieldLabel htmlFor="bp-email" tip={"Contact email printed on customer invoices."}>Email</FieldLabel>
-            <Input
-              id="bp-email"
-              type="email"
-              value={profile.contactEmail}
-              onChange={(e) => set("contactEmail", e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5 sm:col-span-2">
-            <FieldLabel
-              htmlFor="bp-branch"
-              tip={"Which location this is, e.g. Indiranagar. Shown on the branch switcher and after the business name on receipts. Leave empty if you have one location."}
-            >
-              Branch name
-            </FieldLabel>
-            <Input
-              id="bp-branch"
-              value={profile.branchName}
-              maxLength={80}
-              placeholder="e.g. Indiranagar"
-              onChange={(e) => set("branchName", e.target.value)}
-            />
-            {profile.branchName.trim() && (
-              <p className="text-xs text-muted-foreground">
-                Receipts here read “{profile.businessName.trim() || "Your business"} ·{" "}
-                {profile.branchName.trim()}”.
-              </p>
-            )}
-          </div>
-          <div className="space-y-1.5 sm:col-span-2">
-            <FieldLabel htmlFor="bp-address" tip={"Full address printed on customer invoices."}>Address</FieldLabel>
-            <Textarea
-              id="bp-address"
-              rows={3}
-              value={profile.address}
-              onChange={(e) => set("address", e.target.value)}
-            />
-          </div>
-        </div>
-      </Section>
-
-      <Section title="Operating Hours">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <FieldLabel htmlFor="bp-open" tip={"Start of your business day; used for reporting and happy-hour windows."}>Open time</FieldLabel>
-            <Input
-              id="bp-open"
-              type="time"
-              value={profile.openTime}
-              onChange={(e) => set("openTime", e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <FieldLabel htmlFor="bp-close" tip={"End of your business day; used for reporting and daily session grouping."}>Close time</FieldLabel>
-            <Input
-              id="bp-close"
-              type="time"
-              value={profile.closeTime}
-              onChange={(e) => set("closeTime", e.target.value)}
-            />
-          </div>
-        </div>
-      </Section>
-
-      <Section title="Happy Hour">
-        <div className="flex items-center justify-between rounded-lg border border-border p-3">
-          <div>
-            <p className="text-sm font-medium">Enable happy hour</p>
-            <p className="text-xs text-muted-foreground">
-              Discounted pricing during selected hours.
-            </p>
-          </div>
-          <Switch
-            checked={profile.happyHourEnabled}
-            onCheckedChange={(v) => set("happyHourEnabled", v)}
-            aria-label="Enable happy hour"
-          />
-        </div>
-
-        {profile.happyHourEnabled && (
-          <div className="mt-4 space-y-4">
+        <>
+          <Section title="Business Info">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <FieldLabel htmlFor="bp-hh-start" tip={"Time of day happy-hour pricing becomes selectable for new sessions."}>Start time</FieldLabel>
+                <FieldLabel
+                  htmlFor="bp-name"
+                  tip={"Appears in the top nav and as the header on every invoice."}
+                >
+                  Business name
+                </FieldLabel>
                 <Input
-                  id="bp-hh-start"
-                  type="time"
-                  value={profile.happyHourStart}
-                  onChange={(e) => set("happyHourStart", e.target.value)}
+                  id="bp-name"
+                  value={profile.businessName}
+                  onChange={(e) => set("businessName", e.target.value)}
                 />
               </div>
               <div className="space-y-1.5">
-                <FieldLabel htmlFor="bp-hh-end" tip={"Time of day happy-hour pricing stops being offered for new sessions."}>End time</FieldLabel>
+                <FieldLabel htmlFor="bp-city" tip={"Used on invoices and in reporting."}>
+                  City
+                </FieldLabel>
                 <Input
-                  id="bp-hh-end"
-                  type="time"
-                  value={profile.happyHourEnd}
-                  onChange={(e) => set("happyHourEnd", e.target.value)}
+                  id="bp-city"
+                  value={profile.city}
+                  onChange={(e) => set("city", e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5 sm:col-span-2">
+                <FieldLabel
+                  tip={
+                    "Tailors default wording and billing modes (time-based vs service-based) for your business."
+                  }
+                >
+                  Business type
+                </FieldLabel>
+                <Select value={profile.businessType} onValueChange={(v) => set("businessType", v)}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {BUSINESS_TYPES.map((b) => (
+                      <SelectItem key={b.value} value={b.value}>
+                        {b.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </Section>
+
+          <Section title="Tax & Currency">
+            <div className="mb-4 flex items-center justify-between gap-4 rounded-lg border border-border bg-muted/30 p-3">
+              <div>
+                <div className="flex items-center gap-1.5 text-sm font-medium">
+                  Charge tax on bills
+                </div>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Turn off if you don't charge tax — e.g. under the composition scheme, or
+                  tax-exempt. No tax line will appear on bills or invoices. Your rate below is kept
+                  for whenever you turn it back on.
+                </p>
+              </div>
+              <Switch
+                checked={profile.taxEnabled}
+                onCheckedChange={async (v) => {
+                  set("taxEnabled", v);
+                  try {
+                    await api.saveTaxEnabled(v);
+                    toast.success(v ? "Tax turned on" : "Tax turned off", {
+                      description: "Applies to every new bill.",
+                    });
+                  } catch (err) {
+                    set("taxEnabled", !v);
+                    toast.error("Could not change the tax setting", {
+                      description: (err as Error)?.message || "Please try again.",
+                    });
+                  }
+                }}
+              />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div className="space-y-1.5">
+                <FieldLabel
+                  htmlFor="bp-cur"
+                  tip={"Symbol prefixed to every price across the dashboard and invoices."}
+                >
+                  Currency symbol
+                </FieldLabel>
+                <Input
+                  id="bp-cur"
+                  value={profile.currency}
+                  onChange={(e) => set("currency", e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <FieldLabel
+                  htmlFor="bp-tax"
+                  tip={
+                    "Percentage added on top of the bill at payment time and shown as a tax line on invoices. Different businesses (restaurants, salons, etc.) can each set their own bracket."
+                  }
+                >
+                  Tax rate (%)
+                </FieldLabel>
+                <Input
+                  id="bp-tax"
+                  type="number"
+                  min={0}
+                  max={100}
+                  disabled={!profile.taxEnabled}
+                  value={profile.taxRate}
+                  onChange={(e) => set("taxRate", Number(e.target.value))}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <FieldLabel
+                  htmlFor="bp-taxlabel"
+                  tip={"What the tax line is called on invoices, e.g. GST or VAT."}
+                >
+                  Tax label
+                </FieldLabel>
+                <Input
+                  id="bp-taxlabel"
+                  value={profile.taxLabel}
+                  disabled={!profile.taxEnabled}
+                  onChange={(e) => set("taxLabel", e.target.value)}
+                  placeholder="GST"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <FieldLabel
+                  htmlFor="bp-grace"
+                  tip="Extra time after a billing block ends before the customer is charged for the next block. E.g. with a 3-minute grace period, a 60-minute session that runs to 62 minutes is still billed as one hour; at 63 minutes and 1 second it rolls to the next block."
+                >
+                  Billing grace period (min)
+                </FieldLabel>
+                <Input
+                  id="bp-grace"
+                  type="number"
+                  min={0}
+                  max={30}
+                  value={profile.gracePeriodMinutes}
+                  onChange={(e) =>
+                    set(
+                      "gracePeriodMinutes",
+                      Math.max(0, Math.min(30, Math.round(Number(e.target.value) || 0))),
+                    )
+                  }
                 />
               </div>
             </div>
-            <div className="flex flex-wrap gap-4">
-              {DAYS.map((d, i) => {
-                const val = DAY_VALUES[i];
-                return (
-                  <label key={d} className="flex items-center gap-2 text-sm">
-                    <Checkbox
-                      checked={profile.happyHourDays.includes(val)}
-                      onCheckedChange={(v) =>
-                        set(
-                          "happyHourDays",
-                          v
-                            ? [...profile.happyHourDays, val]
-                            : profile.happyHourDays.filter((x) => x !== val),
-                        )
-                      }
-                    />
-                    {d}
-                  </label>
-                );
-              })}
+          </Section>
+
+          <Section title="Contact">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <FieldLabel htmlFor="bp-phone" tip={"Contact number printed on customer invoices."}>
+                  Phone
+                </FieldLabel>
+                <Input
+                  id="bp-phone"
+                  value={profile.contactPhone}
+                  onChange={(e) => set("contactPhone", e.target.value)}
+                  inputMode="tel"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <FieldLabel htmlFor="bp-email" tip={"Contact email printed on customer invoices."}>
+                  Email
+                </FieldLabel>
+                <Input
+                  id="bp-email"
+                  type="email"
+                  value={profile.contactEmail}
+                  onChange={(e) => set("contactEmail", e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5 sm:col-span-2">
+                <FieldLabel
+                  htmlFor="bp-branch"
+                  tip={
+                    "Which location this is, e.g. Indiranagar. Shown on the branch switcher and after the business name on receipts. Leave empty if you have one location."
+                  }
+                >
+                  Branch name
+                </FieldLabel>
+                <Input
+                  id="bp-branch"
+                  value={profile.branchName}
+                  maxLength={80}
+                  placeholder="e.g. Indiranagar"
+                  onChange={(e) => set("branchName", e.target.value)}
+                />
+                {profile.branchName.trim() && (
+                  <p className="text-xs text-muted-foreground">
+                    Receipts here read “{profile.businessName.trim() || "Your business"} ·{" "}
+                    {profile.branchName.trim()}”.
+                  </p>
+                )}
+              </div>
+              <div className="space-y-1.5 sm:col-span-2">
+                <FieldLabel htmlFor="bp-address" tip={"Full address printed on customer invoices."}>
+                  Address
+                </FieldLabel>
+                <Textarea
+                  id="bp-address"
+                  rows={3}
+                  value={profile.address}
+                  onChange={(e) => set("address", e.target.value)}
+                />
+              </div>
             </div>
+          </Section>
+
+          <Section title="Operating Hours">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <FieldLabel
+                  htmlFor="bp-open"
+                  tip={"Start of your business day; used for reporting and happy-hour windows."}
+                >
+                  Open time
+                </FieldLabel>
+                <Input
+                  id="bp-open"
+                  type="time"
+                  value={profile.openTime}
+                  onChange={(e) => set("openTime", e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <FieldLabel
+                  htmlFor="bp-close"
+                  tip={"End of your business day; used for reporting and daily session grouping."}
+                >
+                  Close time
+                </FieldLabel>
+                <Input
+                  id="bp-close"
+                  type="time"
+                  value={profile.closeTime}
+                  onChange={(e) => set("closeTime", e.target.value)}
+                />
+              </div>
+            </div>
+          </Section>
+
+          <Section title="Happy Hour">
+            <div className="flex items-center justify-between rounded-lg border border-border p-3">
+              <div>
+                <p className="text-sm font-medium">Enable happy hour</p>
+                <p className="text-xs text-muted-foreground">
+                  Discounted pricing during selected hours.
+                </p>
+              </div>
+              <Switch
+                checked={profile.happyHourEnabled}
+                onCheckedChange={(v) => set("happyHourEnabled", v)}
+                aria-label="Enable happy hour"
+              />
+            </div>
+
+            {profile.happyHourEnabled && (
+              <div className="mt-4 space-y-4">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <FieldLabel
+                      htmlFor="bp-hh-start"
+                      tip={"Time of day happy-hour pricing becomes selectable for new sessions."}
+                    >
+                      Start time
+                    </FieldLabel>
+                    <Input
+                      id="bp-hh-start"
+                      type="time"
+                      value={profile.happyHourStart}
+                      onChange={(e) => set("happyHourStart", e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <FieldLabel
+                      htmlFor="bp-hh-end"
+                      tip={"Time of day happy-hour pricing stops being offered for new sessions."}
+                    >
+                      End time
+                    </FieldLabel>
+                    <Input
+                      id="bp-hh-end"
+                      type="time"
+                      value={profile.happyHourEnd}
+                      onChange={(e) => set("happyHourEnd", e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-4">
+                  {DAYS.map((d, i) => {
+                    const val = DAY_VALUES[i];
+                    return (
+                      <label key={d} className="flex items-center gap-2 text-sm">
+                        <Checkbox
+                          checked={profile.happyHourDays.includes(val)}
+                          onCheckedChange={(v) =>
+                            set(
+                              "happyHourDays",
+                              v
+                                ? [...profile.happyHourDays, val]
+                                : profile.happyHourDays.filter((x) => x !== val),
+                            )
+                          }
+                        />
+                        {d}
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </Section>
+
+          <div className="flex justify-end pb-2">
+            <Button
+              onClick={async () => {
+                try {
+                  await api.saveTenantProfile(profile);
+                  void refreshBranches();
+                  toast.success("Settings saved", { description: profile.businessName });
+                  track("settings_saved", { tab: "profile" });
+                } catch (err) {
+                  console.warn("[Supabase] Settings save failed:", (err as Error)?.message);
+                  toast.error("Could not save settings", {
+                    description: (err as Error)?.message || "Please try again.",
+                  });
+                }
+              }}
+            >
+              Save Changes
+            </Button>
           </div>
-        )}
-      </Section>
-
-      <div className="flex justify-end pb-2">
-        <Button
-          onClick={async () => {
-            try {
-              await api.saveTenantProfile(profile);
-              void refreshBranches();
-              toast.success("Settings saved", { description: profile.businessName });
-              track("settings_saved", { tab: "profile" });
-            } catch (err) {
-              console.warn("[Supabase] Settings save failed:", (err as Error)?.message);
-              toast.error("Could not save settings", {
-                description: (err as Error)?.message || "Please try again.",
-              });
-            }
-          }}
-        >
-          Save Changes
-        </Button>
-      </div>
-      </>
+        </>
       )}
-
     </div>
   );
 }

@@ -42,8 +42,7 @@ export function runWelcomeSequence(onOpenSettings: () => void) {
   timers.push(
     setTimeout(() => {
       toast("Quick tip", {
-        description:
-          "Use the sidebar to manage bookings, track shifts, and order F&B items.",
+        description: "Use the sidebar to manage bookings, track shifts, and order F&B items.",
         duration: 5000,
         icon: createElement(Lightbulb, { className: "h-4 w-4" }),
       });
@@ -53,8 +52,7 @@ export function runWelcomeSequence(onOpenSettings: () => void) {
   timers.push(
     setTimeout(() => {
       toast("Customize your setup", {
-        description:
-          "Head to Settings to add stations, update rate cards, and manage your team.",
+        description: "Head to Settings to add stations, update rate cards, and manage your team.",
         duration: 5000,
         icon: createElement(Settings, { className: "h-4 w-4" }),
         action: { label: "Open Settings", onClick: onOpenSettings },

@@ -51,7 +51,11 @@ describe("buildCheckoutOptions", () => {
       onSuccess,
       onDismiss,
     });
-    opts.handler({ razorpay_payment_id: "pay_1", razorpay_order_id: "o", razorpay_signature: "sig" });
+    opts.handler({
+      razorpay_payment_id: "pay_1",
+      razorpay_order_id: "o",
+      razorpay_signature: "sig",
+    });
     expect(onSuccess).toHaveBeenCalledWith("pay_1");
     opts.modal?.ondismiss?.();
     expect(onDismiss).toHaveBeenCalled();

@@ -12,13 +12,7 @@ export interface DbBooking {
   start_time: string;
   end_time?: string | null;
   duration_minutes: number;
-  status:
-    | "pending"
-    | "confirmed"
-    | "checked_in"
-    | "completed"
-    | "cancelled"
-    | "no_show";
+  status: "pending" | "confirmed" | "checked_in" | "completed" | "cancelled" | "no_show";
   confirmed_at?: string | null;
   checked_in_at?: string | null;
   notes?: string | null;
@@ -43,9 +37,7 @@ export async function fetchTodaysBookings(): Promise<DbBooking[]> {
   return (Array.isArray(data) ? data : []) as DbBooking[];
 }
 
-export async function fetchDeviceTypeOptions(
-  tenantId: string | null,
-): Promise<DeviceTypeOption[]> {
+export async function fetchDeviceTypeOptions(tenantId: string | null): Promise<DeviceTypeOption[]> {
   let q = supabase.from("device_types").select("id, name").order("sort_order");
   if (tenantId) q = q.eq("tenant_id", tenantId);
   const { data, error } = await q;
@@ -53,13 +45,8 @@ export async function fetchDeviceTypeOptions(
   return (data ?? []) as DeviceTypeOption[];
 }
 
-export async function fetchStationOptions(
-  tenantId: string | null,
-): Promise<StationOption[]> {
-  let q = supabase
-    .from("stations")
-    .select("id, name, device_type_id")
-    .order("sort_order");
+export async function fetchStationOptions(tenantId: string | null): Promise<StationOption[]> {
+  let q = supabase.from("stations").select("id, name, device_type_id").order("sort_order");
   if (tenantId) q = q.eq("tenant_id", tenantId);
   const { data, error } = await q;
   if (error) throw error;
@@ -153,10 +140,7 @@ export function subscribeBookings(tenantId: string | null, onChange: () => void)
 }
 
 /** Bookings between two ISO dates (inclusive), ordered chronologically. */
-export async function fetchBookingsRange(
-  fromDate: string,
-  toDate: string,
-): Promise<DbBooking[]> {
+export async function fetchBookingsRange(fromDate: string, toDate: string): Promise<DbBooking[]> {
   const { data, error } = await supabase
     .from("bookings")
     .select("*")

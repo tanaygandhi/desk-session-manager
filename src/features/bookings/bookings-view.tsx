@@ -97,8 +97,7 @@ function endLabel(b: DbBooking): string {
 const STATUS_STYLES: Record<DbBooking["status"], string> = {
   pending: "bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30",
   confirmed: "bg-primary/15 text-primary border-primary/30",
-  checked_in:
-    "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30",
+  checked_in: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30",
   completed: "bg-muted text-muted-foreground border-border",
   cancelled: "bg-destructive/10 text-destructive border-destructive/30",
   no_show: "bg-destructive/10 text-destructive border-destructive/30",
@@ -143,9 +142,7 @@ function BookingRow({
     <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-3 transition-colors hover:bg-accent/40">
       <div className="w-20 shrink-0">
         <div className="text-sm font-semibold tabular-nums">{hhmm(b.start_time)}</div>
-        <div className="text-[11px] text-muted-foreground tabular-nums">
-          → {endLabel(b)}
-        </div>
+        <div className="text-[11px] text-muted-foreground tabular-nums">→ {endLabel(b)}</div>
       </div>
 
       <div className="min-w-0 flex-1">
@@ -224,7 +221,10 @@ function RowsSkeleton({ count = 4 }: { count?: number }) {
   return (
     <div className="space-y-2">
       {Array.from({ length: count }).map((_, i) => (
-        <div key={i} className="h-[68px] animate-pulse rounded-xl border border-border bg-muted/40" />
+        <div
+          key={i}
+          className="h-[68px] animate-pulse rounded-xl border border-border bg-muted/40"
+        />
       ))}
     </div>
   );
@@ -447,9 +447,7 @@ export function BookingsView() {
           ) : (
             <div className="rounded-xl border border-border bg-card">
               {hours.map((h) => {
-                const slot = dayRows.filter(
-                  (b) => Math.floor(minutesOf(b.start_time) / 60) === h,
-                );
+                const slot = dayRows.filter((b) => Math.floor(minutesOf(b.start_time) / 60) === h);
                 const isNow = isToday && Math.floor(nowMinutes / 60) === h;
                 return (
                   <div
@@ -540,10 +538,7 @@ export function BookingsView() {
         }}
       />
 
-      <AlertDialog
-        open={!!confirmCancel}
-        onOpenChange={(o) => !o && setConfirmCancel(null)}
-      >
+      <AlertDialog open={!!confirmCancel} onOpenChange={(o) => !o && setConfirmCancel(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Cancel this booking?</AlertDialogTitle>

@@ -3,7 +3,6 @@
  * service_categories / services / session_services (see features/services/api.ts).
  */
 
-
 export interface ServiceCategory {
   id: string;
   name: string;

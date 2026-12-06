@@ -11,7 +11,12 @@ import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 
-import { createPaymentOrder, fetchPaymentStatus, PublicBookingError, type BookingReceipt } from "./api";
+import {
+  createPaymentOrder,
+  fetchPaymentStatus,
+  PublicBookingError,
+  type BookingReceipt,
+} from "./api";
 import { buildCheckoutOptions, formatRupees, loadRazorpayCheckout, openCheckout } from "./payment";
 import { formatDateLabel, formatTime12 } from "./slots";
 
@@ -99,19 +104,19 @@ export function PaymentStep({
         Pay the advance to confirm
       </h1>
       <p className="mt-2 text-sm text-muted-foreground">
-        {venueName} asks for a {formatRupees(receipt.deposit_amount)} advance to hold {receipt.station} on{" "}
-        {formatDateLabel(receipt.date)} at {formatTime12(receipt.start)}.
+        {venueName} asks for a {formatRupees(receipt.deposit_amount)} advance to hold{" "}
+        {receipt.station} on {formatDateLabel(receipt.date)} at {formatTime12(receipt.start)}.
       </p>
 
       <p className="mt-4 rounded-xl border border-border p-4 text-sm text-muted-foreground">
-        This advance is <strong className="text-foreground">non-refundable</strong>, as you agreed on the
-        previous step.
+        This advance is <strong className="text-foreground">non-refundable</strong>, as you agreed
+        on the previous step.
       </p>
 
       {status === "timeout" && (
         <p className="mt-4 rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-800">
-          Payment is still settling. Keep reference <strong>{receipt.ref}</strong> — we'll confirm your
-          booking as soon as it clears, usually within a minute.
+          Payment is still settling. Keep reference <strong>{receipt.ref}</strong> — we'll confirm
+          your booking as soon as it clears, usually within a minute.
         </p>
       )}
       {error && <p className="mt-4 text-sm text-destructive">{error}</p>}

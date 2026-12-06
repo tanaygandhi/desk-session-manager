@@ -30,4 +30,3 @@ export async function provisionTenant(input: ProvisionInput): Promise<string | n
 
   return (tenantId as string) ?? null;
 }
-

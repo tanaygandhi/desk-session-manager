@@ -34,10 +34,7 @@ export async function updateMembershipPlan(id: string, plan: MembershipPlanInput
 }
 
 export async function deleteMembershipPlan(id: string) {
-  const { error } = await supabase
-    .from("membership_plans")
-    .update({ active: false })
-    .eq("id", id);
+  const { error } = await supabase.from("membership_plans").update({ active: false }).eq("id", id);
   if (error) throw error;
 }
 
@@ -51,11 +48,7 @@ export async function listMembershipPlans() {
   return data;
 }
 
-export async function assignMembership(
-  customerId: string,
-  planId: string,
-  paymentMethod = "cash",
-) {
+export async function assignMembership(customerId: string, planId: string, paymentMethod = "cash") {
   const { data, error } = await supabase.rpc("assign_membership", {
     p_customer_id: customerId,
     p_plan_id: planId,

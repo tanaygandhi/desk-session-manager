@@ -12,10 +12,7 @@ export interface PinLoginResult {
  * Calls the `auth-pin` edge function and establishes a Supabase session
  * when tokens are returned. Never throws — always resolves a result.
  */
-export async function loginWithPin(
-  tenantSlug: string,
-  pin: string,
-): Promise<PinLoginResult> {
+export async function loginWithPin(tenantSlug: string, pin: string): Promise<PinLoginResult> {
   const slug = tenantSlug.trim().toLowerCase();
   if (!slug) return { ok: false, error: "Enter your workspace ID" };
   if (!pin) return { ok: false, error: "Enter a 4-digit PIN" };

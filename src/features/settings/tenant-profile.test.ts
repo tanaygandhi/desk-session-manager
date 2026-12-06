@@ -17,6 +17,8 @@ describe("tenantToProfile (what the bill reads for tax)", () => {
     expect(p.taxRate).toBe(5);
   });
   it("falls back only when the column is missing", () => {
-    expect(tenantToProfile({}, { ...DEFAULT_CAFE_PROFILE, taxEnabled: false }).taxEnabled).toBe(false);
+    expect(tenantToProfile({}, { ...DEFAULT_CAFE_PROFILE, taxEnabled: false }).taxEnabled).toBe(
+      false,
+    );
   });
 });

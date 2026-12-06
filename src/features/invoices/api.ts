@@ -34,9 +34,7 @@ export async function fetchInvoiceDetail(invoiceId: string): Promise<any> {
   return Array.isArray(data) ? data[0] : data;
 }
 
-export async function fetchInvoiceForSession(
-  sessionId: string,
-): Promise<InvoiceSummaryRow | null> {
+export async function fetchInvoiceForSession(sessionId: string): Promise<InvoiceSummaryRow | null> {
   const { data, error } = await supabase
     .from("invoices")
     .select("id, invoice_number, display_number, total, status")
