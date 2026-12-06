@@ -195,7 +195,10 @@ export function priceSummary(
   if (typeof p.flat === "number" && p.flat > 0) return `${currency}${p.flat} / session`;
   const { table } = tableFor(p, happyHour);
   const list = blockList(blocksForPlayers(table, players)).sort((a, b) => b.minutes - a.minutes);
-  return list
-    .map((b) => `${currency}${b.price}/${b.minutes === 60 ? "hr" : `${b.minutes} min`}`)
-    .join(" · ");
+  const min = Math.max(0, Number(p.minMinutes) || 0);
+  const parts = list.map(
+    (b) => `${currency}${b.price}/${b.minutes === 60 ? "hr" : `${b.minutes} min`}`,
+  );
+  if (min > 0) parts.push(`min ${min % 60 === 0 ? `${min / 60} hr` : `${min} min`}`);
+  return parts.join(" · ");
 }

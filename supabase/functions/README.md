@@ -18,7 +18,7 @@ repo-relative file names and entrypoint `supabase/functions/<name>/index.ts`.
 
 | Function                 | Live | verify_jwt | Notes                                                                                                  |
 | ------------------------ | ---- | ---------- | ------------------------------------------------------------------------------------------------------ |
-| `stop-session`           | v16  | on         | matches repo                                                                                           |
+| `stop-session`           | v17  | on         | matches repo                                                                                           |
 | `analytics-sheet`        | v1   | on         | matches repo; reports `configured:false` until the four `GOOGLE_*` secrets are set (see below)         |
 | `create-payment-order`   | v2   | off        | CORS fixed 2026-09-23                                                                                  |
 | `razorpay-webhook`       | v2   | off        | signature in `signature.ts`; booking update via `_pb_confirm_deposit`                                  |

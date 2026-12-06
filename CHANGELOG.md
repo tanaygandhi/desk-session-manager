@@ -7,10 +7,17 @@ don't show up in `git log` because they were applied straight to the database.
 Entries are grouped by date and area. Each entry names the actual files/tables
 touched so this doubles as a map back to the change, not just a summary.
 
-For *why*-level architecture and strategy calls (which platform to build on,
+For _why_-level architecture and strategy calls (which platform to build on,
 what a codename refers to) rather than what changed in the product, see
 [DECISIONS.md](DECISIONS.md) instead — e.g. the Lovable-vs-Vercel hosting
 decision and the Mercury/Venus/Earth naming convention.
+
+---
+
+## 2026-12-06 — WAGMI "PS5 on projector": at least 1 hr
+
+- **Database** (migration `20261206_wagmi_projector_min_hour`, owner-requested; dry-run changed 1 row, applied and read back): WAGMI's "PS5 on projector" card gets `minMinutes: 60` (like GTA Special), so a short projector session is charged the full hour, then 30-min extensions. Its description now says so. Only that card changed.
+- `src/features/pricing/engine.ts` (copied to `supabase/functions/stop-session/pricing.ts`, redeployed as stop-session v17, matches repo): `priceSummary` adds "min 1 hr" when a card has a minimum, so the start screen no longer shows a bare "₹150/30 min" for hour-minimum games. `wagmi-rate-card.ts` + tests updated (projector 20 min / 2 players = ₹300; 90 min = ₹450).
 
 ---
 
@@ -237,7 +244,7 @@ Database changes, all live (each dry-run on Test Cafe in a rolled-back transacti
   - The confirm button shows tax: €3 at 19% says €3.57, matching the invoice (`features/services/addon-quote.ts`).
   - A service's own tax rate was never saved (the field was dropped on save) or used. It's saved now (0–100%) and `record_addon_sale` taxes each line at it, else the business rate, with a tax line per rate. Quantity must be 1–999.
   - Optional customer phone for walk-in add-ons; a receipt view after confirming.
-  - Not yet: service-billed *sessions* still use the business rate at checkout (that's the separately deployed `stop-session`).
+  - Not yet: service-billed _sessions_ still use the business rate at checkout (that's the separately deployed `stop-session`).
 - **Shifts (R7, R8)**: the dashboard reads the open shift on load (it said "Start shift" after a reload) and shows "Shift open 20h" from 12 hours, with a warning in the panel. End shift takes the cash counted; `shifts.cash_counted` / `cash_difference` store it and the summary says "₹50 short" (`features/shifts/shift-rules.ts`).
 - **Branch receipts (R10)**: a branch keeps the business name, so receipts at "Bristol 2 Branch" read "Test". Invoices at a named branch now read "Test · Bristol 2 Branch" (trigger on `invoices`); Business Profile previews it. WAGMI has no branch name, so its receipts are unchanged.
 - **Display (R15)**: Revenue tiles use a currency-neutral icon (not ₹); Staff keeps paise (€2.50 not €3); "UPI" not "Upi"; booking rows show their station; neutral service placeholder; Settings tabs no longer spill outside their background on phones; Station Utilization is occupied ÷ available minutes for the period, one decimal below 10% (0.1%, not 0% beside a −70% badge) (`features/analytics/utilization.ts`).
@@ -312,7 +319,7 @@ Migration `20261002_analytics_counter_sales.sql` (live; previous numbers in `bac
   all-time analytics revenue goes ₹67,164.56 → ₹73,084.56. Daily revenue now = sessions (by start, as
   before) + counter sales.
 - **The "F&B Revenue" tile showed `service_revenue`** (salon/spa sessions). New `fnb_revenue` (session tabs
-  + counter F&B) and `counter_revenue` columns; the tile reads `fnb_revenue`.
+  - counter F&B) and `counter_revenue` columns; the tile reads `fnb_revenue`.
 - **New / returning customers** were never computed; now filled in.
 - **Hourly revenue counted a session's whole bill in every hour it overlapped** (WAGMI 2 Oct: ₹8,120 across
   hours vs ₹2,710 billed). Now each bill once, in its start hour, plus counter sales; every venue-day's
@@ -510,6 +517,7 @@ From a full sign-up → onboarding → bill run-through on a new test venue (Ger
 ## 2026-09-27 — index.tsx audit fixes (server first, money, onboarding)
 
 Full audit in `docs/audits/2026-09-27-index-tsx.md`. Fixed in this change:
+
 - **Server first** for session start, pause/resume, F&B "+" (Session Details and Add Items) and membership
   assignment: the screen changes only after the server confirms; failures say why (`sessionActionError`). A
   failed start no longer leaves a running timer for a session that doesn't exist.
@@ -529,8 +537,8 @@ Full audit in `docs/audits/2026-09-27-index-tsx.md`. Fixed in this change:
 - Smaller: "last visit" formatted, running total labelled "before GST", Card on the bill screen, "Reset All"
   (did nothing) removed, plan delete asks first, loyalty "saved" only when saved, no hard-coded "Gold 2x", no
   "WAGMI Gaming"/"WG" fallback in the account menu, `demoAuthed` removed.
-Still open (decisions): F&B −/remove/Clear all (need a server remove function), discount limits, login-page
-testimonial, Terms for Google sign-up, Incident #8.
+  Still open (decisions): F&B −/remove/Clear all (need a server remove function), discount limits, login-page
+  testimonial, Terms for Google sign-up, Incident #8.
 
 ## 2026-09-27 — Password-reset links must set a new password (Incident #9)
 
@@ -558,7 +566,7 @@ Files: `src/features/stations/transfer.ts` (+ tests), `src/features/stations/api
 ## 2026-09-23 — "Cancel Session (no charge)" really is no charge (Incident #6)
 
 The cancel button used to call the billing function with payment "other" -- storing the full price as revenue
-with no invoice -- and only closed the session at ₹0 if that call *failed*. Now it only ever calls
+with no invoice -- and only closed the session at ₹0 if that call _failed_. Now it only ever calls
 `void_session` (₹0, "Ended without billing"), waits for the server, and on failure keeps the station occupied
 and says so instead of pretending. `remoteStop` and its silent fallback are removed.
 Files: `src/features/stations/cancel-session.ts` (+ tests), `src/routes/index.tsx`, `src/features/stations/api.ts`.
@@ -572,7 +580,7 @@ executable with the anon key that ships in the web app. Now anon can run only th
 and the two RLS helpers (`get_my_tenant_id`, `get_my_role`). Logged-in users keep everything they had except the
 six `rollup_*` analytics functions, which only pg_cron runs. `seed_tenant_defaults` had no check at all and now
 only seeds the caller's own venue, as owner. New functions are no longer executable by anon/PUBLIC by default
-(ALTER DEFAULT PRIVILEGES), and `smoke_schema_checks()` now flags *any* anon-executable function outside the
+(ALTER DEFAULT PRIVILEGES), and `smoke_schema_checks()` now flags _any_ anon-executable function outside the
 allowlist, not just `public_*` ones.
 Verified: dry run in a rolled-back transaction first; after applying, anon calls to `rollup_all_tenants`,
 `seed_tenant_defaults`, `void_session`, `reset_staff_pin` return 401/42501, the booking page and smoke test pass,
@@ -583,13 +591,14 @@ and an owner can seed only their own venue.
 New edge function `smoke-test` + migration `20260923_smoke_test.sql` (both live on byob-prod). Every hour
 (pg_cron `smoke-test-hourly`, :17 past) and on demand (`SELECT public.run_smoke_test();` -- run it after
 every migration or publish), it:
+
 - checks the schema for Incident #5's traps: duplicate `public_*` functions, `public_*`/`_pb_*` functions
   callable without login beyond the five the booking page needs, any table with RLS off
   (`smoke_schema_checks()`; verified it flags all three on a rolled-back probe);
 - flags any venue where at least half of the last 24h's checkouts (min. 3) were ₹0/free -- Incident #2's
   signature (`smoke_zero_checkouts()`);
 - books for real on Test Cafe through the public API with the anon key, solving the captcha with the booking
-  page's own `challenge.ts`: with the current client's arguments *and* the older published client's (no
+  page's own `challenge.ts`: with the current client's arguments _and_ the older published client's (no
   `p_tnc_accepted`), and confirms the captcha-less `public_create_booking` refuses anon with 42501;
 - removes its bookings and restores Test Cafe's booking-link settings afterwards, even on failure;
 - stores every run in `smoke_runs` and emails on first failure, on recovery, and every 12h while failing.
@@ -612,7 +621,7 @@ PIN (owners sign in with email/Google); the nine unused 1234 PINs were given the
 login (it previously accepted any `p_user_id`, from anyone). Verified: `auth-pin` with 1234 now returns
 "Invalid PIN".
 
-The dormant duplicate "WAGMI Gaming" venue (`wagmi-gaming`) had a different trivial owner PIN that *had* been
+The dormant duplicate "WAGMI Gaming" venue (`wagmi-gaming`) had a different trivial owner PIN that _had_ been
 used; its PIN logins were disabled separately (see the smoke-test entry above).
 
 ## 2026-09-23 — Sign-up page, Clay-style
@@ -639,6 +648,7 @@ booking page failed (PostgREST PGRST203, two `public_create_booking_v2` overload
 booking through the unchanged published site on Test Cafe.
 
 **Advance payments** (still not live -- no Razorpay secrets, no station has an advance):
+
 - `create-payment-order` (v2): CORS headers + OPTIONS preflight. Without them the browser blocked every call,
   so no payment could ever have started.
 - `razorpay-webhook` (v2): signature check moved to `signature.ts` (constant-time compare, 8 tests); the
@@ -696,6 +706,7 @@ The server-generated invoice was already built from the stored session.
 
 **Public booking** (`/<slug>/book<CODE>`, e.g. `/wagmigaminglounge/book233A`; no login).
 Applied to byob-prod, recorded in `supabase/migrations/20260921_public_booking.sql`. Additive only:
+
 - `tenants.booking_enabled / booking_slug / booking_code` (unique, format-checked); WAGMI GAMING enabled with `wagmigaminglounge` / `233A`.
 - `bookings.seen_at`; new `public_booking_log` (rate limits; RLS on, no policies).
 - Anonymous functions `public_booking_info`, `public_booking_availability`, `public_create_booking`; internal `_pb_*` helpers (not callable by API roles).
@@ -730,6 +741,7 @@ dashboard header; sign-out marks the login ended. Not captured: IP address
 
 No behaviour change; first step of breaking `src/routes/index.tsx` up.
 New `src/features/sessions/`:
+
 - `guests.ts` -- pure rules: `canAddGuest`, `guestCapMessage`, `hydrateGuests`
   (rebuild guest lists from the database, pad to the server's head count, keep
   an optimistic local add).
@@ -737,15 +749,15 @@ New `src/features/sessions/`:
   removal is server-first.
 - `session-flow.ts` -- `sessionIdFor` / `moveSessionId`, `toPaymentMethod`,
   `billMismatch` / `hasMismatch`, `pausedSecondsAfterResume`.
-22 new tests (97 total). `index.tsx` is ~95 lines shorter and now only calls
-these. Remaining inline in the dashboard: session start/pause/end/transfer
-handlers, `sessionIds` writes.
+  22 new tests (97 total). `index.tsx` is ~95 lines shorter and now only calls
+  these. Remaining inline in the dashboard: session start/pause/end/transfer
+  handlers, `sessionIds` writes.
 
 ## 2026-09-20 — All display and "today/day/hour" logic now runs in IST
 
 Invoices (and every other on-screen time) called `toLocaleString()` /
 `toLocaleTimeString([])` / `getHours()` / `getDay()` with no timezone, so they
-followed the *device's* timezone -- an invoice read UTC or the wrong day on
+followed the _device's_ timezone -- an invoice read UTC or the wrong day on
 any browser not set to India. The database was already correct (timestamps
 are UTC instants; every tenant's `timezone` is `Asia/Kolkata`).
 
@@ -840,13 +852,13 @@ actually populate the Error Tracking product — worth confirming it's on.
 
 `user_logged_in` fired correctly for email and PIN sign-in, but never for a
 successful Google sign-in — the only tracking call in that path was in the
-demo-mode bypass removed earlier the same day, and it fired on *failure*.
+demo-mode bypass removed earlier the same day, and it fired on _failure_.
 Fixed in `src/features/auth/auth-provider.tsx`'s `onAuthStateChange`
 listener: since Google is a redirect flow, that listener firing `SIGNED_IN`
 with `session.user.app_metadata.provider === "google"` is the only place a
 real Google success is observable, so that's where the track call now
 lives — not inside `handleGoogle()`, which only ever knows whether the
-redirect *started*, not whether it succeeded.
+redirect _started_, not whether it succeeded.
 
 ---
 
@@ -861,7 +873,7 @@ three scattered `identify()` calls in `src/routes/index.tsx` keyed on
 whatever was locally convenient (raw email, raw 4-digit PIN). The
 PIN-keyed one was a genuine bug beyond just "no tenant filter": two
 different tenants whose staff happened to pick the same PIN would
-have collided into the *same* PostHog person, since nothing scoped it
+have collided into the _same_ PostHog person, since nothing scoped it
 per tenant. Person now carries `tenant_id`/`role`/`business_name`/
 `business_type`; added `posthog.group("tenant", ...)` (new `group()`
 wrapper in `src/lib/posthog.ts`) so events can also be rolled up by
@@ -876,7 +888,7 @@ short-lived anonymous ids instead of one stable id per real visitor.
 
 **Shipped via Lovable, verified live on prod** (bundle hash + console checked after each): the Add-Ons dialog (`src/routes/index.tsx`, `AddonsDialog` — loads tenant services, quantity picker, optional attach-to-session, cash/upi/card, calls `recordAddonSale`), the OneSignal Web SDK base integration (`src/routes/__root.tsx` head config + `public/OneSignalSDKWorker.js`, app id `e94073d0-1841-42d3-972a-a06791f1a8d9`, no prompt UI), and three new PostHog events (`membership_assigned`, `invoice_printed`, `station_added`). The invoice-print CSS fix is still queued — one send silently returned "accepted" but never actually reached the project (no error, just vanished), and the resend hit exhausted credits.
 
-**Found and removed a second demo-mode auth bypass**, same shape as the `demo@cafe.com` one removed 2026-09-06 but in the Google OAuth path: `handleGoogle`'s catch block in `src/routes/index.tsx` — if `signInWithGoogle()` threw for *any* reason (popup blocked, misconfigured redirect, network blip), it toasted a fake success, called `identify("owner@wagmi", { name: "WAGMI Gaming", role: "owner" })`, and let the visitor into the dashboard with zero real Supabase session. Deleted; a failed Google sign-in now shows a plain error toast. Also dropped the same hardcoded `owner@wagmi`/`WAGMI Gaming` fallback from the legitimate email sign-in's `identify()` call — unreachable in practice (email is required for that call to succeed at all) but worth removing since it's the same naming smell.
+**Found and removed a second demo-mode auth bypass**, same shape as the `demo@cafe.com` one removed 2026-09-06 but in the Google OAuth path: `handleGoogle`'s catch block in `src/routes/index.tsx` — if `signInWithGoogle()` threw for _any_ reason (popup blocked, misconfigured redirect, network blip), it toasted a fake success, called `identify("owner@wagmi", { name: "WAGMI Gaming", role: "owner" })`, and let the visitor into the dashboard with zero real Supabase session. Deleted; a failed Google sign-in now shows a plain error toast. Also dropped the same hardcoded `owner@wagmi`/`WAGMI Gaming` fallback from the legitimate email sign-in's `identify()` call — unreachable in practice (email is required for that call to succeed at all) but worth removing since it's the same naming smell.
 
 **Found a real gap in PostHog data quality while checking WAGMI's tenant data**: confirmed real events are landing (`session_started`, `session_billed`, `settings_saved`, etc., with today's timestamps) — so tracking works. But there is no `tenant_id`/business-identifying property anywhere in `track()` or `identify()` calls, so WAGMI's events are commingled with every other test tenant's in one PostHog project with no way to filter by tenant. Compounding it, `src/lib/posthog.ts` sets `persistence: "memory"`, so `distinct_id` resets on every reload — confirmed in the data as 20+ short-lived anonymous UUIDs alongside a handful of real emails, instead of one stable id per visitor. Not fixed yet — flagged as a punch-list item, not done silently, since it touches `posthog.ts` and every `identify()` call site.
 
@@ -970,6 +982,7 @@ insert and update payloads.
 **Tenant-agnostic gaps, found by signing up as a real repair shop and car
 spa** (not gaming cafes, which is all that had been tested end-to-end as
 a real user before now):
+
 - Add Station's name placeholder was hardcoded `"e.g. PS5-3"` for every
   business type. Now derives from the selected device type
   (`src/features/onboarding/station-setup.tsx`).
@@ -981,7 +994,7 @@ a real user before now):
   Settings → Services — satisfies "let the tenant create their own
   add-on types" with zero new configuration UI needed).
   - **Backend** (Supabase, direct): new RPC `record_addon_sale(p_lines,
-    p_payment_method, p_payment_reference, p_customer_id)` — takes a list
+p_payment_method, p_payment_reference, p_customer_id)` — takes a list
     of `{service_id, quantity}`, builds a real `invoices` +
     `invoice_line_items` row (correct tax handling, "Walk-in" customer
     default), returns the invoice. Verified end-to-end with real test
@@ -1230,8 +1243,8 @@ pass before Alpha if possible.
 
 **Fixed**: `InvoicesView` and the customers/plans mount effect
 (`src/routes/index.tsx`) kept showing hardcoded mock rows (`MOCK_INVOICES`,
-`MOCK_CUSTOMERS`, `MOCK_PLANS`) whenever a real fetch *succeeded but
-returned zero rows* — not just on genuine fetch errors. Every real cafe or
+`MOCK_CUSTOMERS`, `MOCK_PLANS`) whenever a real fetch _succeeded but
+returned zero rows_ — not just on genuine fetch errors. Every real cafe or
 salon owner signing up for Alpha lands on a brand-new, empty account and
 would have seen fake invoices and customers (Rahul M, Priya S, Sneha D...)
 with realistic totals and stats, nothing indicating it's sample data.
@@ -1438,6 +1451,7 @@ for auth, which is not secret, so leaving it live would have let anyone mint
 fully-confirmed accounts bypassing signup entirely.
 
 **Found while testing onboarding (fixed)**
+
 - `OnboardingWizard`'s `ownerName`/`email` state defaulted to the developer's
   own real name/email (`"Tanay Gandhi"` / `"tanay@gmail.com"`) as literal
   fallback values. These only get overwritten from `user_metadata.full_name`,
@@ -1451,6 +1465,7 @@ fully-confirmed accounts bypassing signup entirely.
   provider — now reads `app_metadata.provider`.
 
 **Found on the dashboard itself (fixed)**
+
 - `StationStatBar`'s summary chips and `StationCard`'s subtitle/dialog title
   were hardcoded to PS5/PC/Racing Rig — the salon's "Chair" stations silently
   miscounted as "PC" everywhere. Both now read the station's real
@@ -1474,6 +1489,7 @@ fully-confirmed accounts bypassing signup entirely.
 Starting a session on a service-billed station (a salon chair) shows every
 billing option as "Rate not set" — **a service-based tenant cannot bill a
 session at all through the current UI.** Traced the whole stack:
+
 - `sessions.billing_mode = 'service'`, `session_services` (line items),
   `add_session_service()` / `remove_session_service()` /
   `get_session_service_total()` RPCs, and the `stop-session` Edge Function's
@@ -1509,6 +1525,7 @@ through the PIN account — confirmed `get_my_tenant_id()`/`get_my_role()`
 still resolve correctly for it.
 
 **Found and fixed (pre-existing, unrelated to recent changes)**
+
 - `search_customers()` RPC referenced `mp.plan_name` / `mp.plan_type` —
   neither column exists on `membership_plans` (real column is `name`, no
   `plan_type` at all). Every call threw a 400, breaking the customer lookup
@@ -1520,7 +1537,7 @@ still resolve correctly for it.
   appeared immediately after assigning a plan in the same browser session
   (via optimistic local state) and silently vanished on any real page load.
   Added the missing FK (`customers.active_membership_id →
-  customer_memberships.id` — zero existing rows, no orphan risk), fixed the
+customer_memberships.id` — zero existing rows, no orphan risk), fixed the
   RPC's column reference, and made `listCustomers()`
   ([`src/services/customers.ts`](src/services/customers.ts)) resolve
   `plan_name` through the same join.
@@ -1536,6 +1553,7 @@ afterward.
 ## 2026-08-30 — Loyalty & membership plan persistence
 
 **Fixed**
+
 - Rewards → Loyalty tab was local-state-only (`onSaveLoyalty={setLoyalty}`) —
   never read or wrote `tenants.loyalty_enabled` / `points_per_rupee` /
   `points_redemption_value` / `min_redeem_points`. The toggle always showed
@@ -1557,8 +1575,7 @@ afterward.
 **Verified**: toggled loyalty on/off and changed min-redeem, confirmed the
 write landed in `tenants` and read back correctly on a fresh production tab.
 Created/edited/deleted a real test plan, confirmed each step in the database,
-cleaned up. Restored WAGMI's real settings afterward (loyalty off, min-redeem
-100) rather than leaving my test values in place.
+cleaned up. Restored WAGMI's real settings afterward (loyalty off, min-redeem 100) rather than leaving my test values in place.
 
 **Known gap, not yet built**: membership revenue (`customer_memberships.amount_paid`)
 doesn't reach `daily_metrics`/Analytics, doesn't generate an invoice, and has
@@ -1570,6 +1587,7 @@ attribution even though assigning a plan works. Scoped, not started.
 ## 2026-08-29/30 — Staff nav view (roster, performance, shift history)
 
 **Added**
+
 - New `activeNav === "staff"` case in [`src/routes/index.tsx`](src/routes/index.tsx)
   render switch (previously fell through to the generic `PlaceholderView`).
   New `src/features/staff/api.ts`, mirrors the Analytics module's pattern
@@ -1579,8 +1597,9 @@ attribution even though assigning a plan works. Scoped, not started.
   per staff member), shift history (last 50 closed shifts).
 
 **Database (direct migrations, not in git)**
+
 - `sessions.staff_id` and `shifts.staff_id` were FK'd to `staff_pins.id`.
-  The *real* owner's regular email/password login has no `staff_pins` row —
+  The _real_ owner's regular email/password login has no `staff_pins` row —
   setting `staff_id` there would have violated the FK. Repointed both to
   `profiles.id`, the actual universal identity table across every login
   method (migration `repoint_staff_id_to_profiles`).
@@ -1592,12 +1611,13 @@ attribution even though assigning a plan works. Scoped, not started.
   `start_shift_use_auth_uid`).
 - Tightened RLS: `staff_pins` SELECT restricted to `owner` role only (was
   tenant-wide — any staff PIN login could browse the full roster with phone
-  numbers). `shifts` SELECT: any staff can still see the *active* shift
+  numbers). `shifts` SELECT: any staff can still see the _active_ shift
   (needed for register/cash reconciliation), but historical/ended shifts are
   now owner/manager only (migration `tighten_staff_pins_and_shifts_select_rls`).
   Verified all three behaviors with simulated RLS contexts before and after.
 
 **Fixed (application code, same investigation)**
+
 - `startSession()` ([`src/services/sessions.ts`](src/services/sessions.ts)),
   `createCustomer()` ([`src/services/customers.ts`](src/services/customers.ts)),
   `recordStandaloneSale()` ([`src/features/fnb/api.ts`](src/features/fnb/api.ts))
@@ -1605,7 +1625,7 @@ attribution even though assigning a plan works. Scoped, not started.
   relying on RLS to scope by tenant instead of by user. Any tenant with more
   than one staff profile (i.e. any tenant actually using the Staff feature)
   returned 2+ rows and `.single()` threw `Cannot coerce the result to a
-  single JSON object`, silently failing while the UI still showed an
+single JSON object`, silently failing while the UI still showed an
   optimistic success. This had been a latent bug the whole time — it only
   became visible once the PIN-login synthetic account gave WAGMI its second
   `profiles` row.
@@ -1621,6 +1641,7 @@ not just the UI, on both local and production.
 ## 2026-08-29 — Analytics: stat cards, trend, device mix wired to real data
 
 **Added**
+
 - `src/features/analytics/api.ts` — `fetchAnalytics(range)` reads
   `daily_metrics` / `hourly_metrics` / `station_daily_metrics` (populated by
   the existing `pg_cron` rollup jobs), tenant-scoped via the user's own
@@ -1648,6 +1669,7 @@ ran out of credits mid-task after only planning.
 ## 2026-08-28/29 — Toolbar revenue badge, staff-multi-tenant fix, production redeploy
 
 **Fixed**
+
 - Stations toolbar "Revenue" figure was a hardcoded literal (`"₹12,450"`)
   regardless of real data. Added `getTodayRevenue()` in
   [`src/services/sessions.ts`](src/services/sessions.ts) (sums
@@ -1658,6 +1680,7 @@ ran out of credits mid-task after only planning.
   the fuller sweep across `createCustomer`/`recordStandaloneSale`.
 
 **Ops**
+
 - Discovered the published production site
   (`desk-session-manager.lovable.app`) was serving a **stale build** that
   crashed on load for every visitor — unrelated to any bug, just needed a
@@ -1676,7 +1699,7 @@ Not exhaustive — see git log for the full commit list.
 - **Staff PIN login**: fixed missing/misnamed Edge Function JWT secret,
   `get_my_role()` reading the wrong JWT claim (`role` instead of
   `staff_role` — silently broke every owner/manager RLS check for
-  *non-PIN* users too), and the deeper architectural gap where a custom
+  _non-PIN_ users too), and the deeper architectural gap where a custom
   PIN-issued JWT's `sub` didn't correspond to a real `auth.users` row
   (`supabase.auth.setSession()` validates this via GoTrue; raw REST calls
   don't). Fixed via synthetic shadow `auth.users` creation in the `auth-pin`

@@ -105,10 +105,13 @@ export const WAGMI_CARDS: WagmiCard[] = [
   {
     label: "PS5 on projector",
     deviceTypes: ["PS5 Projector"],
-    description: "₹300/hr for up to 2 players, +₹100 per extra player.",
+    description:
+      "₹300/hr for up to 2 players, +₹100 per extra player. At least 1 hr, then 30-min extensions.",
     maxPlayers: 6,
     pricing: {
       v: 1,
+      // At least an hour (owner, 2026-12-06), like GTA Special.
+      minMinutes: 60,
       regular: {
         "2": { "30": 150, "60": 300 },
         "3": { "30": 200, "60": 400 },

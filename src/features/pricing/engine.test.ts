@@ -63,7 +63,11 @@ describe("WAGMI regular prices (approved 2026-12-06)", () => {
     expect(bill("PS5 on projector", 60, 2)).toBe(300);
     expect(bill("PS5 on projector", 60, 3)).toBe(400);
     expect(bill("PS5 on projector", 60, 5)).toBe(600);
-    expect(bill("PS5 on projector", 30, 2)).toBe(150);
+    // At least an hour, then 30-min extensions.
+    expect(bill("PS5 on projector", 20, 2)).toBe(300);
+    expect(bill("PS5 on projector", 30, 2)).toBe(300);
+    expect(bill("PS5 on projector", 90, 2)).toBe(450);
+    expect(bill("PS5 on projector", 20, 4, true)).toBe(300);
   });
 
   it("GTA Special: at least an hour, then 30-min extensions at ₹150", () => {
@@ -202,5 +206,9 @@ describe("tables", () => {
     expect(priceSummary(card("PS5"), false)).toBe("₹150/hr · ₹80/30 min");
     expect(priceSummary(card("PS5"), true, 2)).toBe("₹150/hr · ₹75/30 min");
     expect(priceSummary(card("PS5 Night (12-6 AM)"), false)).toBe("₹1000 / session");
+    expect(priceSummary(card("PS5 on projector"), false, 2)).toBe(
+      "₹300/hr · ₹150/30 min · min 1 hr",
+    );
+    expect(priceSummary(card("GTA Special"), false)).toBe("₹250/hr · ₹150/30 min · min 1 hr");
   });
 });
