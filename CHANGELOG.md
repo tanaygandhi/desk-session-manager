@@ -14,6 +14,12 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-12-06 — TV control: one-TV wake test (pilot, WAGMI)
+
+- `scripts/tv-wake-test/`: double-click test for the café's Windows PC (`run-tv-test.cmd` → `tv-wake-test.ps1`, README for staff). Checks whether an Android TV can be switched off and woken again from the PC over the network (ADB wake/sleep, power-key fallback, Wake-on-LAN), after BYOB's own off and after a remote power-off. Writes `tv-wake-test-result.txt` with a PASS / PARTIAL / FAIL verdict. Nothing in the app changes; this decides whether to build BYOB TV control (TV on at session start, off after billing, buttons on station cards) through a small bridge program on the café PC.
+
+---
+
 ## 2026-12-06 — Analytics: Monthly sales sheet (Google Sheets + CSV)
 
 - **Database** (migrations `20261206_analytics_sheet` and `20261206_analytics_sheet_grants`, dry-run on Test Cafe in a rolled-back transaction, then applied and read back):
