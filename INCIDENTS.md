@@ -881,3 +881,48 @@ factor. The "Not now" prompt also never said how many days were left.
 **Before 10 Dec:** check enrolment (owners without a verified factor in
 `auth.mfa_factors`) a week ahead, help WAGMI's owner set it up, and consider a
 countdown on the prompt plus a short how-to (which app to install, where to scan).
+
+---
+
+## Incident #15 — Customer visits and spend under-counted since paused billing was allowed (WAGMI)
+
+| | |
+|---|---|
+| **Date** | Found 2026-12-06 (started 2026-09-17) |
+| **Severity** | Medium — wrong numbers shown to staff; no bill, payment or invoice was affected |
+| **Tenant(s) affected** | WAGMI Gaming Lounge (140 of 209 customers); one customer at Bold Base Co-Work |
+| **Reported by** | Found while checking a suspected trigger bug |
+| **Status** | Cause fixed (migration `20261206_customer_stats_paused`, applied and read back). Existing totals not yet recalculated — waiting for the owner's approval of the numbers below. |
+
+### Symptom
+
+Customers → Total visits / Total spent, and "N visits" on the start form, were far too low.
+WAGMI stored 210 visits / ₹78,025.56 across its customers; its billed sessions add up to
+499 visits / ₹1,51,137.36.
+
+### Root cause
+
+`session_customer_stats` only fired on `active → completed`. Incident #1 (2026-09-17) made
+`stop-session` bill **paused** sessions, and checkout normally bills a session that's paused:
+278 of WAGMI's 499 billed sessions with a customer went `paused → completed`, so the trigger
+never ran for them. Cancelling a paused session wasn't counted either, while "Undo cancel"
+(`restore_voided_session`) still subtracted a visit.
+
+### Why it wasn't caught
+
+The Incident #1 fix changed which statuses can be billed but nothing listed what else keyed off
+`active → completed`. The stats are only displayed (nothing bills from them), so wrong numbers
+looked plausible, and no check compared them with the sessions they summarise.
+
+### Fix
+
+- Trigger now fires on `active` **or** `paused` → `completed`. Dry-run on Test Cafe (rolled back):
+  paused→billed counts once, editing a billed session doesn't recount, active→billed still
+  counts, cancelled doesn't count.
+- **Pending approval:** recalculate every customer's visits / spend from their billed sessions
+  (cancelled-at-₹0 sessions count as a visit, as before), with a backup first.
+
+### Lesson
+
+When a status transition changes (who can go where), grep every trigger `WHEN` clause and
+function that names the old transition.

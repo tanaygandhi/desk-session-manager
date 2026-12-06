@@ -14,6 +14,12 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-12-06 — Customer visits/spend count sessions billed while paused (Incident #15)
+
+- **Database** (migration `20261206_customer_stats_paused`, dry-run on Test Cafe in a rolled-back transaction, then applied and read back): `session_customer_stats` now fires on `active` or `paused` → `completed` (was `active` only), so sessions billed while paused add to `customers.total_sessions` / `total_spent`. Existing totals are unchanged until the owner approves a recalculation (numbers in INCIDENTS.md #15).
+
+---
+
 ## 2026-12-06 — TV control: one-TV wake test (pilot, WAGMI)
 
 - `scripts/tv-wake-test/`: double-click test for the café's Windows PC (`run-tv-test.cmd` → `tv-wake-test.ps1`, README for staff). Checks whether an Android TV can be switched off and woken again from the PC over the network (ADB wake/sleep, power-key fallback, Wake-on-LAN), after BYOB's own off and after a remote power-off. Writes `tv-wake-test-result.txt` with a PASS / PARTIAL / FAIL verdict. Nothing in the app changes; this decides whether to build BYOB TV control (TV on at session start, off after billing, buttons on station cards) through a small bridge program on the café PC.
