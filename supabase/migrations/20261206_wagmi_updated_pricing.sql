@@ -92,7 +92,8 @@ BEGIN
 
   -- 6. Switch the venue over ---------------------------------------------------
   -- Happy hours Mon-Fri 10 AM-3 PM were already set; grace 5 min; new
-  -- invoices continue the series as INV-N-0463.
+  -- invoices continue the number series with the INV-N prefix (INV-N-0465
+  -- after the last legacy bill, INV-0464).
   UPDATE tenants
      SET pricing_system = 'updated',
          invoice_prefix = 'INV-N',
