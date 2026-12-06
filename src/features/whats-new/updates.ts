@@ -11,6 +11,12 @@ export interface WhatsNewEntry {
  */
 export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
   {
+    id: "2026-12-06-sales-sheet",
+    date: "2026-12-06",
+    title: "Analytics: fill your monthly sales sheet",
+    body: "Owners and managers: Analytics has a Monthly sales sheet card. Connect your Google Sheet once (sign in with Google and pick the sheet), press Test connection, then FILL SHEET to put this month's bills into the day tabs. Rows you typed by hand are kept, and you can fill again any time. No Google? Download CSV gives the same columns. On the 1st of each month BYOB asks whether to connect a new sheet.",
+  },
+  {
     id: "2026-12-06-updated-pricing",
     date: "2026-12-06",
     title: "New prices, happy hours, and old bills kept as Legacy",

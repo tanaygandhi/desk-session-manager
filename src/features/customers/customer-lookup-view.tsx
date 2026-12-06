@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { formatLastVisit, maskPhone } from "@/features/customers/format";
-import { toCsv } from "@/lib/csv";
+import { downloadCsv, toCsv } from "@/lib/csv";
 import {
   Table,
   TableBody,
@@ -114,16 +114,7 @@ export function CustomerLookupView({
     ];
     // toCsv quotes every cell and neutralises spreadsheet formulas (names come
     // from the public booking page).
-    const csv = toCsv([header, ...rows]);
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `customers-${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    downloadCsv(`customers-${new Date().toISOString().slice(0, 10)}.csv`, toCsv([header, ...rows]));
     track("customers_exported", { count: customers.length });
   };
 

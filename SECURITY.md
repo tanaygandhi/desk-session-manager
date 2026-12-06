@@ -122,3 +122,26 @@ header naming WAGMI / garbage / unknown → home venue, nothing of WAGMI visible
 header → their own venue; PIN staff with a header → their venue; copying from another business, a blank
 name, calling the internal seed function, inserting yourself into `org_members` or moving a venue between
 organisations → refused; anonymous → refused; sign-up + onboarding still work. No measurable query slowdown.
+
+## Analytics sheet: Google access (2026-12-06)
+
+The Analytics "Monthly sales sheet" writes a venue's bills into a Google Sheet the venue picks
+(`src/features/sheet-export/`, edge function `analytics-sheet`).
+
+- **Narrowest scope.** `drive.file` (+ `openid email`): BYOB can open only files the venue picks in
+  Google's picker, nothing else in their Drive. It is a non-sensitive scope (no Google verification).
+- **Refresh token stays on the server.** Google's sign-in popup returns a one-time code; the edge function
+  exchanges it and stores the refresh token in `analytics_sheet_tokens` (RLS on, no policies, no grants to
+  `anon`/`authenticated`). Only the service role reads it. The browser only ever holds short-lived access
+  tokens, for the picker. Disconnect revokes the token at Google and deletes both rows.
+- **Who.** Every action checks the caller is an owner or manager of the venue (`get_my_tenant_id`,
+  `get_my_role`, with the branch header handled as for `stop-session`). `analytics_sheets` is SELECT-only
+  from the app; changes go through the function or `answer_analytics_sheet_prompt`, and all are audit-logged.
+- **No formula injection.** Values are written with `valueInputOption: RAW`, so a customer named
+  `=IMPORTXML(...)` stays text. Only columns C–F and H–J are written; the sheet's formulas are untouched.
+- **Secrets** `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_PICKER_API_KEY`,
+  `GOOGLE_CLOUD_PROJECT_NUMBER` live only in Supabase. The picker API key is public by design; restrict it
+  to the Picker API and BYOB's sites.
+
+Verified with a rolled-back dry run on the sandbox venue: owner reads their row; reading tokens, and
+updating the sheet row from the app, are refused; the prompt answer sets the month and writes one audit row.

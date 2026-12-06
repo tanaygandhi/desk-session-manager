@@ -14,6 +14,19 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-12-06 — Analytics: Monthly sales sheet (Google Sheets + CSV)
+
+- **Database** (migrations `20261206_analytics_sheet` and `20261206_analytics_sheet_grants`, dry-run on Test Cafe in a rolled-back transaction, then applied and read back):
+  - `analytics_sheets`: the venue's connected sheet, last test and last fill, and `prompt_month` (the month the monthly prompt was last answered). Owners and managers of the venue can read it; the app can't write it (SELECT is the only grant).
+  - `analytics_sheet_tokens`: the Google refresh token. RLS on, no policies, no grants: only the edge function (service role) reads it.
+  - `answer_analytics_sheet_prompt(p_connect_new)`: records this month's Yes/No for the venue and writes `analytics_sheet.monthly_prompt` to the audit log.
+- **Edge function** `analytics-sheet` (v1, verify_jwt on): `config`, `exchange`, `token`, `select`, `test`, `fill`, `disconnect`; owners and managers only; every change audit-logged (`analytics_sheet.*`). Google access is the `drive.file` scope (only files the venue picks). Writes are RAW and touch only columns C–F and H–J. Answers `configured:false` until the four `GOOGLE_*` secrets are set (steps in `src/features/sheet-export/README.md`).
+- **App** (`src/features/sheet-export/`): Analytics gets a **Monthly sales sheet** card: Connect a sheet → Test connection → **FILL SHEET**, plus **Download CSV** (this month or the two before) in the same format. The sheet stays connected until Disconnect. A dialog that can't be dismissed asks the first owner/manager each month "Do you want to connect a new sheet for analytics?" (Yes opens the picker, No keeps the current sheet). The bill → row rules live in `sheet-format.ts`, copied byte-for-byte to the edge function (`sheet-format.copy.test.ts`). Rows staff type by hand are never overwritten.
+- **Tidy**: `downloadCsv()` added to `src/lib/csv.ts` and used by Customers' export too (it had its own copy).
+- **Audit**: `docs/audits/2026-12-06-repo-structure.md`, a structure review with a cleanup plan awaiting approval.
+
+---
+
 ## 2026-12-06 — Updated Pricing System; WAGMI's old bills kept as Legacy billing
 
 - **Database** (migration `20261206_updated_pricing_system`, dry-run on Test Cafe in a rolled-back transaction, then applied and read back):

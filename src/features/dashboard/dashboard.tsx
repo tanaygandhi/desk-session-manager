@@ -56,6 +56,7 @@ import { identifyPushUser } from "@/features/push/onesignal";
 import { WelcomeDialog } from "@/features/welcome/welcome-dialog";
 import { shouldShowComfortCheckIn } from "@/features/checkin/comfort-checkin";
 import { ComfortCheckInModal } from "@/features/checkin/ComfortCheckInModal";
+import { MonthlySheetPrompt } from "@/features/sheet-export/monthly-sheet-prompt";
 import { startVersionCheck } from "@/features/version-check/version-check";
 import { EmptyStationsState } from "@/features/onboarding/station-setup";
 import { cancelSessionNoCharge, type VoidDetails } from "@/features/stations/cancel-session";
@@ -1690,6 +1691,8 @@ export function Dashboard({
         <MobileBottomNav active={activeNav} onSelect={handleNavClick} items={navItems} />
 
         <SuggestionsDialog />
+
+        <MonthlySheetPrompt />
 
         {authUser?.id && (
           <ComfortCheckInModal

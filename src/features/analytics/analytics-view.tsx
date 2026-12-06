@@ -41,6 +41,7 @@ import { DaysPicker } from "@/features/analytics/days-picker";
 import { istWallClockNow } from "@/lib/time";
 import { hourLabel, hoursRangeLabel, isLateNight, shapeHourly } from "@/features/analytics/heatmap";
 import { formatMoney, useCurrency } from "@/lib/currency";
+import { MonthlySalesSheet } from "@/features/sheet-export/sheet-export-card";
 
 /* ---------- Heatmap ---------- */
 
@@ -241,6 +242,7 @@ export function AnalyticsView({ fnbOn = true }: { fnbOn?: boolean }) {
           </div>
         )}
       </div>
+      {!denied && <MonthlySalesSheet />}
       {denied ? (
         <StateCard icon={Lock} title="Analytics is only available to owners and managers">
           Ask a workspace owner to upgrade your role if you need access.

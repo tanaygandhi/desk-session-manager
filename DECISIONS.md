@@ -143,3 +143,20 @@ settings).
 web push, the `notify-booking` push link, Supabase's Site URL) stays on
 Venus until switch-over day, so Venus users aren't broken mid-transition.
 The switch-over checklist is in [EARTH.md](EARTH.md).
+
+---
+
+## 2026-12-06 — Analytics sheet: Sign in with Google, `drive.file` + Google's picker
+
+**Decision**: venues connect their sales sheet by signing in with Google and picking the file in Google's
+file picker, with the `drive.file` scope. Not "share the sheet with a BYOB service account", and not the
+broader `spreadsheets` scope.
+
+**Why**: the owner chose Sign in with Google. `spreadsheets` (all of a user's sheets) is a sensitive scope
+that needs Google's verification and gives BYOB far more than it needs; `drive.file` covers only the file
+the venue picks and needs no review. The refresh token is kept server-side so FILL SHEET works on any
+device without signing in again.
+
+**Accepted**: one Google sign-in per venue (whoever connected it). If that person loses access to the
+file, the test says so and someone connects it again. Hand-typed rows are kept; BYOB's rows carry
+`BYOB · <invoice>` in Notes, which is how a refill knows which rows are its own.
