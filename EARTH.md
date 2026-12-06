@@ -96,7 +96,7 @@ packages (**solved**, see "Phase 1 — what was built"):
   `scripts/earth-install.sh` rewrites those URLs to `registry.npmjs.org`
   on the build machine only, then installs with `--frozen-lockfile`. Same
   versions, same sha512 checks.
-- **`package-lock.json` is stale**: it resolves
+- **`package-lock.json` was stale** (removed from the repo 2026-12-06; `bun.lock` is the only lockfile): it resolved
   `@lovable.dev/vite-tanstack-config` 2.13.1, while `package.json` pins
   2.23.1. `npm ci` refuses to install when the two disagree, and a plain
   `npm install` would quietly resolve different versions from what Venus
@@ -315,8 +315,8 @@ npm registry. Nothing needs adding.
 2. **Package install** depends on Lovable's mirror keeping the same URL
    layout. If Lovable changes the mirror hostname, the rewrite in
    `scripts/earth-install.sh` stops matching and the frozen install fails
-   loudly; it can't install the wrong versions. `package-lock.json` is
-   stale and must not be used for Earth.
+   loudly; it can't install the wrong versions. `package-lock.json` was
+   stale and was removed on 2026-12-06; `bun.lock` is the only lockfile.
 3. **Shared production database.** Every Earth deploy, previews included,
    reads and writes Venus's live data. Row-level security (Supabase's
    per-user access rules) still applies, the same as for any browser, and

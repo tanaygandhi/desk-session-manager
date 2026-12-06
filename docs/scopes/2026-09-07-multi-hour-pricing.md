@@ -1,6 +1,8 @@
 # Multi-Hour (Duration-Tiered) Pricing — Design Draft
 
-**Status: DRAFT — not built yet.** This is the agreed design direction (Option A
+**Status: SUPERSEDED (2026-12-06)** by the Updated Pricing System (`src/features/pricing/`, CHANGELOG 2026-12-06), which bills the cheapest mix of time blocks per player count. Kept for history.
+
+~~**Status: DRAFT — not built yet.**~~ This is the agreed design direction (Option A
 from the chat discussion on 2026-09-07: a tiered duration discount layered on
 top of the existing per-unit rate, *not* fixed-duration prepaid packages).
 The math below is a first pass — flagged for further refinement before build.
