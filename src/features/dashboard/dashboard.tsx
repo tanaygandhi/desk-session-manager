@@ -91,6 +91,7 @@ import {
 import * as settingsApi from "@/features/settings/api";
 import { fetchActiveRateCards, mapRateCardRow } from "@/features/settings/api";
 import {
+  addStartingPlayers,
   fetchSessionHistory,
   startSession,
   stopSession,
@@ -98,6 +99,7 @@ import {
 } from "@/features/sessions/api";
 import { sessionBillingMode } from "@/features/sessions/billing-choice";
 import { useSessionGuests } from "@/features/sessions/use-session-guests";
+import { extraPlayerNames } from "@/features/sessions/players-choice";
 import { type Player } from "@/features/sessions/guests";
 import {
   billMismatch,
@@ -747,6 +749,7 @@ export function Dashboard({
     billingLabel: string,
     stationName: string,
     found?: CustomerRecord | null,
+    players = 1,
   ): Promise<boolean> => {
     const stationRow = stations.find((s) => s.id === stationId);
     // A service station can run on a rate card too (billing-choice.ts).
@@ -854,6 +857,25 @@ export function Dashboard({
       console.warn("[Supabase] Station status update failed:", (err as Error)?.message),
     );
     setSelected(null);
+
+    // Players chosen on the form: added on the server first (that's what the
+    // bill counts), then shown with their ids so they can be renamed/removed.
+    let headCount = 1;
+    const extra = extraPlayerNames(players);
+    if (extra.length > 0) {
+      const { added, failed } = await addStartingPlayers(String(row.id), extra);
+      guests.seedGuests(
+        stationId,
+        added.map((p) => ({ id: p.id, name: p.name, isPrimary: false })),
+      );
+      headCount = 1 + added.length;
+      if (failed > 0) {
+        toast.error(`Only ${headCount} of ${players} players were added`, {
+          description: "Add the rest with the guests button on the station card.",
+        });
+      }
+    }
+
     const memberPlan = planForCustomer(linked, plans);
     track("session_started", {
       station_id: stationId,
@@ -862,11 +884,12 @@ export function Dashboard({
       billing_type: billingLabel,
       customer_name: customer,
       member_plan: memberPlan?.name ?? null,
+      player_count: headCount,
     });
     toast.success("Session started", {
       description: `${stationName} · ${customer} · ${billingLabel}${
-        memberPlan ? ` · ${memberPlan.name} member` : ""
-      }`,
+        headCount > 1 ? ` · ${headCount} players` : ""
+      }${memberPlan ? ` · ${memberPlan.name} member` : ""}`,
     });
     return true;
   };

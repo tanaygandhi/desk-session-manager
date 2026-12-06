@@ -14,6 +14,11 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-12-06 — Start Session: Players buttons (1P, 2P, 3P ...)
+
+- `src/features/sessions/start-session-form.tsx`: a Players row under the customer name. Buttons go up to the most any of the station's cards allows (max 8; hidden when every card is single-player and for rig slots). The selected card's own limit disables the buttons above it, and the rate prices show the chosen head count (`priceSummary` / `resolveUnitPrice` with that count).
+- `src/features/dashboard/dashboard.tsx` `handleStart`: after the session row exists, the extra people are added on the server first through `add_session_player` ("Player 2", "Player 3" ...; new `addStartingPlayers` in `src/features/sessions/api.ts`), which raises `sessions.player_count` (what stop-session bills). They then show on the card with their ids (`seedGuests` in `use-session-guests.ts`), so they can be removed later. If an add fails, the session keeps the people already added and staff are told to add the rest. Rules in `src/features/sessions/players-choice.ts` (+ tests). Checked on Test Cafe as a staff login in a rolled-back transaction: a new session plus 2 adds gives `player_count` 3 with 2 guest rows. No database change.
+
 ## 2026-12-06 — WAGMI "PS5 on projector": at least 1 hr
 
 - **Database** (migration `20261206_wagmi_projector_min_hour`, owner-requested; dry-run changed 1 row, applied and read back): WAGMI's "PS5 on projector" card gets `minMinutes: 60` (like GTA Special), so a short projector session is charged the full hour, then 30-min extensions. Its description now says so. Only that card changed.

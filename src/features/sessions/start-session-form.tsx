@@ -2,7 +2,7 @@ import { priceSummary } from "@/features/pricing/engine";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Settings, Search } from "lucide-react";
 import { type RateCard } from "@/features/settings/settings-tabs";
-import { blockMinutesFor, rateCardFor } from "@/lib/billing";
+import { blockMinutesFor, maxPlayersForCard, rateCardFor } from "@/lib/billing";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -29,6 +29,7 @@ import {
 import { formatMoney, useCurrency } from "@/lib/currency";
 import { cardAppliesTo } from "@/features/settings/rate-card-rules";
 import { SERVICES_CHOICE, priceSuffix } from "./billing-choice";
+import { clampPlayers, playerButtons } from "./players-choice";
 
 export function StartSessionForm({
   station,
@@ -51,6 +52,8 @@ export function StartSessionForm({
     billingLabel: string,
     stationName: string,
     found?: CustomerRecord | null,
+    /** Head count chosen on the form, customer included (1 when not asked). */
+    players?: number,
   ) => Promise<boolean>;
   plans?: MembershipPlan[];
 }) {
@@ -64,6 +67,7 @@ export function StartSessionForm({
   const [phone, setPhone] = useState(prefill?.phone ?? "");
   const [billingLabel, setBillingLabel] = useState<string | null>(null);
   const [rigSlot, setRigSlot] = useState<RigSlotKey | null>(null);
+  const [players, setPlayers] = useState(1);
   const [errors, setErrors] = useState<{
     name?: string;
     phone?: string;
@@ -154,11 +158,12 @@ export function StartSessionForm({
     }
   };
 
-  /** Price label for a billing option, straight from the tenant's rate cards. */
-  const priceLabelFor = (label: string): string => {
+  /** Price label for a billing option at a head count, straight from the tenant's rate cards. */
+  const priceLabelFor = (label: string, count = 1): string => {
     const card = rateCardFor(label, rateCards, station.type);
-    if (card?.pricing) return priceSummary(card.pricing, false, 1, cur);
-    const price = resolveUnitPrice(label, undefined, rateCards, 1, undefined, station.type);
+    const n = clampPlayers(count, maxPlayersForCard(card));
+    if (card?.pricing) return priceSummary(card.pricing, false, n, cur);
+    const price = resolveUnitPrice(label, undefined, rateCards, n, undefined, station.type);
     if (price == null) return "Rate not set";
     const block = blockMinutesFor(label, rateCardFor(label, rateCards, station.type)?.unit);
     return `${formatMoney(price, cur)}${priceSuffix(block)}`;
@@ -173,6 +178,21 @@ export function StartSessionForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only the type matters
     [rateCards, station.type, station.deviceTypeName],
   );
+
+  /**
+   * The Players buttons: 1..the most any of this station's cards allows (none
+   * when they're all single-player, or for a rig slot). The selected card's
+   * own limit disables the buttons above it.
+   */
+  const playerChoices = useMemo(
+    () => (isRig ? [] : playerButtons(applicableRates.map((rc) => maxPlayersForCard(rc)))),
+    [applicableRates, isRig],
+  );
+  const selectedCap =
+    billingLabel && billingLabel !== SERVICES_CHOICE
+      ? maxPlayersForCard(rateCardFor(billingLabel, rateCards, station.type))
+      : 1;
+  const headCount = playerChoices.length ? clampPlayers(players, selectedCap) : 1;
 
   /** Default: services on a service station, else the first applicable card once the list loads. */
   useEffect(() => {
@@ -201,9 +221,15 @@ export function StartSessionForm({
     }
 
     setStarting(true);
-    void onStart(station.id, name.trim(), phone.trim(), label, station.name, foundCustomer).finally(
-      () => setStarting(false),
-    );
+    void onStart(
+      station.id,
+      name.trim(),
+      phone.trim(),
+      label,
+      station.name,
+      foundCustomer,
+      headCount,
+    ).finally(() => setStarting(false));
   };
 
   return (
@@ -379,6 +405,44 @@ export function StartSessionForm({
           {errors.name && <p className="text-xs text-destructive">{errors.name}</p>}
         </div>
 
+        {playerChoices.length > 0 && (
+          <div className="space-y-1.5">
+            <Label id="players-label">Players</Label>
+            <div role="radiogroup" aria-labelledby="players-label" className="flex flex-wrap gap-2">
+              {playerChoices.map((n) => {
+                const active = headCount === n;
+                const allowed = n <= selectedCap;
+                return (
+                  <button
+                    key={n}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    disabled={!allowed}
+                    title={allowed ? undefined : `This rate allows up to ${selectedCap}`}
+                    onClick={() => setPlayers(n)}
+                    className={cn(
+                      "h-10 min-w-[3rem] rounded-lg border px-3 text-sm font-semibold tabular-nums transition-colors",
+                      active
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-background text-foreground hover:border-foreground/40",
+                      !allowed && "cursor-not-allowed opacity-40 hover:border-border",
+                    )}
+                  >
+                    {n}P
+                  </button>
+                );
+              })}
+            </div>
+            {headCount > 1 && (
+              <p className="text-xs text-muted-foreground">
+                {headCount} players, priced for {headCount} below. You can add or remove people
+                later.
+              </p>
+            )}
+          </div>
+        )}
+
         {isService && applicableRates.length === 0 ? (
           <div className="rounded-lg border border-dashed border-border px-3 py-3 text-sm text-muted-foreground">
             This station is billed by service. Start the session, then add services from Session
@@ -460,7 +524,7 @@ export function StartSessionForm({
                       <RadioGroupItem id={`bill-${rc.id}`} value={rc.label} />
                       <span>{rc.label}</span>
                       <span className="ml-auto text-xs font-medium tabular-nums text-muted-foreground">
-                        {priceLabelFor(rc.label)}
+                        {priceLabelFor(rc.label, headCount)}
                       </span>
                       {isHappy && (
                         <Badge className="rounded-full border-transparent bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-900 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-300">

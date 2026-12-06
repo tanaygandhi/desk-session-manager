@@ -11,6 +11,12 @@ export interface WhatsNewEntry {
  */
 export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
   {
+    id: "2026-12-06-players-at-start",
+    date: "2026-12-06",
+    title: "Pick the number of players when you start a session",
+    body: "The Start Session form has Players buttons (1P, 2P, 3P ...) under the customer's name. Tap how many are playing and the rates below show the price for that many. The session starts with them already added, so the bill is right from the first minute. Rates for one person grey out the extra buttons. You can still add or remove people from the station card later. Also: PS5 on projector is now charged for at least 1 hour, like GTA Special.",
+  },
+  {
     id: "2026-12-06-sales-sheet",
     date: "2026-12-06",
     title: "Analytics: fill your monthly sales sheet",

@@ -3,6 +3,34 @@ import { activeBranchId } from "@/features/branches/active-branch";
 import { getCurrentUserContext } from "@/lib/tenant-context";
 import { istStartOfDay } from "@/lib/time";
 
+/**
+ * Adds the extra people chosen on the start form ("Player 2", ...), one at a
+ * time through add_session_player, which also raises sessions.player_count
+ * (what the bill uses). Stops at the first failure: the people added so far
+ * are real on the server and are returned with their ids, so the screen shows
+ * exactly what will be billed.
+ */
+export async function addStartingPlayers(
+  sessionId: string,
+  names: string[],
+): Promise<{ added: { id: string; name: string }[]; failed: number }> {
+  const added: { id: string; name: string }[] = [];
+  for (const name of names) {
+    const { data, error } = await supabase.rpc("add_session_player", {
+      p_session_id: sessionId,
+      p_name: name,
+      p_phone: null,
+    });
+    const id = (data as { player_id?: string } | null)?.player_id;
+    if (error || !id) {
+      console.warn("[Supabase] add_session_player at start failed:", error);
+      return { added, failed: names.length - added.length };
+    }
+    added.push({ id, name });
+  }
+  return { added, failed: 0 };
+}
+
 export async function startSession(params: {
   station_id: string;
   billing_mode: "time" | "service" | "custom";

@@ -48,6 +48,11 @@ export function useSessionGuests(opts: {
     setSessionPlayers((prev) => ({ ...prev, [stationId]: [] }));
   }, []);
 
+  /** The people added on the start form, already saved on the server (they have ids). */
+  const seedGuests = useCallback((stationId: string, guests: Player[]) => {
+    setSessionPlayers((prev) => ({ ...prev, [stationId]: guests }));
+  }, []);
+
   /** A transfer: the guests follow the session to the new station. */
   const moveGuests = useCallback((fromId: string, toId: string) => {
     setSessionPlayers((prev) => ({ ...prev, [toId]: prev[fromId] ?? [], [fromId]: [] }));
@@ -122,5 +127,5 @@ export function useSessionGuests(opts: {
     return "removed";
   };
 
-  return { sessionPlayers, hydrate, clearGuests, moveGuests, addGuest, removeGuest };
+  return { sessionPlayers, hydrate, clearGuests, seedGuests, moveGuests, addGuest, removeGuest };
 }
