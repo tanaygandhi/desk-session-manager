@@ -1,4 +1,4 @@
-import { type RateCard } from "@/components/settings-tabs";
+import { type RateCard } from "@/features/settings/settings-tabs";
 
 /**
  * Rate-card rules shared by the editor, Start Session and Transfer

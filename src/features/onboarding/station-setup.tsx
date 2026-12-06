@@ -28,7 +28,7 @@ import {
   updateStationRow,
   type DeviceTypeOption,
 } from "@/features/settings/api";
-import type { SettingsStation } from "@/components/settings-tabs";
+import type { SettingsStation } from "@/features/settings/settings-tabs";
 import { track } from "@/lib/posthog";
 
 /* ---------------------------------------------------------- add station form */

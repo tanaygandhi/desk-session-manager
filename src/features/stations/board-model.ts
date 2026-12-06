@@ -1,4 +1,4 @@
-import { type RateCard } from "@/components/settings-tabs";
+import { type RateCard } from "@/features/settings/settings-tabs";
 import { computeBill } from "@/features/billing/bill-math";
 import { longLevel, runningMs, type LongLevel } from "@/features/sessions/long-running";
 import {

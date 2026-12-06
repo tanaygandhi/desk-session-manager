@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { blocksWithGrace, extraPlayerSurcharge, normalizeGrace, resolveCardPrice } from "./billing";
-import type { RateCard } from "@/components/settings-tabs";
+import type { RateCard } from "@/features/settings/settings-tabs";
 
 function makeCard(overrides: Partial<RateCard> = {}): RateCard {
   return {

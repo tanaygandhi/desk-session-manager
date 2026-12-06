@@ -9,7 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Minus, Plus } from "lucide-react";
 import { toast } from "sonner";
 
-import { type RateCard } from "@/components/settings-tabs";
+import { type RateCard } from "@/features/settings/settings-tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -31,7 +31,7 @@ import {
   updateService,
   type DeviceTypeOption,
 } from "@/features/settings/api";
-import type { SettingsStation } from "@/components/settings-tabs";
+import type { SettingsStation } from "@/features/settings/settings-tabs";
 import { blockMinutesFor } from "@/lib/billing";
 
 import {

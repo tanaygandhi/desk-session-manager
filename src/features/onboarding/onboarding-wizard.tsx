@@ -12,7 +12,7 @@ import {
   Copy,
 } from "lucide-react";
 import { toast } from "sonner";
-import { DEFAULT_CAFE_PROFILE } from "@/components/settings-tabs";
+import { DEFAULT_CAFE_PROFILE } from "@/features/settings/settings-tabs";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Input } from "@/components/ui/input";

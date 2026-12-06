@@ -9,7 +9,7 @@
 import { describe, expect, it } from "vitest";
 import * as client from "./billing";
 import * as edge from "../../supabase/functions/stop-session/billing";
-import type { RateCard } from "@/components/settings-tabs";
+import type { RateCard } from "@/features/settings/settings-tabs";
 import type { RateCardRow } from "../../supabase/functions/stop-session/billing";
 
 interface CardCase {

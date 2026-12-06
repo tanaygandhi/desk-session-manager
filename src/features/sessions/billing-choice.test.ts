@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type RateCard } from "@/components/settings-tabs";
+import { type RateCard } from "@/features/settings/settings-tabs";
 
 import {
   SERVICES_CHOICE,

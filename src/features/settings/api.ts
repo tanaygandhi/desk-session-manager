@@ -12,7 +12,7 @@ import type {
   SettingsDeviceType,
   SettingsStation,
   StaffMember,
-} from "@/components/settings-tabs";
+} from "@/features/settings/settings-tabs";
 import type { Service, ServiceCategory } from "@/features/services/types";
 import { friendlyWriteError } from "./errors";
 

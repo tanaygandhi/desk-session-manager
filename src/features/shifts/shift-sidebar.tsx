@@ -51,7 +51,7 @@ import {
 import { useAuth } from "@/features/auth/auth-provider";
 import { offTodayPhrase } from "@/features/staff/time-off-api";
 import { fetchStaff } from "@/features/settings/api";
-import type { StaffMember } from "@/components/settings-tabs";
+import type { StaffMember } from "@/features/settings/settings-tabs";
 import {
   endShiftRpc,
   fetchActiveShift,

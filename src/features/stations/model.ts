@@ -1,5 +1,5 @@
 import { Gamepad2, Monitor, Car } from "lucide-react";
-import { type RateCard } from "@/components/settings-tabs";
+import { type RateCard } from "@/features/settings/settings-tabs";
 import {
   blockMinutesFor,
   resolveCardPrice,

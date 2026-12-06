@@ -1,4 +1,4 @@
-import { type RateCard, type CafeProfile } from "@/components/settings-tabs";
+import { type RateCard, type CafeProfile } from "@/features/settings/settings-tabs";
 import { formatDate, formatDateTime, istDateKey } from "@/lib/time";
 import { paymentLabel, receiptLines } from "@/features/invoices/receipt-lines";
 import { type Station, calcCharge, effectiveStart } from "@/features/stations/model";

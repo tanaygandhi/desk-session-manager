@@ -2,7 +2,7 @@ import { type ReactNode, useState } from "react";
 import { motion } from "framer-motion";
 import { AlertCircle, AlertTriangle, Eye, EyeOff, Plus, UserPlus } from "lucide-react";
 
-import { type RateCard } from "@/components/settings-tabs";
+import { type RateCard } from "@/features/settings/settings-tabs";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";

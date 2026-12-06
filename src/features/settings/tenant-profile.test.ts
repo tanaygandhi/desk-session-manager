@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_CAFE_PROFILE } from "@/components/settings-tabs";
+import { DEFAULT_CAFE_PROFILE } from "@/features/settings/settings-tabs";
 
 import { tenantToProfile } from "./api";
 

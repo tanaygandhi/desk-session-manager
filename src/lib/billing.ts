@@ -11,7 +11,7 @@
  * same output, no I/O, no React, no Supabase calls. That's what makes it
  * unit-testable without a live database or browser.
  */
-import type { RateCard } from "@/components/settings-tabs";
+import type { RateCard } from "@/features/settings/settings-tabs";
 
 /** Surcharge for players beyond the first, capped at the card's max players. */
 export function extraPlayerSurcharge(card: RateCard | null, playerCount: number): number {

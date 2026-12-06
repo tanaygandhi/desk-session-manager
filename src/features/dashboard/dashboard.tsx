@@ -24,7 +24,7 @@ import {
   type StaffMember,
   type CafeProfile,
   type SettingsStation,
-} from "@/components/settings-tabs";
+} from "@/features/settings/settings-tabs";
 import { resolveCardPrice, rateCardFor, maxPlayersForCard } from "@/lib/billing";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -42,8 +42,13 @@ import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { istDayOfWeek } from "@/lib/time";
 import { motion, AnimatePresence } from "framer-motion";
-import { ShiftSidebar, newShift, type ShiftState, type Booking } from "@/components/shift-sidebar";
-import { TransferStationModal } from "@/components/transfer-station-modal";
+import {
+  ShiftSidebar,
+  newShift,
+  type ShiftState,
+  type Booking,
+} from "@/features/shifts/shift-sidebar";
+import { TransferStationModal } from "@/features/stations/transfer-station-modal";
 import { supabase } from "@/lib/supabase";
 import {
   useAuth,

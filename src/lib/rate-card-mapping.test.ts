@@ -39,7 +39,7 @@ describe("mapRateCardRow keeps everything pricing needs", () => {
 });
 
 import { rateCardFor } from "@/lib/billing";
-import type { RateCard } from "@/components/settings-tabs";
+import type { RateCard } from "@/features/settings/settings-tabs";
 
 // WAGMI shares the label "Regular 60" between a PS5 card and a PC card.
 const base = { description: "", unit: "per hour", isHappyHour: false } as const;

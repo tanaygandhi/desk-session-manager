@@ -32,7 +32,7 @@ import {
 import { cn } from "@/lib/utils";
 import { istDateKey, istFields } from "@/lib/time";
 import { useAuth } from "@/features/auth/auth-provider";
-import { AddBookingModal } from "@/components/shift-sidebar";
+import { AddBookingModal } from "@/features/shifts/shift-sidebar";
 import { announceCheckin, checkedInFrom, useStationNames } from "./checkin-flow";
 import {
   cancelBooking,

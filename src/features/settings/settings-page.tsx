@@ -13,7 +13,7 @@ import {
   type StaffMember,
   type CafeProfile,
   type SettingsStation,
-} from "@/components/settings-tabs";
+} from "@/features/settings/settings-tabs";
 import { FnbSettingsTab } from "@/features/fnb/fnb-settings-tab";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";

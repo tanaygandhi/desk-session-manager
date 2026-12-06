@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/lib/use-now";
-import { type RateCard } from "@/components/settings-tabs";
+import { type RateCard } from "@/features/settings/settings-tabs";
 import { transferBlockReason } from "@/features/stations/transfer";
 
 export interface TransferStation {

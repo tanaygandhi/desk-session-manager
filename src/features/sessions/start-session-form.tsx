@@ -1,7 +1,7 @@
 import { priceSummary } from "@/features/pricing/engine";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Settings, Search } from "lucide-react";
-import { type RateCard } from "@/components/settings-tabs";
+import { type RateCard } from "@/features/settings/settings-tabs";
 import { blockMinutesFor, rateCardFor } from "@/lib/billing";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";

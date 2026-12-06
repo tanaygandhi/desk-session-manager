@@ -11,7 +11,7 @@
  * the move in station_transfers.
  */
 
-import { type RateCard } from "@/components/settings-tabs";
+import { type RateCard } from "@/features/settings/settings-tabs";
 import { cardAppliesTo } from "@/features/settings/rate-card-rules";
 import { rateCardFor } from "@/lib/billing";
 

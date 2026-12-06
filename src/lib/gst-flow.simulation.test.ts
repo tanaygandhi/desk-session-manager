@@ -10,7 +10,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_CAFE_PROFILE } from "@/components/settings-tabs";
+import { DEFAULT_CAFE_PROFILE } from "@/features/settings/settings-tabs";
 import { mapRateCardRow, tenantToProfile } from "@/features/settings/api";
 import * as client from "./billing";
 import * as edge from "../../supabase/functions/stop-session/billing";

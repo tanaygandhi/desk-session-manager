@@ -11,7 +11,7 @@ import {
   Search,
   Star,
 } from "lucide-react";
-import { type Booking } from "@/components/shift-sidebar";
+import { type Booking } from "@/features/shifts/shift-sidebar";
 
 export type NavKey =
   | "stations"

@@ -68,3 +68,12 @@ Ordered so each step is small, safe to ship alone, and changes no behaviour.
 
 Steps 1–3 are mechanical and could go in one session. Step 5 is the big one
 and is best done when nobody is mid-feature in those files.
+
+## 5. Progress
+
+| Step       | Status                                                                                                                                                                                                                                |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 (S4)     | **Done** 2026-12-06 (`3be212f`): 12 files formatted; lint errors 398 → 21 (the 21 are S5's `any`s). `supabase/functions/notify-booking/index.ts` left unformatted so it keeps matching what's deployed; format it on its next deploy. |
+| 2 (S6, S7) | **Done** 2026-12-06 (`486ae76`): drafts in `docs/scopes/`, `package-lock.json` removed and gitignored (`bun.lock` is what Lovable and Vercel install from).                                                                           |
+| 3 (S1)     | **Done** 2026-12-06: `features/settings/settings-tabs.tsx`, `features/shifts/shift-sidebar.tsx`, `features/stations/transfer-station-modal.tsx`; `src/components/` now holds only shared UI (`ui/`, `settings-skeletons.tsx`).        |
+| 4–7        | Not started; each needs its own go-ahead.                                                                                                                                                                                             |
