@@ -14,6 +14,12 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-12-06 — Hourly check: customer totals vs billed sessions (Incident #15 prevention)
+
+- **Database** (migration `20261206_smoke_customer_stats_drift`, dry-run on Test Cafe in a rolled-back transaction caught a planted mismatch; applied; live result `[]`): `smoke_customer_stats_drift()` (service role only) returns, per venue, how many customers' visits / spend differ from their billed sessions. Venue names and numbers only, no customer details.
+- `supabase/functions/smoke-test`: new `customer-stats` step (`customerDriftProblems` in `checks.ts`, tested). **Not deployed yet**: smoke-test is still v1 live.
+- Email alerts need the Supabase secrets `RESEND_API_KEY` and `ALERT_EMAIL`; `smoke_runs` shows 90 failed runs and 0 emails sent so far.
+
 ## 2026-12-06 — Start Session: Players buttons (1P, 2P, 3P ...)
 
 - `src/features/sessions/start-session-form.tsx`: a Players row under the customer name. Buttons go up to the most any of the station's cards allows (max 8; hidden when every card is single-player and for rig slots). The selected card's own limit disables the buttons above it, and the rate prices show the chosen head count (`priceSummary` / `resolveUnitPrice` with that count).

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   alertEmail,
+  customerDriftProblems,
   decideAlert,
   isPermissionDenied,
   istDatePlus,
@@ -106,5 +107,23 @@ describe("alertEmail", () => {
     expect(alertEmail("recovery", [{ name: "schema", ok: true, ms: 1 }]).subject).toBe(
       "BYOB smoke test: back to passing",
     );
+  });
+});
+
+describe("customerDriftProblems", () => {
+  it("is empty when every venue matches", () => {
+    expect(customerDriftProblems([])).toEqual([]);
+  });
+
+  it("says which venue, how many customers and by how much", () => {
+    expect(
+      customerDriftProblems([
+        { tenant: "WAGMI", customers: 3, visits_diff: -4, spent_diff: -1200.5 },
+        { tenant: "Test Cafe", customers: 1, visits_diff: 2, spent_diff: 300 },
+      ]),
+    ).toEqual([
+      "WAGMI: 3 customers off from billed sessions (visits -4, spend ₹-1200.5)",
+      "Test Cafe: 1 customer off from billed sessions (visits +2, spend ₹+300)",
+    ]);
   });
 });

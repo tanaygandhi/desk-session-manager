@@ -39,6 +39,26 @@ export function zeroCheckoutProblems(rows: ZeroCheckoutVenue[]): string[] {
   );
 }
 
+export interface CustomerDriftVenue {
+  tenant: string;
+  /** Customers whose visits or spend don't match their billed sessions. */
+  customers: number;
+  /** Their stored visits minus billed sessions (negative = under-counted). */
+  visits_diff: number;
+  /** Their stored spend minus billed totals, in rupees. */
+  spent_diff: number;
+}
+
+/** Customers' visits / spend that no longer match billed sessions (Incident #15). */
+export function customerDriftProblems(rows: CustomerDriftVenue[]): string[] {
+  const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
+  return rows.map(
+    (r) =>
+      `${r.tenant}: ${r.customers} customer${r.customers === 1 ? "" : "s"} off from billed sessions ` +
+      `(visits ${signed(Number(r.visits_diff))}, spend ₹${signed(Number(r.spent_diff))})`,
+  );
+}
+
 /** YYYY-MM-DD for `now` + `days`, on the India wall calendar. */
 export function istDatePlus(now: Date, days: number): string {
   const ist = new Date(now.getTime() + 5.5 * 3600_000 + days * 86_400_000);

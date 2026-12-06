@@ -22,7 +22,7 @@ repo-relative file names and entrypoint `supabase/functions/<name>/index.ts`.
 | `analytics-sheet`        | v1   | on         | matches repo; reports `configured:false` until the four `GOOGLE_*` secrets are set (see below)         |
 | `create-payment-order`   | v2   | off        | CORS fixed 2026-09-23                                                                                  |
 | `razorpay-webhook`       | v2   | off        | signature in `signature.ts`; booking update via `_pb_confirm_deposit`                                  |
-| `smoke-test`             | v1   | off        | hourly via pg_cron `smoke-test-hourly`; needs `x-smoke-token`                                          |
+| `smoke-test`             | v1   | off        | hourly via pg_cron; needs `x-smoke-token`. **Repo ahead**: `customer-stats` step not deployed yet      |
 | `notify-booking`         | v4   | off        | matches repo; `ONESIGNAL_REST_API_KEY` set 2026-10-03; reports `no_subscribers` when no device matched |
 | `auth-pin`               | v5   | on         | not re-checked against repo on 2026-09-23                                                              |
 | `posthog-sync`           | v3   | on         | **not in this repo** -- nothing in the app calls it                                                    |

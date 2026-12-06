@@ -5,6 +5,8 @@
 //   schema        no duplicate public_* functions, nothing unexpected callable
 //                 without login, RLS on everywhere           (Incident #5)
 //   zero-checkouts no venue closing most checkouts at ₹0/free (Incident #2)
+//   customer-stats every customer's visits / spend still match their billed
+//                 sessions                                    (Incident #15)
 //   booking       on Test Cafe: venue info, availability, captcha, then a real
 //                 booking with the current client's arguments AND with the
 //                 older published client's (no p_tnc_accepted), and the
@@ -22,12 +24,14 @@ import { solveChallenge, type Challenge } from "../../../src/features/public-boo
 import { timingSafeEqual } from "../razorpay-webhook/signature.ts";
 import {
   alertEmail,
+  customerDriftProblems,
   decideAlert,
   isPermissionDenied,
   istDatePlus,
   randomBookingCode,
   schemaProblems,
   zeroCheckoutProblems,
+  type CustomerDriftVenue,
   type SchemaChecks,
   type StepResult,
   type ZeroCheckoutVenue,
@@ -120,6 +124,13 @@ serve(async (req) => {
     const { data, error } = await db.rpc("smoke_zero_checkouts");
     if (error) throw new Error(error.message);
     const problems = zeroCheckoutProblems((data ?? []) as ZeroCheckoutVenue[]);
+    if (problems.length) throw new Error(problems.join("; "));
+  });
+
+  await step("customer-stats", async () => {
+    const { data, error } = await db.rpc("smoke_customer_stats_drift");
+    if (error) throw new Error(error.message);
+    const problems = customerDriftProblems((data ?? []) as CustomerDriftVenue[]);
     if (problems.length) throw new Error(problems.join("; "));
   });
 
