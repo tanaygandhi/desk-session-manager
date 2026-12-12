@@ -14,6 +14,15 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-12-12 — TV timer: install link + What's New
+
+- **`/tv`** (`src/routes/tv.tsx`) forwards (307) to the BYOB TV app in Supabase Storage
+  (public bucket `byob-tv`, `BYOB-TV.apk`; URL in `src/features/tv/app-link.ts`). The
+  byob-tv repo's GitHub build uploads every `main` build there (plus `builds/BYOB-TV-<n>.apk`).
+- Settings → Stations → TV timers empty state: "open the Downloader app and type
+  <this BYOB's address>/tv", plus a direct download link.
+- What's New: "Show session time on your TVs".
+
 ## 2026-12-12 — TV timer: BYOB screens (step 3)
 
 No database changes. Billing and pricing untouched: booked time is display only.

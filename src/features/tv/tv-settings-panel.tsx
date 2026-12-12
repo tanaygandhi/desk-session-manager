@@ -38,10 +38,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAuth } from "@/features/auth/auth-provider";
+import { resolvePublicOrigin } from "@/lib/public-origin";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 
 import { linkTv, removeTv, setTvCountdown } from "./api";
+import { TV_APP_URL, tvAppShortLink } from "./app-link";
 import {
   COUNTDOWN_CHOICES,
   countdownLabel,
@@ -51,6 +53,11 @@ import {
   tvStatus,
 } from "./time-left";
 import { useStationTvs } from "./use-station-tvs";
+
+/** e.g. desk-session-manager.lovable.app/tv (this deploy's public address). */
+const TV_APP_SHORT_LINK = tvAppShortLink(
+  resolvePublicOrigin(import.meta.env.VITE_PUBLIC_APP_ORIGIN),
+);
 
 interface PanelStation {
   id: string;
@@ -108,7 +115,15 @@ export function TvSettingsPanel({ stations }: { stations: PanelStation[] }) {
       {linked.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border px-4 py-5">
           <ol className="max-w-prose list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
-            <li>Install BYOB TV on the station's Android TV or Google TV.</li>
+            <li>
+              On the station's Android TV or Google TV, open the Downloader app and type{" "}
+              <span className="font-mono font-medium text-foreground">{TV_APP_SHORT_LINK}</span> to
+              install BYOB TV.{" "}
+              <a className="underline underline-offset-2 hover:text-foreground" href={TV_APP_URL}>
+                Download it here
+              </a>{" "}
+              for a USB stick instead.
+            </li>
             <li>Open it. The TV shows a 6-character code and a QR code.</li>
             <li>Scan the QR code with your phone, or press Add a TV here and type the code.</li>
           </ol>

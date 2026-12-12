@@ -100,3 +100,12 @@ describe("pair codes", () => {
     expect(isPairCode("K7P4Q1")).toBe(false);
   });
 });
+
+describe("tvAppShortLink", () => {
+  it("drops the scheme so it can be typed on a TV", async () => {
+    const { tvAppShortLink } = await import("./app-link");
+    expect(tvAppShortLink("https://desk-session-manager.lovable.app")).toBe(
+      "desk-session-manager.lovable.app/tv",
+    );
+  });
+});
