@@ -14,6 +14,15 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-12-12 — TV timer: database (step 1 of the WAGMI TV Timer integration)
+
+- **Database** (migration `20261212_tv_timer`, dry-run on Test Cafe in a rolled-back transaction: codes created/stable/regenerated, the TV saw 60 min booked and a first name only, a pause pushed the end back by exactly the paused time, +15 after time-up counted from now, "Make open" cleared it, the anon key could not read `station_tvs` or extend, a staff login could extend but not create codes, other venues' sessions/stations were refused, a phone-number name was hidden, a Sim + VR session showed on the VR station's TV; applied, read back, and `tv_station_state` / anon refusals re-checked over HTTP). Nothing existing changes behaviour; no app code yet.
+  - `sessions.booked_minutes` (nullable; NULL = open session, today's behaviour). TV only: pricing and billing never read it.
+  - `station_tvs` (one row per station with a TV: `tv_code`, `countdown_seconds` default 120, `last_seen_at`). Rows exist only once an owner/manager creates a code; nothing added to `stations`. Staff can read their venue's rows; owners/managers can change only `countdown_seconds`.
+  - `station_tv_code(p_station_id, p_regenerate)`: owner/manager get/create/regenerate a 6-character code (`station.tv_code_regenerate` in audit_log, code itself not logged).
+  - `extend_session_time(p_session_id, p_add_minutes)` / `make_session_open(p_session_id)`: any staff in the venue; time already up extends from now; `session.extend` / `session.make_open` in audit_log.
+  - `tv_station_state(p_code)`: the TV app's only call (anon). Station name/type and the live session (id, start, end, booked minutes, first name, countdown, `paused`). `ends_at` adds paused time; `last_seen_at` written at most every 20 s. Contract: `github.com/0xkrishnac7/wagmi-tv-timer` `BYOB_INTEGRATION.md`, plus `session.paused`.
+
 ## 2026-12-06 — One phone, one customer + Merge customers
 
 - **Database** (migration `20261206_one_phone_one_customer`, dry-run on Test Cafe in a rolled-back transaction as the owner: same phone in another format found the existing customer, a new phone created one and a repeat didn't, a merge moved the session/points/email and deleted the duplicate, totals still matched the drift check, a staff-role login was refused; applied and read back):
