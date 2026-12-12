@@ -14,7 +14,7 @@ export const WHATS_NEW_ENTRIES: WhatsNewEntry[] = [
     id: "2026-12-12-tv-timers",
     date: "2026-12-12",
     title: "Show session time on your TVs",
-    body: "Put BYOB TV on a station's Android TV or Google TV and it shows the booked time over the game: a start banner, a 5-minute alert, a small countdown at the end, and a lock screen when time is up until staff add time. Owners and managers: Settings > Stations > TV timers shows how to install it, then scan the code on the TV with your phone. At Start Session, stations with a TV have Time on the TV (Open by default). On the station card, + Time adds 15 min, 30 min or 1 hr. Billing doesn't change.",
+    body: "Put BYOB TV on a station's Android TV or Google TV and it shows the booked time over the game: a start banner, a 5-minute alert, a small countdown at the end, and a lock screen when time is up until staff add time. To install: on the TV, open the Downloader app and type desk-session-manager.lovable.app/tv. Then owners and managers scan the code the TV shows with their phone (or type it in Settings > Stations > TV timers > Add a TV). At Start Session, stations with a TV have Time on the TV (Open by default). On the station card, + Time adds 15 min, 30 min or 1 hr. Billing doesn't change.",
   },
   {
     id: "2026-12-06-one-phone-one-customer",

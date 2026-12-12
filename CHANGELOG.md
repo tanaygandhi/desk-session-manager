@@ -21,7 +21,8 @@ decision and the Mercury/Venus/Earth naming convention.
   byob-tv repo's GitHub build uploads every `main` build there (plus `builds/BYOB-TV-<n>.apk`).
 - Settings → Stations → TV timers empty state: "open the Downloader app and type
   <this BYOB's address>/tv", plus a direct download link.
-- What's New: "Show session time on your TVs".
+- What's New: "Show session time on your TVs", with the install address
+  (Downloader → desk-session-manager.lovable.app/tv).
 - Fix (same day): the link now ends `?download=BYOB-TV.apk`, so Storage sends the app as a
   named attachment; Chrome didn't complete the download of the bare APK response.
 
