@@ -14,6 +14,14 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-12-12 — TV timer: pairing ("the TV shows a code")
+
+- **Database** (migration `20261212_tv_timer_pairing`, dry-run on Test Cafe in a rolled-back transaction: a TV got a stable 6-character code, the owner linked it typed in lower case with a dash, the code then stopped working, a second TV replaced the first on the same station and kept its countdown setting, an expired code was refused and replaced, staff / the anon key / another venue's station were refused, staff can't read the token hash, removing the TV unlinked it; applied, then re-checked over HTTP with the public key). Replaces the station-side code below; no TV had used it (`station_tvs` was empty).
+  - Each TV keeps a random token; BYOB stores only its SHA-256 (`station_tvs.device_token_hash`, not readable by staff). `tv_code` and `station_tv_code()` are gone.
+  - `tv_pairings` + `tv_pair_begin(p_token)` (anon): a 10-minute code for a TV that isn't linked yet, or `paired: true`.
+  - `tv_pair_claim(p_code, p_station_id)` / `station_tv_remove(p_station_id)`: owner/manager; `station.tv_pair` / `station.tv_remove` in audit_log.
+  - `tv_station_state(p_token)`: as before, keyed by the token, plus `venue` (business name) for the TV's banners; unknown token → `not_paired`.
+
 ## 2026-12-12 — TV timer: database (step 1 of the WAGMI TV Timer integration)
 
 - **Database** (migration `20261212_tv_timer`, dry-run on Test Cafe in a rolled-back transaction: codes created/stable/regenerated, the TV saw 60 min booked and a first name only, a pause pushed the end back by exactly the paused time, +15 after time-up counted from now, "Make open" cleared it, the anon key could not read `station_tvs` or extend, a staff login could extend but not create codes, other venues' sessions/stations were refused, a phone-number name was hidden, a Sim + VR session showed on the VR station's TV; applied, read back, and `tv_station_state` / anon refusals re-checked over HTTP). Nothing existing changes behaviour; no app code yet.
