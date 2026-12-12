@@ -22,6 +22,8 @@ decision and the Mercury/Venus/Earth naming convention.
 - Settings → Stations → TV timers empty state: "open the Downloader app and type
   <this BYOB's address>/tv", plus a direct download link.
 - What's New: "Show session time on your TVs".
+- Fix (same day): the link now ends `?download=BYOB-TV.apk`, so Storage sends the app as a
+  named attachment; Chrome didn't complete the download of the bare APK response.
 
 ## 2026-12-12 — TV timer: BYOB screens (step 3)
 
