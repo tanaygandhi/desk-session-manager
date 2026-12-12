@@ -53,4 +53,14 @@ describe("validateScreenSearch", () => {
   it("keeps only view and tab strings", () => {
     expect(validateScreenSearch({ view: "staff", tab: 3, code: "abc" })).toEqual({ view: "staff" });
   });
+
+  it("keeps a TV pairing code only when it is code-shaped", () => {
+    expect(validateScreenSearch({ view: "settings", tab: "stations", tv: "K7P4QX" })).toEqual({
+      view: "settings",
+      tab: "stations",
+      tv: "K7P4QX",
+    });
+    expect(validateScreenSearch({ tv: "<script>" })).toEqual({});
+    expect(validateScreenSearch({ tv: 123456 })).toEqual({});
+  });
 });

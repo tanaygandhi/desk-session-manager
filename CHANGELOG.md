@@ -14,6 +14,31 @@ decision and the Mercury/Venus/Earth naming convention.
 
 ---
 
+## 2026-12-12 — TV timer: BYOB screens (step 3)
+
+No database changes. Billing and pricing untouched: booked time is display only.
+
+- **Settings → Stations → TV timers** (`src/features/tv/tv-settings-panel.tsx`): each linked
+  TV with Online / Offline · seen X ago / Waiting for the TV, the countdown length
+  (off, 1, 2, 3, 5 min; `station_tvs.countdown_seconds`), Replace and Remove
+  (`station_tv_remove`). **Add a TV**: type the code shown on the TV, pick the station
+  (`tv_pair_claim`), then a live "The TV is showing …" tick. Owners/managers only; staff
+  see the status. Empty state explains the three setup steps.
+- **QR link**: `/?view=settings&tab=stations&tv=CODE` (the TV's QR code) opens Add a TV
+  with the code filled in; `validateScreenSearch` keeps a 6-character `tv` only
+  (`src/features/dashboard/screen-url.ts`).
+- **Start Session**: "Time on the TV" chips (Open default, 30m, 1h, 1.5h, 2h, 3h) on
+  stations with a TV; saved to `sessions.booked_minutes` (`features/sessions/api.ts`,
+  `features/tv/booked-time-picker.tsx`).
+- **Live cards** (`features/tv/tv-time-strip.tsx`, via `StationBoard.timeStrip`):
+  "42 min left · ends 7:45 pm", amber under 5 min, red "Time up · TV locked"; "+ Time"
+  (+15m, +30m, +1h, Make open) via `extend_session_time` / `make_session_open`; open
+  sessions on a TV station get "Set time"; "TV offline" only when it matters.
+  Booked time survives reloads (`booked_minutes` in the stations fetch) and transfers.
+- Rules and tests: `src/features/tv/time-left.ts` (+ test).
+- Dev demo (`src/dev/demo-venue.ts`): sample TVs and booked sessions; the demo owner now
+  has 2FA on, so `?demo=1` no longer stops at the owner 2FA screen.
+
 ## 2026-12-12 — TV timer: pairing ("the TV shows a code")
 
 - **Database** (migration `20261212_tv_timer_pairing`, dry-run on Test Cafe in a rolled-back transaction: a TV got a stable 6-character code, the owner linked it typed in lower case with a dash, the code then stopped working, a second TV replaced the first on the same station and kept its countdown setting, an expired code was refused and replaced, staff / the anon key / another venue's station were refused, staff can't read the token hash, removing the TV unlinked it; applied, then re-checked over HTTP with the public key). Replaces the station-side code below; no TV had used it (`station_tvs` was empty).

@@ -60,6 +60,7 @@ import { cn } from "@/lib/utils";
 import { useBranches } from "@/features/branches/branches-context";
 import { rateCardError } from "@/features/settings/rate-card-rules";
 import { unitLabel } from "@/features/sessions/billing-choice";
+import { TvSettingsPanel } from "@/features/tv/tv-settings-panel";
 
 /** Label with a short tooltip explaining the practical effect of the field. */
 export function FieldLabel({
@@ -1327,6 +1328,8 @@ export function StationsSettingsTab({
             </TableBody>
           </Table>
         </div>
+
+        <TvSettingsPanel stations={stations} />
 
         <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
           <DialogContent className="sm:max-w-md">

@@ -38,6 +38,8 @@ const VIEWS = [
 export interface ScreenSearch {
   view?: string;
   tab?: string;
+  /** A TV's pairing code (the QR code on BYOB TV): Settings → Stations opens Add a TV with it. */
+  tv?: string;
 }
 
 export interface Screen {
@@ -49,11 +51,12 @@ export interface Screen {
 const isOneOf = <T extends string>(list: readonly T[], v: unknown): v is T =>
   typeof v === "string" && (list as readonly string[]).includes(v);
 
-/** Route search validator: keeps only `view` / `tab` strings. */
+/** Route search validator: keeps only `view` / `tab` strings and a code-shaped `tv`. */
 export function validateScreenSearch(raw: Record<string, unknown>): ScreenSearch {
   const out: ScreenSearch = {};
   if (typeof raw.view === "string") out.view = raw.view;
   if (typeof raw.tab === "string") out.tab = raw.tab;
+  if (typeof raw.tv === "string" && /^[A-Za-z0-9]{6}$/.test(raw.tv)) out.tv = raw.tv;
   return out;
 }
 

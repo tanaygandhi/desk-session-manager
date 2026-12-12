@@ -79,6 +79,8 @@ export interface StationBoardProps {
   /** Updated Pricing System venues: happy hours today, and the "holiday today" switch. */
   happyHours?: VenueHappyHours | null;
   onToggleHappyHours?: (offToday: boolean) => void;
+  /** Booked time left + "+ Time" on a live card (TV timer); nothing when absent. */
+  timeStrip?: (station: Station, now: number) => ReactNode;
 }
 
 export function StationBoard(p: StationBoardProps) {
@@ -313,6 +315,7 @@ export function StationBoard(p: StationBoardProps) {
                   onResume={() => p.onResume(s.id)}
                   onAddItem={p.can?.fnb === false ? undefined : () => p.onAddItem(s.id)}
                   onAddPlayers={() => p.onAddPlayers(s.id)}
+                  timeStrip={p.timeStrip?.(s, now)}
                 />
               ))}
             </div>
@@ -433,6 +436,7 @@ function LiveCard({
   onResume,
   onAddItem,
   onAddPlayers,
+  timeStrip,
 }: {
   station: Station;
   now: number;
@@ -448,6 +452,7 @@ function LiveCard({
   /** Absent when the plan has no food and drink: the button is hidden. */
   onAddItem?: () => void;
   onAddPlayers: () => void;
+  timeStrip?: ReactNode;
 }) {
   const cur = useCurrency();
   const state = cardState(s, now);
@@ -583,6 +588,8 @@ function LiveCard({
               : `Over ${LONG_SESSION_HOURS} hours — still playing?`}
         </div>
       )}
+
+      {timeStrip}
 
       <div className="mt-3 flex items-end justify-between gap-2">
         <div className="min-w-0">

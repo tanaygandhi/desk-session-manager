@@ -85,11 +85,14 @@ function data() {
   });
   const sessions = [
     // At the 59th minute: shows the block-ending light (station-board).
+    // TV timer (booked_minutes): 1 min left here, 6 min on s4, 30 min on s8 (TV offline).
     sess("x1", "s1", 0.985, "Rahul M", "Regular 60", 150, {
+      booked_minutes: 60,
       session_orders: [{ item_id: "i1", item_name: "Cold Coffee", quantity: 2, line_total: 160 }],
     }),
     sess("x2", "s2", 7.2, "Priya S", "Regular 60", 150),
     sess("x3", "s4", 1.4, "Arjun K", "Regular 30", 80, {
+      booked_minutes: 90,
       player_count: 2,
       session_players: [{ id: "p1", player_name: "Dev", player_phone: null }],
     }),
@@ -98,7 +101,7 @@ function data() {
       total_paused_seconds: 300,
       session_pauses: [{ paused_at: ago(0.1), resumed_at: null }],
     }),
-    sess("x5", "s8", 0.5, "Vikram R", "Rig 1 hr", 250),
+    sess("x5", "s8", 0.5, "Vikram R", "Rig 1 hr", 250, { booked_minutes: 60 }),
   ];
   const rateCards = [
     {
@@ -430,6 +433,15 @@ function data() {
       },
     ],
     venue_closures: [{ id: "vc1", closed_on: isoDay(-14), reason: "Diwali" }],
+    // BYOB TV: five stations with a TV; RIG-1's has been offline for 2 hours.
+    station_tvs: [
+      { station_id: "s1", countdown_seconds: 120, last_seen_at: ago(0) },
+      { station_id: "s2", countdown_seconds: 120, last_seen_at: ago(0) },
+      { station_id: "s4", countdown_seconds: 60, last_seen_at: ago(0) },
+      { station_id: "s8", countdown_seconds: 120, last_seen_at: ago(2) },
+      // Just linked, hasn't checked in yet.
+      { station_id: "s3", countdown_seconds: 120, last_seen_at: null },
+    ],
   };
   const rpc: Record<string, unknown> = {
     list_my_branches: [
@@ -467,6 +479,10 @@ function data() {
       demoCustomer("dc6", "Vikram R", "9000000104", 3, 885, 10, -9),
     ],
     merge_customers: { ok: true, kept: "dc1", moved_sessions: 2, moved_invoices: 2 },
+    extend_session_time: { booked_minutes: 90 },
+    make_session_open: { ok: true },
+    tv_pair_claim: { station_id: "s3", replaced: false },
+    station_tv_remove: { ok: true },
     // ?plan=free|delta|sigma (default sigma) previews the plan tiers.
     my_plan: demoPlan(),
     shift_summary: {
@@ -671,12 +687,17 @@ export function installDemoVenue(supabaseUrl: string): boolean {
     b64({
       sub: UID,
       role: "authenticated",
-      aal: "aal1",
+      // The demo owner has 2FA on and signed in with it, so the owner 2FA
+      // screen (required from OWNER_MFA_REQUIRED_FROM) doesn't block the demo.
+      aal: "aal2",
       exp: now + 86400,
       iat: now,
       session_id: "demo",
       email: "owner@wagmi.example",
-      amr: [{ method: "password", timestamp: now }],
+      amr: [
+        { method: "totp", timestamp: now },
+        { method: "password", timestamp: now },
+      ],
     }),
     "sig",
   ].join(".");
@@ -687,7 +708,16 @@ export function installDemoVenue(supabaseUrl: string): boolean {
     email: "owner@wagmi.example",
     app_metadata: { provider: "email" },
     user_metadata: { full_name: "Aarav Shah" },
-    factors: [],
+    factors: [
+      {
+        id: "demo-totp",
+        factor_type: "totp",
+        status: "verified",
+        friendly_name: "Demo",
+        created_at: "2026-08-01T00:00:00Z",
+        updated_at: "2026-08-01T00:00:00Z",
+      },
+    ],
     created_at: "2026-08-01T00:00:00Z",
   };
   try {

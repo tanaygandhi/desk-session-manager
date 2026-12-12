@@ -39,6 +39,8 @@ export async function startSession(params: {
   rate_price?: number;
   customer_name?: string;
   customer_id?: string;
+  /** TV timer: booked minutes; null/absent = open. Not used for billing. */
+  booked_minutes?: number | null;
 }) {
   const { userId, tenantId } = await getCurrentUserContext();
   const { data, error } = await supabase
@@ -52,6 +54,7 @@ export async function startSession(params: {
       rate_price: params.rate_price ?? null,
       customer_name: params.customer_name ?? null,
       customer_id: params.customer_id ?? null,
+      ...(params.booked_minutes != null && { booked_minutes: params.booked_minutes }),
       status: "active",
       staff_id: userId,
     })

@@ -31,6 +31,7 @@ import { formatMoney, useCurrency } from "@/lib/currency";
 import { cardAppliesTo } from "@/features/settings/rate-card-rules";
 import { SERVICES_CHOICE, priceSuffix } from "./billing-choice";
 import { clampPlayers, playerButtons } from "./players-choice";
+import { BookedTimePicker } from "@/features/tv/booked-time-picker";
 
 export function StartSessionForm({
   station,
@@ -39,8 +40,11 @@ export function StartSessionForm({
   plans = [],
   rateCards = [],
   prefill,
+  hasTv = false,
 }: {
   station: Station;
+  /** The station has a TV (BYOB TV): offer "Time on the TV". */
+  hasTv?: boolean;
   /** A checked-in booking's customer. */
   prefill?: { name: string; phone: string | null };
   rateCards?: RateCard[];
@@ -55,6 +59,8 @@ export function StartSessionForm({
     found?: CustomerRecord | null,
     /** Head count chosen on the form, customer included (1 when not asked). */
     players?: number,
+    /** Booked minutes for the TV timer; null = open (no end time). */
+    bookedMinutes?: number | null,
   ) => Promise<boolean>;
   plans?: MembershipPlan[];
 }) {
@@ -68,6 +74,7 @@ export function StartSessionForm({
   const [phone, setPhone] = useState(prefill?.phone ?? "");
   const [billingLabel, setBillingLabel] = useState<string | null>(null);
   const [rigSlot, setRigSlot] = useState<RigSlotKey | null>(null);
+  const [bookedMinutes, setBookedMinutes] = useState<number | null>(null);
   const [players, setPlayers] = useState(1);
   const [errors, setErrors] = useState<{
     name?: string;
@@ -230,6 +237,7 @@ export function StartSessionForm({
       station.name,
       foundCustomer,
       headCount,
+      hasTv ? bookedMinutes : null,
     ).finally(() => setStarting(false));
   };
 
@@ -554,6 +562,8 @@ export function StartSessionForm({
             {errors.billing && <p className="text-xs text-destructive">{errors.billing}</p>}
           </div>
         )}
+
+        {hasTv && <BookedTimePicker value={bookedMinutes} onChange={setBookedMinutes} />}
       </div>
 
       <DialogFooter>

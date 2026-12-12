@@ -107,6 +107,8 @@ export interface Station {
   rateCardId?: string;
   /** The session started in happy hours (set by the database; Updated Pricing System). */
   happyHour?: boolean;
+  /** TV timer: booked minutes (null/absent = open). Display only, never billed. */
+  bookedMinutes?: number | null;
 }
 
 export function menuStock(name: string): number {

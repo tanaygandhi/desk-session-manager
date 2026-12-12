@@ -154,6 +154,8 @@ import {
 import { PlayersModal } from "@/features/sessions/players-modal";
 import { SessionDetails } from "@/features/sessions/session-details";
 import { StartSessionForm } from "@/features/sessions/start-session-form";
+import { TvTimeStrip } from "@/features/tv/tv-time-strip";
+import { useStationTvs } from "@/features/tv/use-station-tvs";
 import { fetchActiveShift } from "@/features/shifts/api";
 import { type CheckedIn, onCheckin } from "@/features/bookings/checkin-flow";
 import { linkBookingSession } from "@/features/bookings/api";
@@ -222,6 +224,8 @@ export function Dashboard({
   // it, Back returns to the previous screen.
   const search = useSearch({ from: "/" });
   const navigate = useNavigate();
+  // TVs linked to stations (BYOB TV): booked time on Start Session and live cards.
+  const { tvs: stationTvs } = useStationTvs();
   const screen = readScreen(search);
   const stationsSubTab = screen.stationsTab;
   const goTo = useCallback(
@@ -454,6 +458,7 @@ export function Dashboard({
           rateCardId: active?.rate_card_id ?? undefined,
           happyHour: active?.happy_hour === true,
           totalPausedSeconds: Number(active?.total_paused_seconds ?? 0),
+          bookedMinutes: active?.booked_minutes ?? null,
           isPaused: active?.status === "paused",
           pausedAt: openPause ? new Date(openPause.paused_at) : null,
           // The tab's food and drink (QA C3): without it the card's running
@@ -770,6 +775,7 @@ export function Dashboard({
     stationName: string,
     found?: CustomerRecord | null,
     players = 1,
+    bookedMinutes: number | null = null,
   ): Promise<boolean> => {
     const stationRow = stations.find((s) => s.id === stationId);
     // A service station can run on a rate card too (billing-choice.ts).
@@ -828,6 +834,7 @@ export function Dashboard({
         rate_price: startRatePrice,
         customer_name: customer,
         customer_id: linked?.id,
+        booked_minutes: bookedMinutes,
       });
       if (!row?.id) throw new Error("The server didn't return the new session.");
     } catch (err) {
@@ -868,6 +875,7 @@ export function Dashboard({
               isPaused: false,
               pausedAt: null,
               totalPausedSeconds: 0,
+              bookedMinutes: row.booked_minutes ?? bookedMinutes,
               fnb: undefined,
             }
           : s,
@@ -929,6 +937,7 @@ export function Dashboard({
               isPaused: false,
               pausedAt: null,
               totalPausedSeconds: 0,
+              bookedMinutes: null,
             }
           : s,
       ),
@@ -1321,6 +1330,7 @@ export function Dashboard({
             isPaused: src.isPaused,
             pausedAt: src.pausedAt,
             totalPausedSeconds: src.totalPausedSeconds,
+            bookedMinutes: src.bookedMinutes,
           };
         return s;
       }),
@@ -1407,6 +1417,17 @@ export function Dashboard({
       onPause={handlePause}
       onResume={handleResume}
       onAddItem={setAddItemsFor}
+      timeStrip={(s, now) =>
+        s.startedAt != null && (
+          <TvTimeStrip
+            session={{ ...s, startedAt: s.startedAt }}
+            sessionId={sessionIdFor(sessionIds.current, s.id)}
+            tv={stationTvs[s.id]}
+            now={now}
+            onChanged={() => void refetchStations()}
+          />
+        )
+      }
       can={{
         shifts: planAllows(plan, "shifts"),
         addons: planAllows(plan, "addons"),
@@ -1772,6 +1793,7 @@ export function Dashboard({
                 rateCards={rateCards}
                 onCancel={() => setSelected(null)}
                 onStart={handleStart}
+                hasTv={!!stationTvs[selected.id]}
                 plans={plans}
               />
             ) : selected ? (
